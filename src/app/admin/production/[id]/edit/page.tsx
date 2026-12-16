@@ -1,7 +1,8 @@
+import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ProductionRecipeForm } from "@/components/admin/ProductionRecipeForm";
-import styles from "@/components/admin/OperationsWorkspace.module.css";
+import styles from "@/components/admin/ProductionWorkspace.module.css";
 import { getCurrentStaff } from "@/lib/admin-auth";
 import { getProductionRecipeById } from "@/lib/production";
 import { saveProductionRecipeAction } from "../../actions";
@@ -25,7 +26,7 @@ export default async function EditProductionRecipePage({ params, searchParams }:
     <main className={styles.page}>
       <header className={styles.heading}>
         <div>
-          <Link href="/admin/production" className="text-sm font-bold text-karimoff-muted transition hover:text-karimoff-orange">Производство</Link>
+          <Link href="/admin/production" className={styles.back}><ArrowLeft size={15}/>Все карты</Link>
           <h1>{workspace.recipe?.name ?? "Производственная карта"}</h1>
         </div>
       </header>
@@ -34,7 +35,8 @@ export default async function EditProductionRecipePage({ params, searchParams }:
       {workspace.recipe ? (
         <ProductionRecipeForm
           action={saveProductionRecipeAction}
-          ingredients={workspace.ingredients.filter((ingredient) => ingredient.is_active || ingredient.id === workspace.recipe?.output_ingredient_id)}
+          ingredients={workspace.ingredients}
+          assigned={workspace.recipes.filter((item) => item.id !== id).map((item) => item.output_ingredient_id)}
           monthlyOverhead={workspace.monthlyOverhead}
           recipe={workspace.recipe}
           totalPlannedMinutes={workspace.totalPlannedMinutes}

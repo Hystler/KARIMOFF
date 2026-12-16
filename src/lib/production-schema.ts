@@ -32,6 +32,15 @@ export const productionRecipeSchema = z.object({
   category: z.string().trim().max(80).optional(),
   output_quantity: z.coerce.number().positive("Выход партии должен быть больше нуля"),
   output_unit: productionUnitSchema,
+  portions_per_batch: z.preprocess(
+    (value) => typeof value === "string" && value.trim() === "" ? null : value,
+    z.union([z.string(), z.number()]).pipe(
+      z.coerce.number<string | number>({ error: "Укажите количество порций числом" })
+        .int("Укажите целое количество порций")
+        .min(1, "Укажите хотя бы одну порцию")
+        .max(1_000_000, "Максимум 1 000 000 порций")
+    ).nullish()
+  ),
   batch_duration_minutes: z.coerce.number().int().positive("Длительность должна быть больше нуля"),
   planned_batches_per_month: z.coerce.number().min(0, "План не может быть отрицательным"),
   sale_price_per_output_unit: z.coerce.number().min(0, "Цена не может быть отрицательной"),
@@ -41,6 +50,13 @@ export const productionRecipeSchema = z.object({
   components: z.array(productionComponentSchema).min(1, "Добавьте сырьё"),
   expenses: z.array(productionDirectExpenseSchema).max(30)
 }).superRefine((value, context) => {
+  if (value.portions_per_batch != null && value.output_unit === "pcs") {
+    context.addIssue({
+      code: "custom",
+      path: ["portions_per_batch"],
+      message: "Для порций укажите единицу веса или объёма"
+    });
+  }
   if (value.components.filter((component) => component.is_primary).length > 1) {
     context.addIssue({ code: "custom", message: "Основным сырьём можно отметить только одну строку" });
   }

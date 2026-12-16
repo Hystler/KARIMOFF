@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { pathToFileURL } from "node:url";
 import test from "node:test";
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
@@ -10,10 +9,8 @@ const productionPage = read("src/app/admin/production/page.tsx");
 const productionRunForm = read("src/components/admin/ProductionRunForm.tsx");
 const navigation = read("src/components/admin/AdminWorkspaceShell.tsx");
 
-function runCalculation() {
-  const moduleUrl = pathToFileURL(
-    new URL("../src/lib/production-calculations.ts", import.meta.url).pathname
-  ).href;
+function runCalculation(overrides = {}) {
+  const moduleUrl = new URL("../src/lib/production-calculations.ts", import.meta.url).href;
   const script = `
     const { calculateProductionMetrics } = await import(${JSON.stringify(moduleUrl)});
     const result = calculateProductionMetrics({
@@ -25,7 +22,8 @@ function runCalculation() {
       outputUnit: "kg",
       plannedBatchesPerMonth: 15,
       salePricePerOutputUnit: 650,
-      totalPlannedMinutes: 900
+      totalPlannedMinutes: 900,
+      ...${JSON.stringify(overrides)}
     });
     console.log(JSON.stringify(result));
   `;
@@ -54,9 +52,31 @@ test("production card calculates yield, full cost, price per 100g, and margin", 
   assertClose(metrics.costPer100BaseUnits, 52);
   assert.equal(metrics.yieldPercent, 75);
   assert.equal(metrics.lossPercent, 25);
+  assert.equal(metrics.costPerPiece, null);
   assert.equal(metrics.plannedRevenue, 292500);
   assertClose(metrics.grossProfit, 58500);
   assertClose(metrics.grossMarginPercent, 20);
+});
+
+test("ten 80 g portions share the whole batch cost, including supplies measured in kg and g", () => {
+  const metrics = runCalculation({
+    components: [
+      { costPerBaseUnit: 0.6, quantity: 1, unit: "kg", isPrimary: true },
+      { costPerBaseUnit: 0.13, quantity: 100, unit: "g" },
+      { costPerBaseUnit: 1.4, quantity: 10, unit: "g" }
+    ],
+    directExpenses: [],
+    monthlyOverhead: 0,
+    outputQuantity: 800,
+    outputUnit: "g",
+    portionsPerBatch: 10,
+    salePricePerOutputUnit: 1.5
+  });
+  assert.equal(metrics.inputWeight, 1110);
+  assert.equal(metrics.totalCost, 627);
+  assertClose(metrics.costPerPiece, 62.7);
+  assertClose(metrics.costPer100BaseUnits, 78.375);
+  assert.equal(metrics.plannedRevenue, 1200);
 });
 
 test("production run is atomic and cannot make raw inventory negative", () => {

@@ -1,0 +1,100 @@
+.dialog {
+  position: fixed;
+  inset: 0;
+  width: min(460px, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  padding: clamp(16px, 4vw, 24px);
+  overflow: auto;
+  border: 1px solid var(--admin-border);
+  border-radius: 16px;
+  color: var(--admin-text);
+  background: var(--admin-surface);
+  box-shadow: var(--admin-shadow);
+  font-size: 14px;
+}
+
+.dialog::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+
+.form, .fields, .field {
+  display: grid;
+  min-width: 0;
+  gap: 16px;
+}
+
+.fields {
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.form h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.form p {
+  margin: 0;
+  color: var(--admin-muted);
+  line-height: 1.5;
+}
+
+.form header p { margin-top: 6px; }
+.field { gap: 6px; font-size: 13px; font-weight: 650; }
+
+.field > :is(input, select) {
+  width: 100%;
+  min-height: 42px;
+  padding: 9px 11px;
+  border: 1px solid var(--admin-border);
+  border-radius: 9px;
+  background-color: var(--admin-surface);
+  color: var(--admin-text);
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.packageFields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, .75fr);
+  align-items: end;
+  gap: 10px;
+}
+
+.preview, .form .error { padding: 10px 12px; border-radius: 9px; }
+.preview { background: var(--admin-accent-bg); color: var(--admin-accent-text); }
+.form .error { background: var(--admin-danger-bg); color: var(--admin-danger-text); }
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.footer button {
+  min-height: 42px;
+  padding: 9px 15px;
+  border: 1px solid var(--admin-border);
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.cancel { color: var(--admin-text); background: var(--admin-surface); }
+.footer .primary { color: #161719; background: #fb670a; border-color: #fb670a; }
+.cancel:hover { border-color: #fb670a; }
+.primary:hover { background: #ff792c; }
+.footer button:disabled { opacity: .5; cursor: wait; }
+.dialog :is(button, input, select):focus-visible { outline: 2px solid #dc5b10; outline-offset: 3px; }
+
+@media (max-width: 340px) {
+  .packageFields { grid-template-columns: minmax(0, 1fr); }
+  .footer button { flex: 1 1 auto; }
+}

@@ -1,5 +1,6 @@
 export const productionUnits = ["g", "kg", "ml", "l", "pcs"] as const;
 export type ProductionUnit = (typeof productionUnits)[number];
+export const productionUnitLabels: Record<ProductionUnit, string> = { g: "г", kg: "кг", ml: "мл", l: "л", pcs: "шт." };
 export type BaseProductionUnit = "g" | "ml" | "pcs";
 
 export type ProductionCostComponent = {
@@ -20,6 +21,7 @@ export type ProductionMetricsInput = {
   monthlyOverhead: number;
   outputQuantity: number;
   outputUnit: ProductionUnit;
+  portionsPerBatch?: number | null;
   plannedBatchesPerMonth: number;
   salePricePerOutputUnit: number;
   totalPlannedMinutes: number;
@@ -34,6 +36,14 @@ export function productionUnitFamily(unit: string) {
 
 export function toBaseProductionQuantity(quantity: number, unit: ProductionUnit) {
   return unit === "kg" || unit === "l" ? quantity * 1000 : quantity;
+}
+
+// Convert the entered amount along with its unit, so switching g ↔ kg never changes a recipe.
+export function convertProductionQuantity(quantity: number, from: ProductionUnit, to: ProductionUnit) {
+  if (productionUnitFamily(from) !== productionUnitFamily(to)) {
+    throw new Error("Единицы измерения несовместимы");
+  }
+  return Number((toBaseProductionQuantity(quantity, from) / toBaseProductionQuantity(1, to)).toPrecision(12));
 }
 
 export function getBaseProductionUnit(unit: ProductionUnit): BaseProductionUnit {
@@ -66,6 +76,12 @@ export function calculateProductionMetrics(input: ProductionMetricsInput) {
   const plannedRevenue = Math.max(0, input.outputQuantity) * Math.max(0, input.salePricePerOutputUnit);
   const grossProfit = plannedRevenue - totalCost;
   const grossMarginPercent = plannedRevenue > 0 ? grossProfit / plannedRevenue * 100 : null;
+  const pieces = input.outputUnit === "pcs" ? input.outputQuantity : input.portionsPerBatch;
+  const costPerPiece = pieces && pieces > 0 ? totalCost / pieces : null;
+  const inputWeight = getBaseProductionUnit(input.outputUnit) === "g" && input.components.length
+    && input.components.every((item) => getBaseProductionUnit(item.unit) === "g")
+    ? input.components.reduce((sum, item) => sum + toBaseProductionQuantity(item.quantity, item.unit), 0)
+    : null;
   const primaryInput = input.components.find((component) => component.isPrimary);
   const primaryInputBaseQuantity = primaryInput
     ? toBaseProductionQuantity(primaryInput.quantity, primaryInput.unit)
@@ -81,6 +97,8 @@ export function calculateProductionMetrics(input: ProductionMetricsInput) {
     costPer100BaseUnits: costPerBaseUnit * 100,
     costPerBaseUnit,
     costPerOutputUnit,
+    costPerPiece,
+    inputWeight,
     directCost,
     grossMarginPercent,
     grossProfit,

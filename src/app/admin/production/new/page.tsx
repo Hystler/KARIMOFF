@@ -1,7 +1,8 @@
+import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ProductionRecipeForm } from "@/components/admin/ProductionRecipeForm";
-import styles from "@/components/admin/OperationsWorkspace.module.css";
+import styles from "@/components/admin/ProductionWorkspace.module.css";
 import { getCurrentStaff } from "@/lib/admin-auth";
 import { getProductionWorkspace } from "@/lib/production";
 import { saveProductionRecipeAction } from "../actions";
@@ -16,22 +17,23 @@ export default async function NewProductionRecipePage({ searchParams }: PageProp
   const params = searchParams ? await searchParams : {};
   const workspace = await getProductionWorkspace();
 
+  const assigned = workspace.recipes.map((item) => item.output_ingredient_id);
   return (
     <main className={styles.page}>
       <header className={styles.heading}>
         <div>
-          <Link href="/admin/production" className="text-sm font-bold text-karimoff-muted transition hover:text-karimoff-orange">Производство</Link>
-          <h1>Новая производственная карта</h1>
+          <Link href="/admin/production" className={styles.back}><ArrowLeft size={15}/>Все карты</Link>
+          <h1>Новая карта заготовки</h1>
         </div>
       </header>
       {params.error ? <div role="alert" className={styles.notice} data-tone="error">{params.error}</div> : null}
+      {workspace.notConfigured && <div role="alert" className={styles.notice} data-tone="error">База данных не подключена.</div>}
       {workspace.error ? <div role="alert" className={styles.notice} data-tone="error">{workspace.error}</div> : null}
-      {!workspace.error && workspace.ingredients.length === 0 ? (
-        <div className={styles.empty}>Сначала создайте сырьё и выходной полуфабрикат в разделе <Link href="/admin/ingredients" className="font-black text-karimoff-orange">«Ингредиенты»</Link>.</div>
-      ) : (
+      {!workspace.error && !workspace.notConfigured && (
         <ProductionRecipeForm
           action={saveProductionRecipeAction}
-          ingredients={workspace.ingredients.filter((ingredient) => ingredient.is_active)}
+          ingredients={workspace.ingredients.filter((item) => item.is_active)}
+          assigned={assigned}
           monthlyOverhead={workspace.monthlyOverhead}
           totalPlannedMinutes={workspace.totalPlannedMinutes}
         />

@@ -57,12 +57,14 @@ export type ProductionRecipe = {
   output_quantity: number;
   output_unit: ProductionUnit;
   planned_batches_per_month: number;
+  portions_per_batch: number | null;
   sale_price_per_output_unit: number;
   sort_order: number;
   updated_at: string | null;
 };
 
-export type ProductionRecipeView = ProductionRecipe & {
+export type ProductionRecipeView = Omit<ProductionRecipe, "components"> & {
+  components: (ProductionComponent & { stock: number })[];
   available_batches: number;
   metrics: ReturnType<typeof calculateProductionMetrics>;
   output_stock: number;
@@ -134,7 +136,7 @@ export async function getProductionWorkspace() {
   const [recipeResult, componentResult, directExpenseResult, overheadResult, runResult] = await Promise.all([
     database
       .from("production_recipes")
-      .select("id, created_at, updated_at, name, output_ingredient_id, category, output_quantity, output_unit, batch_duration_minutes, planned_batches_per_month, sale_price_per_output_unit, notes, is_active, sort_order")
+      .select("id, created_at, updated_at, name, output_ingredient_id, category, output_quantity, output_unit, batch_duration_minutes, planned_batches_per_month, portions_per_batch, sale_price_per_output_unit, notes, is_active, sort_order")
       .order("sort_order", { ascending: true })
       .order("name", { ascending: true }),
     database
@@ -247,6 +249,7 @@ export async function getProductionWorkspace() {
       output_quantity: Number(row.output_quantity ?? 0),
       output_unit: normalizeUnit(row.output_unit),
       planned_batches_per_month: Number(row.planned_batches_per_month ?? 0),
+      portions_per_batch: row.portions_per_batch == null ? null : Number(row.portions_per_batch),
       sale_price_per_output_unit: Number(row.sale_price_per_output_unit ?? 0),
       sort_order: Number(row.sort_order ?? 100),
       updated_at: nullableText(row.updated_at)
@@ -275,6 +278,7 @@ export async function getProductionWorkspace() {
       monthlyOverhead,
       outputQuantity: recipe.output_quantity,
       outputUnit: recipe.output_unit,
+      portionsPerBatch: recipe.portions_per_batch,
       plannedBatchesPerMonth: recipe.planned_batches_per_month,
       salePricePerOutputUnit: recipe.sale_price_per_output_unit,
       totalPlannedMinutes
@@ -289,7 +293,11 @@ export async function getProductionWorkspace() {
 
     return {
       ...recipe,
-      available_batches: Number.isFinite(availableBatches) ? availableBatches : 0,
+      components: recipe.components.map((component) => ({
+        ...component,
+        stock: inventoryResult.itemsByIngredient.get(component.ingredient_id)?.current_quantity ?? 0
+      })),
+      available_batches: Math.max(0, Number.isFinite(availableBatches) ? availableBatches : 0),
       metrics,
       output_stock: inventoryResult.itemsByIngredient.get(recipe.output_ingredient_id)?.current_quantity ?? 0
     };
@@ -312,7 +320,7 @@ export async function getProductionWorkspace() {
     planned_revenue: Number(row.planned_revenue ?? 0),
     recipe_id: String(row.recipe_id),
     recipe_name: recipeNames.get(String(row.recipe_id)) ?? "Удалённая карта",
-    run_date: String(row.run_date ?? ""),
+    run_date: row.run_date instanceof Date ? row.run_date.toISOString().slice(0, 10) : String(row.run_date ?? ""),
     sale_price_per_output_unit: Number(row.sale_price_per_output_unit ?? 0),
     total_cost: Number(row.total_cost ?? 0)
   }));
@@ -338,6 +346,7 @@ export async function getProductionRecipeById(id: string) {
 }
 
 export function getProductionOutputCostLabel(recipe: ProductionRecipeView) {
+  if (recipe.metrics.costPerPiece !== null) return { amount: recipe.metrics.costPerPiece, label: "за 1 шт." };
   const baseUnit = getBaseProductionUnit(recipe.output_unit);
   return baseUnit === "g"
     ? { amount: recipe.metrics.costPer100BaseUnits, label: "за 100 г" }

@@ -862,6 +862,22 @@ migrations.push({
     return Boolean(objects?.identities && objects?.claims_removed);
   }
 });
+migrations.push({
+  name: "20261217000100_add_production_recipe_portions",
+  applied: async (sql) => {
+    const [row] = await sql`
+      select to_regprocedure(
+        'public.save_portioned_production_recipe_atomic(uuid,text,uuid,text,numeric,text,integer,numeric,numeric,text,boolean,integer,jsonb,jsonb,integer)'
+      ) is not null as save_recipe,
+      exists (
+        select 1 from pg_constraint
+        where conrelid = to_regclass('public.production_recipes')
+          and conname = 'production_recipes_portions_per_batch_check'
+      ) as portions_check
+    `;
+    return Boolean(row?.save_recipe && row?.portions_check);
+  }
+});
 const readOnly = process.env.RUNTIME_MIGRATIONS_READ_ONLY === "true";
 if (process.env.STAGING_DATA_MODE === "fixture") {
   if (process.env.STAGING_UI_MODE !== "true") {

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createElement } from 'react';
+import * as react from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import * as jsxRuntime from 'react/jsx-runtime';
 import * as icons from 'lucide-react';
@@ -158,6 +159,7 @@ const commonImports = {
 };
 const IngredientsPage = loadComponent('src/app/admin/ingredients/page.tsx', {
   ...commonImports,
+  '@/components/admin/IngredientSearch': loadComponent('src/components/admin/IngredientSearch.tsx', { react }),
   '@/components/admin/ConfirmSubmitButton': { ConfirmSubmitButton: ({ message, ...props }) => createElement('button', { ...props, 'data-confirm': message }) },
   '@/lib/inventory': {
     formatInventoryQuantity: (quantity, unit) => `${quantity} ${unit}`,

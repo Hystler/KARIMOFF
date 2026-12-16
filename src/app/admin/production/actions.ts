@@ -47,7 +47,7 @@ function revalidateProduction() {
   revalidatePath("/admin/economics");
 }
 
-export async function saveProductionRecipeAction(formData: FormData) {
+export async function saveProductionRecipeAction(_previousError: string, formData: FormData): Promise<string> {
   const staff = await requireProductionStaff();
   const parsed = productionRecipeSchema.safeParse({
     id: formData.get("id") || null,
@@ -56,6 +56,7 @@ export async function saveProductionRecipeAction(formData: FormData) {
     category: formData.get("category") || undefined,
     output_quantity: formData.get("output_quantity"),
     output_unit: formData.get("output_unit"),
+    portions_per_batch: formData.get("portions_per_batch"),
     batch_duration_minutes: formData.get("batch_duration_minutes"),
     planned_batches_per_month: formData.get("planned_batches_per_month"),
     sale_price_per_output_unit: formData.get("sale_price_per_output_unit"),
@@ -70,11 +71,11 @@ export async function saveProductionRecipeAction(formData: FormData) {
     ? `/admin/production/${parsed.data.id}/edit`
     : "/admin/production/new";
   if (!parsed.success) {
-    redirect(`${returnPath}?error=${encodeURIComponent(parsed.error.issues[0]?.message ?? "Проверьте карту")}`);
+    return parsed.error.issues[0]?.message ?? "Проверьте карту.";
   }
 
   const database = getDatabase();
-  const { data, error } = await database.rpc("save_production_recipe_atomic", {
+  const { data, error } = await database.rpc("save_portioned_production_recipe_atomic", {
     p_batch_duration_minutes: parsed.data.batch_duration_minutes,
     p_category: parsed.data.category || null,
     p_components: parsed.data.components,
@@ -86,13 +87,14 @@ export async function saveProductionRecipeAction(formData: FormData) {
     p_output_quantity: parsed.data.output_quantity,
     p_output_unit: parsed.data.output_unit,
     p_planned_batches_per_month: parsed.data.planned_batches_per_month,
+    p_portions_per_batch: parsed.data.portions_per_batch ?? null,
     p_recipe_id: parsed.data.id || null,
     p_sale_price_per_output_unit: parsed.data.sale_price_per_output_unit,
     p_sort_order: parsed.data.sort_order
   });
 
   if (error) {
-    redirect(`${returnPath}?error=${encodeURIComponent(productionError(error, "Не удалось сохранить производственную карту."))}`);
+    return productionError(error, "Не удалось сохранить карту. Проверьте данные и попробуйте ещё раз.");
   }
 
   const recipeId = String(data || parsed.data.id || "");
@@ -126,7 +128,7 @@ export async function saveProductionOverheadAction(formData: FormData) {
     sort_order: formData.get("sort_order") || 100
   });
   if (!parsed.success) {
-    redirect(`/admin/production?error=${encodeURIComponent(parsed.error.issues[0]?.message ?? "Проверьте расход")}`);
+    redirect(`/admin/production?view=costs&error=${encodeURIComponent(parsed.error.issues[0]?.message ?? "Проверьте расход")}`);
   }
 
   const database = getDatabase();
@@ -144,7 +146,7 @@ export async function saveProductionOverheadAction(formData: FormData) {
     : await database.from("production_overheads").insert(payload).select("id").single();
 
   if (result.error) {
-    redirect(`/admin/production?error=${encodeURIComponent("Не удалось сохранить ежемесячный расход.")}`);
+    redirect(`/admin/production?view=costs&error=${encodeURIComponent("Не удалось сохранить ежемесячный расход.")}`);
   }
 
   await writeAuditLog({
@@ -157,16 +159,16 @@ export async function saveProductionOverheadAction(formData: FormData) {
     sourcePath: "/admin/production"
   });
   revalidateProduction();
-  redirect("/admin/production?saved=overhead");
+  redirect("/admin/production?view=costs&saved=overhead");
 }
 
 export async function deleteProductionOverheadAction(formData: FormData) {
   const staff = await requireProductionStaff();
   const id = String(formData.get("id") || "");
-  if (!id) redirect("/admin/production?error=missing_overhead");
+  if (!id) redirect("/admin/production?view=costs&error=missing_overhead");
   const database = getDatabase();
   const { error } = await database.from("production_overheads").delete().eq("id", id);
-  if (error) redirect(`/admin/production?error=${encodeURIComponent("Не удалось удалить расход.")}`);
+  if (error) redirect(`/admin/production?view=costs&error=${encodeURIComponent("Не удалось удалить расход.")}`);
   await writeAuditLog({
     action: "production.overhead_delete",
     actorId: staff.id,
@@ -176,10 +178,10 @@ export async function deleteProductionOverheadAction(formData: FormData) {
     sourcePath: "/admin/production"
   });
   revalidateProduction();
-  redirect("/admin/production?saved=overhead_deleted");
+  redirect("/admin/production?view=costs&saved=overhead_deleted");
 }
 
-export async function completeProductionRunAction(formData: FormData) {
+export async function completeProductionRunAction(_previousError: string, formData: FormData): Promise<string> {
   const staff = await requireProductionStaff();
   const parsed = productionRunSchema.safeParse({
     recipe_id: formData.get("recipe_id"),
@@ -188,7 +190,7 @@ export async function completeProductionRunAction(formData: FormData) {
     notes: formData.get("notes") || undefined
   });
   if (!parsed.success) {
-    redirect(`/admin/production?error=${encodeURIComponent(parsed.error.issues[0]?.message ?? "Проверьте выпуск")}`);
+    return parsed.error.issues[0]?.message ?? "Проверьте выпуск.";
   }
 
   const database = getDatabase();
@@ -200,8 +202,8 @@ export async function completeProductionRunAction(formData: FormData) {
     p_recipe_id: parsed.data.recipe_id
   });
   if (error) {
-    redirect(`/admin/production?error=${encodeURIComponent(productionError(error, "Не удалось зафиксировать выпуск."))}`);
+    return productionError(error, "Не удалось провести выпуск. Обновите остатки и попробуйте ещё раз.");
   }
   revalidateProduction();
-  redirect("/admin/production?saved=run");
+  redirect("/admin/production?view=runs&saved=run");
 }

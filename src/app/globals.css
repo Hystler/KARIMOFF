@@ -397,6 +397,24 @@ select {
   font: inherit;
 }
 
+/* A single arrow for native dropdowns. Reserve its full width, including both gaps. */
+@media (forced-colors: none) {
+  html select:not([multiple]):is(:not([size]), [size="1"]) {
+    appearance: none;
+    padding-right: 36px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='m3.5 5.75 4.5 4.5 4.5-4.5' stroke='%23596370' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-size: 16px 16px;
+    background-position: right 12px center;
+    text-overflow: ellipsis;
+  }
+
+  html[data-theme="dark"] select:not([multiple]):is(:not([size]), [size="1"]),
+  html select.text-white:not([multiple]):is(:not([size]), [size="1"]) {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='m3.5 5.75 4.5 4.5 4.5-4.5' stroke='%23c4cbd4' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  }
+}
+
 button,
 a {
   -webkit-tap-highlight-color: transparent;
@@ -865,6 +883,7 @@ button:not(:disabled),
   }
 
   .admin-control,
+  select.admin-field,
   .admin-field input,
   .admin-field select,
   .admin-field textarea {
@@ -1130,11 +1149,11 @@ button:not(:disabled),
   }
 
   .analytics-select-control {
-    @apply flex min-h-10 min-w-0 items-center gap-2 rounded-lg border border-karimoff-line bg-white px-3 text-xs font-bold text-karimoff-muted;
+    @apply flex min-h-10 min-w-0 items-center gap-2 rounded-lg border border-karimoff-line bg-white pl-3 text-xs font-bold text-karimoff-muted;
   }
 
   .analytics-select-control select {
-    @apply min-w-0 appearance-none border-0 bg-transparent p-0 pr-2 text-sm font-black text-karimoff-black outline-none;
+    @apply min-h-9 min-w-0 flex-auto rounded-r-lg border-0 bg-transparent p-0 text-sm font-black text-karimoff-black outline-none;
   }
 
   .analytics-custom-range {
