@@ -74,6 +74,7 @@ export default async function EditProductPage({ params, searchParams }: EditProd
               <ProductImagesManager
                 productId={product.id}
                 productName={product.name}
+                imageUrl={product.image_url}
                 images={product.images ?? []}
               />
             ) : null}

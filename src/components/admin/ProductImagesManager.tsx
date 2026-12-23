@@ -10,32 +10,38 @@ import {
 
 type ProductImagesManagerProps = {
   images: ProductImage[];
+  imageUrl: string | null;
   productId: string;
   productName: string;
 };
 
-export function ProductImagesManager({ images, productId, productName }: ProductImagesManagerProps) {
+export function ProductImagesManager({ images, imageUrl, productId, productName }: ProductImagesManagerProps) {
+  const currentPhoto = !images.length && imageUrl && !imageUrl.includes("/assets/products/placeholder-")
+    ? getProductImageUrl(imageUrl) : null;
+
   return (
     <section className="mt-8 rounded-lg border border-karimoff-line bg-white p-5 shadow-card sm:p-7">
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-karimoff-orange">Фотографии товара</p>
-        <h2 className="text-2xl font-black">Галерея SKU</h2>
-        <p className="max-w-2xl text-sm leading-6 text-karimoff-muted">
-          Добавьте 1-5 фото товара. Рекомендуемый формат: квадрат 1200×1200 px или 4:3 1600×1200 px.
-          Продукт должен быть по центру, без текста у краёв. Лучше WebP/JPG до 3 MB.
-        </p>
+      <div className="flex items-start gap-4">
+        {currentPhoto && (
+          /* eslint-disable-next-line @next/next/no-img-element */
+          <img src={currentPhoto} alt={`Сейчас в меню — ${productName}`} width={88} height={88}
+            className="size-16 shrink-0 rounded-xl border border-karimoff-line object-cover sm:size-[88px]" />
+        )}
+        <div>
+          <h2 className="text-2xl font-black leading-tight">Фотографии товара</h2>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-karimoff-muted">
+            {currentPhoto && "В меню видно фото по ссылке. "}
+            Выберите снимок 1200×1200 или 1600×1200 пикселей с блюдом по центру.
+          </p>
+        </div>
       </div>
 
       <ProductImageUploadForm productId={productId} />
 
-      {images.length === 0 ? (
-        <div className="mt-5 rounded-lg border border-karimoff-line bg-karimoff-soft p-5 text-sm leading-6 text-karimoff-muted">
-          Фото пока нет. На сайте будет использоваться старое поле “Фото URL” или placeholder.
-        </div>
-      ) : (
+      {images.length > 0 && (
         <div className="mt-5 grid gap-4">
           {images.map((image) => (
-            <article key={image.id} className="grid gap-4 rounded-lg border border-karimoff-line bg-karimoff-cream/70 p-4 md:grid-cols-[180px_1fr]">
+            <article key={image.id} className="admin-inset-surface grid gap-4 rounded-lg border border-karimoff-line p-4 md:grid-cols-[180px_minmax(0,1fr)]">
               <div className="relative aspect-[4/3] overflow-hidden rounded-lg border border-karimoff-line bg-white">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img

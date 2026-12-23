@@ -99,12 +99,12 @@ export function ProductForm({ action, product, submitLabel, compositionEditor }:
       </div>
 
       <label className="grid gap-2 text-sm font-semibold text-karimoff-black">
-        Фото URL
+        Ссылка на фото
         <input
           name="image_url"
           defaultValue={product?.image_url ?? ""}
           className="rounded-lg border border-karimoff-line bg-white px-4 py-3 text-sm outline-none transition focus:border-karimoff-orange"
-          placeholder="/assets/products/placeholder-burger.svg или https://..."
+          placeholder="/assets/products/photo.webp или https://…"
         />
         {!product ? (
           <span className="text-xs leading-5 text-karimoff-muted">
@@ -112,7 +112,7 @@ export function ProductForm({ action, product, submitLabel, compositionEditor }:
           </span>
         ) : (
           <span className="text-xs leading-5 text-karimoff-muted">
-            Это fallback-изображение. Основная галерея настраивается ниже в блоке “Фотографии товара”.
+            Фото по ссылке видно в меню, пока в разделе «Фотографии товара» нет загруженных снимков.
           </span>
         )}
       </label>

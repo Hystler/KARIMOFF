@@ -37,7 +37,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { logoutAction } from "@/app/admin/login/actions";
 import { useTheme } from "@/components/theme/ThemeProvider";
-import { BrandWordmark } from "@/components/Logo";
+import { BrandAtom, BrandWordmark } from "@/components/Logo";
 import type { CurrentStaff } from "@/lib/admin-auth";
 
 const navigation = [
@@ -158,9 +158,7 @@ export function AdminWorkspaceShell({ staff, demo = false, children }: { staff: 
           <button type="button" ref={mobileToggle} onClick={() => setIsOpen(true)} className="admin-mobile-menu" aria-expanded={isOpen} aria-controls="admin-menu" aria-label="Открыть меню">
             <Menu size={22} />
           </button>
-          <svg viewBox="0 0 64 64" className="h-8 w-8 shrink-0" role="img" aria-label={BRAND_NAME}>
-            <use href="/assets/brand/acore.svg#atom" />
-          </svg>
+          <BrandAtom />
           <div className="min-w-0">
             <p className="truncate text-sm font-black">{staff.name}</p>
             <p className="text-xs text-karimoff-muted">{demo && "Демо · "}{roleLabels[staff.role]}</p>

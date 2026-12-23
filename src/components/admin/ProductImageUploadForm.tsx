@@ -3,6 +3,7 @@
 import type { ChangeEvent, FormEvent } from "react";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { ImagePlus, Upload } from "lucide-react";
 
 type ProductImageUploadFormProps = {
   productId: string;
@@ -10,6 +11,14 @@ type ProductImageUploadFormProps = {
 
 const MAX_FILES = 5;
 const MAX_FILE_SIZE = 3 * 1024 * 1024;
+const MAX_TOTAL_SIZE = 12 * 1024 * 1024;
+
+function selectionError(files: File[]) {
+  if (files.length > MAX_FILES) return `За один раз можно загрузить максимум ${MAX_FILES} фото.`;
+  if (files.some(file => file.size > MAX_FILE_SIZE)) return "Размер каждого фото должен быть не больше 3 МБ.";
+  if (files.reduce((sum, file) => sum + file.size, 0) > MAX_TOTAL_SIZE) return "Общий размер фото превышает 12 МБ.";
+  return null;
+}
 
 function checkImageDimensions(file: File) {
   return new Promise<string | null>((resolve) => {
@@ -21,12 +30,12 @@ function checkImageDimensions(file: File) {
       URL.revokeObjectURL(objectUrl);
 
       if (image.naturalWidth < 900 || image.naturalHeight < 900) {
-        resolve(`${file.name}: фото меньше 1200×1200, может выглядеть мягко на больших экранах.`);
+        resolve("Низкое разрешение. На большом экране фото может выглядеть размытым.");
         return;
       }
 
       if (ratio < 0.65 || ratio > 1.45) {
-        resolve(`${file.name}: фото сильно отличается от квадрата или 4:3, проверьте кадрирование.`);
+        resolve("Проверьте кадрирование. Часть фото может обрезаться в меню.");
         return;
       }
 
@@ -35,7 +44,7 @@ function checkImageDimensions(file: File) {
 
     image.onerror = () => {
       URL.revokeObjectURL(objectUrl);
-      resolve(`${file.name}: не удалось проверить размер изображения.`);
+      resolve("Не удалось проверить размер изображения.");
     };
 
     image.src = objectUrl;
@@ -45,49 +54,32 @@ function checkImageDimensions(file: File) {
 export function ProductImageUploadForm({ productId }: ProductImageUploadFormProps) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
+  const [files, setFiles] = useState<File[]>([]);
+  const error = selectionError(files);
   const [message, setMessage] = useState<string | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [isUploading, setIsUploading] = useState(false);
 
   async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
-    const files = Array.from(event.target.files ?? []);
-    const nextWarnings: string[] = [];
+    const next = Array.from(event.target.files ?? []);
+    setFiles(next);
+    setMessage(null);
+    setWarnings([]);
+    if (!next.length || selectionError(next)) return;
 
-    if (files.length > MAX_FILES) {
-      nextWarnings.push(`За один раз можно загрузить максимум ${MAX_FILES} фото.`);
-    }
-
-    for (const file of files.slice(0, MAX_FILES)) {
-      if (file.size > MAX_FILE_SIZE) {
-        nextWarnings.push(`${file.name}: файл больше 3 MB.`);
-        continue;
-      }
-
+    const nextWarnings = new Set<string>();
+    for (const file of next) {
       const warning = await checkImageDimensions(file);
-
-      if (warning) {
-        nextWarnings.push(warning);
-      }
+      if (inputRef.current?.files?.[0] !== next[0]) return;
+      if (warning) nextWarnings.add(warning);
     }
-
-    setWarnings(nextWarnings);
+    setWarnings([...nextWarnings]);
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!files.length || error || isUploading) return;
     setMessage(null);
-
-    const files = Array.from(inputRef.current?.files ?? []);
-
-    if (!files.length) {
-      setMessage("Выберите хотя бы одно фото.");
-      return;
-    }
-
-    if (files.length > MAX_FILES) {
-      setMessage(`За один раз можно загрузить максимум ${MAX_FILES} фото.`);
-      return;
-    }
 
     const formData = new FormData();
     files.forEach((file) => formData.append("images", file));
@@ -105,7 +97,8 @@ export function ProductImageUploadForm({ productId }: ProductImageUploadFormProp
         return;
       }
 
-      setMessage(`Загружено фото: ${result.uploaded ?? files.length}.`);
+      setMessage(`Загружено фото — ${result.uploaded ?? files.length}.`);
+      setFiles([]);
       setWarnings([]);
 
       if (inputRef.current) {
@@ -121,38 +114,47 @@ export function ProductImageUploadForm({ productId }: ProductImageUploadFormProp
   }
 
   return (
-    <form onSubmit={handleSubmit} className="mt-5 grid gap-3 rounded-lg border border-dashed border-karimoff-line bg-karimoff-cream/70 p-4">
-      <label className="grid gap-2 text-sm font-semibold">
-        Загрузить фото
-        <input
-          ref={inputRef}
-          name="images"
-          type="file"
-          accept="image/*"
-          multiple
-          onChange={handleFileChange}
-          className="rounded-lg border border-karimoff-line bg-white px-4 py-3 text-sm file:mr-4 file:rounded-full file:border-0 file:bg-karimoff-orange file:px-4 file:py-2 file:text-sm file:font-bold file:text-white"
-        />
-      </label>
-      {warnings.length ? (
-        <div className="grid gap-1 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-semibold leading-5 text-amber-800">
-          {warnings.map((warning) => (
+    <form onSubmit={handleSubmit} className="admin-inset-surface mt-5 grid gap-3 rounded-xl border border-dashed border-karimoff-line p-4">
+      <div className="grid items-center gap-3 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
+        <label className="admin-secondary-button relative cursor-pointer overflow-hidden focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-karimoff-orange-contrast">
+          <ImagePlus size={17} aria-hidden />
+          Выбрать фото
+          <input
+            ref={inputRef}
+            name="images"
+            type="file"
+            accept="image/*"
+            multiple
+            disabled={isUploading}
+            onChange={handleFileChange}
+            className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-wait"
+          />
+        </label>
+        <span className="min-w-0 text-sm leading-5 text-karimoff-muted" aria-live="polite">
+          {files.length > 0 && (
+            <strong className="block truncate text-karimoff-black" title={files.map(file => file.name).join(", ")}>
+              {files.length === 1 ? files[0].name : `Выбрано фото — ${files.length}`}
+            </strong>
+          )}
+          До {MAX_FILES} фото по 3 МБ, всего до 12 МБ
+        </span>
+        <button type="submit" className="admin-primary-button" disabled={isUploading || !files.length || Boolean(error)}>
+          <Upload size={16} aria-hidden />
+          {isUploading ? "Загружаем…" : "Загрузить"}
+        </button>
+      </div>
+      {error || warnings.length ? (
+        <div role="status" className="grid gap-1 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-semibold leading-5 text-amber-800 [overflow-wrap:anywhere]">
+          {error || warnings.map(warning => (
             <p key={warning}>{warning}</p>
           ))}
         </div>
       ) : null}
       {message ? (
-        <div className="rounded-lg border border-karimoff-line bg-white px-4 py-3 text-sm font-semibold text-karimoff-muted">
+        <div role="status" className="rounded-lg border border-karimoff-line bg-white px-4 py-3 text-sm font-semibold text-karimoff-muted [overflow-wrap:anywhere]">
           {message}
         </div>
       ) : null}
-      <button
-        type="submit"
-        disabled={isUploading}
-        className="w-fit rounded-full border border-karimoff-orange bg-karimoff-orange px-5 py-3 text-sm font-bold text-white shadow-[0_14px_30px_rgba(112,66,211,0.18)] transition hover:-translate-y-0.5 hover:bg-[#5d31b6] disabled:translate-y-0 disabled:opacity-60"
-      >
-        {isUploading ? "Загружаем..." : "Добавить фото"}
-      </button>
     </form>
   );
 }
