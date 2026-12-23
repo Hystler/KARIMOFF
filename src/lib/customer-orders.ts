@@ -1,6 +1,8 @@
 import "server-only";
 
+import { isActiveOrder } from "./order-recency";
 import { createDatabaseServerClient } from "@/lib/database/server";
+import { getPostgresSql } from "@/lib/postgres/server";
 import { formatMissingTableError } from "@/lib/database/errors";
 
 export type CustomerOrderItem = {
@@ -62,6 +64,7 @@ export type CustomerOrderStatus = Pick<
 >;
 
 function nullableString(value: unknown) {
+  if (value instanceof Date) return value.toISOString();
   return typeof value === "string" ? value : null;
 }
 
@@ -69,8 +72,8 @@ function normalizeOrder(row: Record<string, unknown>, items: CustomerOrderItem[]
   const id = String(row.id);
   return {
     id,
-    created_at: String(row.created_at),
-    updated_at: String(row.updated_at ?? row.created_at),
+    created_at: nullableString(row.created_at) ?? String(row.created_at),
+    updated_at: nullableString(row.updated_at ?? row.created_at) ?? String(row.updated_at ?? row.created_at),
     display_number: typeof row.display_number === "string" ? row.display_number : id.slice(0, 8),
     delivery_type: row.delivery_type === "delivery" ? "delivery" : "pickup",
     delivery_status: ["awaiting_payment", "paid", "preparing", "ready", "courier_in_transit", "delivered", "cancelled"].includes(String(row.delivery_status))
@@ -121,25 +124,40 @@ function normalizeOrder(row: Record<string, unknown>, items: CustomerOrderItem[]
   };
 }
 
-export async function getCustomerOrdersForCustomer(customerId: string, limit = 50) {
+export async function getCustomerOrdersForCustomer(
+  customerId: string, limit = 50, offset = 0, view: "history" | "preview" = "history"
+) {
   const database = createDatabaseServerClient();
   if (!database) return { orders: [] as CustomerOrder[], error: "База данных не подключена." };
 
-  const { data: ordersData, error: ordersError } = await database
-    .from("orders")
-    .select("id, created_at, updated_at, display_number, delivery_type, delivery_status, delivery_fee, address, comment, status, kitchen_status, payment_status, fiscal_status, fulfillment_mode, requested_at, accepted_at, cooking_started_at, ready_at, courier_handed_at, handed_out_at, cancelled_at, total")
-    .eq("customer_id", customerId)
-    .order("created_at", { ascending: false })
-    .limit(Math.max(1, Math.min(100, limit)));
-
-  if (ordersError) {
+  const pageLimit = Math.max(1, Math.min(100, limit));
+  let ordersData: Record<string, unknown>[];
+  try {
+    const sql = getPostgresSql();
+    ordersData = await sql<Record<string, unknown>[]>`
+      select id, created_at, updated_at, display_number, delivery_type,
+        delivery_status, delivery_fee, address, comment, status, kitchen_status,
+        payment_status, fiscal_status, fulfillment_mode, requested_at,
+        accepted_at, cooking_started_at, ready_at, courier_handed_at,
+        handed_out_at, cancelled_at, total
+      from public.orders
+      where customer_id = ${customerId}::uuid
+      order by created_at desc, id desc
+      limit ${pageLimit} offset ${Math.max(0, Math.trunc(offset))}
+    `;
+  } catch (error) {
     return {
       orders: [] as CustomerOrder[],
-      error: formatMissingTableError(ordersError.message, "orders")
+      error: formatMissingTableError(error instanceof Error ? error.message : "Не удалось загрузить заказы.", "orders")
     };
   }
 
-  const orderIds = (ordersData ?? []).map((order) => String(order.id));
+  // The dashboard only needs the latest order and any live orders that can still change.
+  // Filter before loading line items so a long purchase history stays on the server.
+  if (view === "preview") {
+    ordersData = ordersData.filter((row, index) => index === 0 || isActiveOrder(normalizeOrder(row, [])));
+  }
+  const orderIds = ordersData.map((order) => String(order.id));
   const { data: itemsData, error: itemsError } = orderIds.length
     ? await database
         .from("order_items")
@@ -188,7 +206,7 @@ export async function getCustomerOrdersForCustomer(customerId: string, limit = 5
   });
 
   return {
-    orders: (ordersData ?? []).map((order) =>
+    orders: ordersData.map((order) =>
       normalizeOrder(
         order,
         items.filter((item) => item.order_id === String(order.id))
@@ -207,6 +225,7 @@ export async function getCustomerOrderStatusesForCustomer(customerId: string, li
     .select("id, created_at, updated_at, status, delivery_status, kitchen_status, payment_status, fiscal_status, accepted_at, cooking_started_at, ready_at, courier_handed_at, handed_out_at, cancelled_at")
     .eq("customer_id", customerId)
     .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
     .limit(Math.max(1, Math.min(100, limit)));
 
   if (error) {

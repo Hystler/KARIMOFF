@@ -57,6 +57,14 @@ export type ProductCompositionItem = {
   proteins_g: number | null;
   fats_g: number | null;
   carbohydrates_g: number | null;
+  grams_per_unit?: number;
+};
+
+export type ProductServingIngredient = Pick<ProductCompositionItem, "ingredient_id" | "name" | "quantity" | "unit" | "grams_per_unit">;
+
+export type ProductServingDetails = {
+  composition: ProductServingIngredient[];
+  nutritionIngredients: ProductServingIngredient[];
 };
 
 export type Product = {
@@ -81,4 +89,5 @@ export type Product = {
   images?: ProductImage[];
   modifier_options?: ProductModifierOption[];
   modifier_groups?: ProductModifierGroup[];
+  serving_details?: ProductServingDetails;
 };

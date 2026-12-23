@@ -1,5 +1,6 @@
 import "server-only";
 
+import { customerBirthday } from "./customer-birthday";
 import { createHmac, randomBytes, randomInt } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { normalizeRussianPhone } from "@/lib/phone";
@@ -18,7 +19,7 @@ export type CustomerProfile = {
   birthday: string | null;
 };
 
-const CUSTOMER_COOKIE_NAME = "karimoff_customer_session";
+const CUSTOMER_COOKIE_NAME = process.env.ACORE_DEMO === "1" ? "acore_demo_customer_session" : "karimoff_customer_session";
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 14;
 const CODE_TTL_MS = 1000 * 60 * 10;
 
@@ -174,6 +175,6 @@ export async function getCurrentCustomer(): Promise<CustomerProfile | null> {
     id: String(data.id),
     name: String(data.name),
     phone: String(data.phone),
-    birthday: typeof data.birthday === "string" ? data.birthday : null
+    birthday: customerBirthday(data.birthday)
   };
 }

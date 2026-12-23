@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { DemoGuestAccess } from "@/components/auth/DemoGuestAccess";
+import { demoGuestDestination, localDemoOrigin } from "@/lib/demo-guest";
 import { AuthForm } from "@/components/auth/AuthForm";
 import { Logo } from "@/components/Logo";
 import { getConfiguredSocialProviders, logMaxAuthDiagnostics } from "@/lib/auth/social/config";
@@ -28,6 +30,10 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
     start_failed: "Не удалось завершить вход. Попробуйте позже."
   };
   const returnTo = params.redirectTo ?? params.returnTo;
+
+  if (localDemoOrigin(process.env)) {
+    return <DemoGuestAccess returnTo={demoGuestDestination(returnTo ?? (params.next === "checkout" ? "/checkout" : null))} />;
+  }
 
   return (
     <main className="min-h-screen bg-karimoff-cream px-5 pb-10 pt-24 text-karimoff-black sm:pt-28">

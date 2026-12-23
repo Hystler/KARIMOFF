@@ -6,8 +6,9 @@ import { resolvePublicMediaUrl } from "@/lib/media-url";
 import { formatMissingTableError } from "@/lib/database/errors";
 import { createDatabaseServerClient } from "@/lib/database/server";
 import { isPublicMenuCategory } from "@/lib/product-categories";
-import { formatServing, normalizeServing, getPortionGroup } from "./product-serving";
+import { formatServing, normalizeServing, getPortionGroup, getServingDetails } from "./product-serving";
 import { getProductAliases } from "./product-portions";
+import { bistroGramsPerUnit } from "./bistro-references";
 import type {
   Product,
   ProductCompositionItem,
@@ -424,9 +425,12 @@ export async function getPublicProductComposition(products: Product[]) {
   const nutrients = new Map<string, ProductCompositionItem>();
   for (const item of ingredients) {
     const id = String(item.id);
+    const name = String(item.name);
+    const unit = item.unit === "ml" || item.unit === "pcs" ? item.unit : "g";
     nutrients.set(id, {
-      ingredient_id: id, name: String(item.name), quantity: 0, sort_order: 0,
-      unit: item.unit === "ml" || item.unit === "pcs" ? item.unit : "g",
+      ingredient_id: id, name, quantity: 0, sort_order: 0,
+      unit,
+      grams_per_unit: item.unit === unit ? bistroGramsPerUnit({ id, name, unit }) : undefined,
       nutrition_basis_quantity: Number(item.nutrition_basis_quantity ?? (item.unit === "pcs" ? 1 : 100)),
       calories_kcal: item.calories_kcal == null ? null : Number(item.calories_kcal),
       proteins_g: item.proteins_g == null ? null : Number(item.proteins_g),
@@ -445,6 +449,7 @@ export async function getPublicProductComposition(products: Product[]) {
         calories_kcal: null, proteins_g: null, fats_g: null, carbohydrates_g: null }),
       quantity: Number(line.quantity), sort_order: Number(line.sort_order ?? 100),
       unit: line.unit === "ml" || line.unit === "pcs" ? line.unit : "g",
+      grams_per_unit: ingredient && ingredient.unit === line.unit ? ingredient.grams_per_unit : undefined,
       nutrition_basis_quantity: ingredient && ingredient.unit === line.unit ? ingredient.nutrition_basis_quantity : 0
     });
   }
@@ -521,5 +526,10 @@ export async function getActiveProductsByIds(ids: string[]): Promise<Product[]> 
   if (!database) throw new Error("Products unavailable");
   const { data, error } = await database.from("products").select(PRODUCT_SELECT).in("id", uniqueIds).eq("is_active", true);
   if (error) throw new Error("Products unavailable");
-  return attachProductDetails((data ?? []).map(normalizeProduct).filter(isPublicMenuProduct));
+  const products = await attachProductDetails((data ?? []).map(normalizeProduct).filter(isPublicMenuProduct));
+  const details = await getPublicProductComposition(products);
+  return products.map(product => {
+    const serving = details.get(product.id);
+    return serving ? { ...product, serving_details: getServingDetails(serving.composition, serving.nutritionIngredients) } : product;
+  });
 }

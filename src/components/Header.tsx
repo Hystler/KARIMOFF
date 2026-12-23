@@ -3,8 +3,9 @@
 import { BRAND_NAME } from "@/lib/brand";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
-import { getCurrentCustomerAction } from "@/app/actions/orders";
+import { useContext, useEffect, useState } from "react";
+import { UserRound } from "lucide-react";
+import { GuestMenuContext } from "@/components/FavouriteButton";
 import { AuthDocumentLink } from "@/components/auth/AuthDocumentLink";
 import { cn } from "@/lib/utils";
 import { CartButton } from "./cart/CartButton";
@@ -22,27 +23,7 @@ const navItems = [
 export function Header() {
   const pathname = usePathname();
   const [isOpen, setIsOpen] = useState(false);
-  const [customerName, setCustomerName] = useState<string | null>(null);
-
-  useEffect(() => {
-    let isMounted = true;
-
-    getCurrentCustomerAction()
-      .then((customer) => {
-        if (isMounted) {
-          setCustomerName(customer?.name ?? null);
-        }
-      })
-      .catch(() => {
-        if (isMounted) {
-          setCustomerName(null);
-        }
-      });
-
-    return () => {
-      isMounted = false;
-    };
-  }, [pathname]);
+  const customerName = useContext(GuestMenuContext)?.name;
 
   useEffect(() => {
     if (!isOpen) {
@@ -99,13 +80,18 @@ export function Header() {
             href={customerName ? "/profile" : "/login"}
             className="public-button-primary px-5 py-2.5"
           >
-            {customerName ? "Профиль" : "Войти / Регистрация"}
+            {customerName ? "Личный кабинет" : "Войти"}
           </AuthDocumentLink>
         </div>
 
-        <div className="flex items-center gap-2 xl:hidden">
-          <ThemeToggle />
+        <div className="flex items-center gap-1.5 min-[390px]:gap-2 xl:hidden">
+          <div className="hidden min-[390px]:flex"><ThemeToggle /></div>
           <CartButton />
+          <AuthDocumentLink href={customerName ? "/profile" : "/login"}
+            aria-label={customerName ? "Личный кабинет" : "Войти в личный кабинет"}
+            className="public-icon-button">
+            <UserRound size={18} aria-hidden />
+          </AuthDocumentLink>
           <button
             type="button"
             aria-label={isOpen ? "Закрыть меню" : "Открыть меню"}
@@ -121,7 +107,7 @@ export function Header() {
       </div>
 
       {isOpen ? (
-        <div className="border-t border-karimoff-line bg-white xl:hidden">
+        <div className="max-h-[calc(100dvh-74px)] overflow-y-auto overscroll-contain border-t border-karimoff-line bg-white xl:hidden">
           <nav className="container-page flex flex-col gap-1 py-4" aria-label="Мобильная навигация">
             {navItems.map((item) => (
               <Link
@@ -137,6 +123,9 @@ export function Header() {
                 {item.label}
               </Link>
             ))}
+            <div className="flex items-center justify-between px-3 py-1 text-sm font-semibold min-[390px]:hidden">
+              Тема оформления <ThemeToggle />
+            </div>
             <div className="mt-2 border-t border-karimoff-line pt-4">
               {customerName ? (
                 <Link
@@ -148,7 +137,7 @@ export function Header() {
                 </Link>
               ) : null}
               <AuthDocumentLink href={customerName ? "/profile" : "/login"} onClick={() => setIsOpen(false)} className="public-button-primary">
-                {customerName ? "Профиль" : "Войти / Регистрация"}
+                {customerName ? "Личный кабинет" : "Войти"}
               </AuthDocumentLink>
             </div>
           </nav>

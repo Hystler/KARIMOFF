@@ -10,7 +10,7 @@ const footerMenu = [
   { label: "Для бизнеса", href: "/business" },
   { label: "Работа", href: "/careers" },
   { label: "Франшиза", href: "/franchise" },
-  { label: "О бренде", href: "/about" }
+  { label: "О нас", href: "/about" }
 ];
 
 const legalMenu = [
@@ -32,7 +32,7 @@ export function Footer({ settings }: { settings: SiteSettings }) {
         <div>
           <Logo />
           <p className="mt-4 max-w-sm text-sm leading-6 text-karimoff-muted">
-            Выберите блюда в меню и соберите заказ.
+            Городское бистро для завтраков, обедов и ужинов.
           </p>
           <div className="mt-5">
             <SocialLinks settings={settings} />

@@ -55,7 +55,7 @@ export async function createLeadAction(
 
   const { name, phone, interest, comment } = parsed.data;
   const consentType = interest === "career" ? "careers" : interest === "franchise" ? "franchise" : null;
-  const sourcePath = interest === "career" ? "/careers" : interest === "franchise" ? "/franchise" : "/";
+  const sourcePath = interest === "career" ? "/careers" : interest === "franchise" ? "/franchise" : interest === "b2b" ? "/business" : "/menu";
   const { data, error } = await database.rpc("create_lead_with_consents_atomic", {
     p_name: name,
     p_phone: normalizeRussianPhone(phone),
@@ -78,6 +78,6 @@ export async function createLeadAction(
 
   return {
     status: "success",
-    message: "Заявка отправлена. Мы свяжемся с вами."
+    message: process.env.ACORE_DEMO === "1" ? "Тестовая заявка сохранена в демоверсии." : "Заявка отправлена. Мы свяжемся с вами."
   };
 }

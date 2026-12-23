@@ -48,6 +48,67 @@ test('selected portion replaces the base quantity, removal and extra quantities 
   assert.equal(nutrition.getCustomizedNutrition(withExtra,[line],[],{...custom,extras:[{ingredient_id:'n',quantity:2}]}).items[0].value,560);
   assert.equal(nutrition.getCustomizedNutrition({},[line],[],{...custom,removed:[{ingredient_id:'n'}],modifierOptionIds:[]}).available,false);
 });
+test('serving weight keeps the finished yield and accounts for added, removed and replaced ingredients',()=>{
+  const composition = [
+    { ingredient_id:'beef', name:'Говядина', quantity:120, unit:'g' },
+    { ingredient_id:'onion', name:'Лук', quantity:10, unit:'g' },
+    { ingredient_id:'bun', name:'Булочка', quantity:1, unit:'pcs', grams_per_unit:82 }
+  ];
+  const cheese = { ingredient_id:'cheese', name:'Сыр', quantity:0, unit:'g' };
+  const bacon = { ingredient_id:'bacon', name:'Бекон', quantity:0, unit:'pcs', grams_per_unit:12 };
+  const details = { composition, nutritionIngredients:[cheese,bacon] };
+  const dish = { weight:'265 г', modifier_options:[
+    { ...cheese, base_quantity:0, extra_quantity:20 },
+    { ...bacon, base_quantity:0, extra_quantity:1 }
+  ] };
+  const configure = (extras, removed = [], modifierOptionIds = []) =>
+    serving.getCustomizedServing(dish, {extras,removed,modifierOptionIds},details).label;
+  assert.equal(configure([]),'265 г');
+  assert.equal(configure([{ingredient_id:'cheese',quantity:2}],[{ingredient_id:'onion'}]),'295 г');
+  assert.equal(configure([{ingredient_id:'bacon',quantity:2}]),'≈ 289 г');
+  dish.modifier_groups = [{id:'switch', options:[{id:'switch-bun', label:'Булочка заменена', modifier_type:'replace',
+    ingredient_id:'bun',replacement_ingredient_id:'beef',quantity_delta:100,unit:'g'}]}];
+  assert.equal(configure([],[],['switch-bun']),'≈ 283 г');
+  const missingMass = { ...details,nutritionIngredients:[cheese,{...bacon,grams_per_unit:undefined}] };
+  assert.equal(serving.getCustomizedServing(dish, {removed:[],extras:[{ingredient_id:'bacon',quantity:2}],
+    modifierOptionIds:[]},missingMass).label,'265 г (базовая порция) · +2 шт. Бекон');
+});
+test('pieces, portion selections and volume retain their units without treating other components as pieces',()=>{
+  const nugget = {...line,grams_per_unit:20};
+  const cheese = {ingredient_id:'cheese',name:'Сыр',quantity:0,unit:'g'};
+  const snack = {...product,modifier_options:[{...cheese,base_quantity:0,extra_quantity:15}]};
+  assert.equal(serving.getCustomizedServing(snack,custom,{composition:[nugget],nutritionIngredients:[cheese]}).label,'12 шт. · ≈ 240 г');
+  assert.equal(serving.getCustomizedServing(snack,{...custom,extras:[{ingredient_id:'cheese',quantity:1}]},
+    {composition:[nugget],nutritionIngredients:[cheese]}).label,'12 шт. · ≈ 255 г');
+  const drink = {weight:'250 мл',modifier_options:[
+    {ingredient_id:'milk',name:'Молоко',base_quantity:0,extra_quantity:50,unit:'ml'},
+    {ingredient_id:'lime',name:'Лайм',base_quantity:0,extra_quantity:20,unit:'g'}
+  ]};
+  const water = {ingredient_id:'water',name:'Вода',quantity:250,unit:'ml',grams_per_unit:1};
+  const milk = {ingredient_id:'milk',name:'Молоко',quantity:0,unit:'ml',grams_per_unit:1.03};
+  const liquids = {composition:[water],nutritionIngredients:[milk]};
+  assert.equal(serving.getCustomizedServing(drink,{removed:[],extras:[{ingredient_id:'milk',quantity:1}],modifierOptionIds:[]},liquids).label,
+    '300 мл · ≈ 301,5 г');
+  const unknownDensity = {composition:[{...water,grams_per_unit:undefined}],nutritionIngredients:[]};
+  assert.equal(serving.getCustomizedServing(drink,{removed:[],extras:[{ingredient_id:'lime',quantity:1}],modifierOptionIds:[]},unknownDensity).label,
+    '250 мл · +20 г Лайм');
+});
+test('demo mass data is used only for an exact fixture ID, name and unit in demo mode',()=>{
+  const { bistroGramsPerUnit } = loadTypeScript('src/lib/bistro-references.ts');
+  const ingredient = {id:'37aac8ea-4a23-efd7-7a5c-d38389481ee3',name:'Булочка бриошь',unit:'pcs'};
+  const previous = process.env.ACORE_DEMO;
+  try {
+    process.env.ACORE_DEMO = '0';
+    assert.equal(bistroGramsPerUnit(ingredient),undefined);
+    process.env.ACORE_DEMO = '1';
+    assert.equal(bistroGramsPerUnit(ingredient),82);
+    for (const change of [{id:'new'},{name:'Другая булочка'},{unit:'g'}])
+      assert.equal(bistroGramsPerUnit({...ingredient,...change}),undefined);
+  } finally {
+    if (previous === undefined) delete process.env.ACORE_DEMO;
+    else process.env.ACORE_DEMO = previous;
+  }
+});
 test('missing modifier nutrition and mismatched units never produce a false complete value',()=>{
   for(const change of [{replacement_ingredient_id:'unknown'},{unit:'g'}]) {
     const changed={...product,modifier_groups:[{...product.modifier_groups[0],options:[{...option,...change}]}]};

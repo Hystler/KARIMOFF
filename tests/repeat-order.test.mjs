@@ -128,6 +128,7 @@ test("a mounted cart replacement survives delayed storage hydration and checkout
       react, "react/jsx-runtime": { jsx: (type, props) => ({ type, props }) },
       "next/navigation": { useRouter: () => ({ push: path => pushes.push(path) }) },
       "@/lib/cart-checkout-storage": { CART_STORAGE_KEY: "karimoff_cart" },
+      "@/lib/cart-pricing": loadTypeScript("src/lib/cart-pricing.ts"),
       "@/lib/cart-line-key": loadTypeScript("src/lib/cart-line-key.ts"),
       "@/lib/replacement-cart": { buildReplacementCartLines },
       "@/lib/repeat-order-notice": { readRepeatOrderNotice: () => [], saveRepeatOrderNotice() {} }

@@ -1,6 +1,8 @@
 "use client";
 
 import { usePathname } from "next/navigation";
+import { GuestMenuContext } from "./FavouriteButton";
+import type { GuestMenu } from "@/lib/guest-menu";
 import { Header } from "./Header";
 import { CookieConsentBanner } from "./CookieConsentBanner";
 import { CartDrawer } from "./cart/CartDrawer";
@@ -11,11 +13,13 @@ import type { SiteTheme } from "@/lib/settings";
 
 export function SiteChrome({
   children,
+  guest,
   defaultTheme,
   maintenanceMode,
   footer
 }: {
   children: React.ReactNode;
+  guest: GuestMenu | null;
   defaultTheme: SiteTheme;
   maintenanceMode: boolean;
   footer: React.ReactNode;
@@ -35,17 +39,19 @@ export function SiteChrome({
 
   return (
     <ThemeProvider defaultTheme={defaultTheme}>
-      <CartProvider>
-        <a href="#main-content" className="skip-link">Перейти к содержимому</a>
-        <Header />
-        <div id="main-content" tabIndex={-1}>
-          {children}
-        </div>
-        {footer}
-        <CartDrawer />
-        <CookieConsentBanner />
-        {maintenanceMode ? <MaintenanceBanner /> : null}
-      </CartProvider>
+      <GuestMenuContext value={guest}>
+        <CartProvider>
+          <a href="#main-content" className="skip-link">Перейти к содержимому</a>
+          <Header />
+          <div id="main-content" tabIndex={-1}>
+            {children}
+          </div>
+          {footer}
+          <CartDrawer />
+          <CookieConsentBanner />
+          {maintenanceMode ? <MaintenanceBanner /> : null}
+        </CartProvider>
+      </GuestMenuContext>
     </ThemeProvider>
   );
 }

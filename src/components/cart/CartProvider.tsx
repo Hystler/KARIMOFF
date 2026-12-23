@@ -10,13 +10,16 @@ import {
   useState,
   type ReactNode
 } from "react";
-import type { Product, ProductModifierGroup, ProductModifierOption } from "@/lib/product-types";
+import type { Product, ProductModifierGroup, ProductModifierOption, ProductServingDetails } from "@/lib/product-types";
 import { makeCartLineId as makeLineId } from "@/lib/cart-line-key";
 import { readRepeatOrderNotice, saveRepeatOrderNotice } from "@/lib/repeat-order-notice";
 import { buildReplacementCartLines } from "@/lib/replacement-cart";
 import type { RepeatCartItem, RepeatOrderIssue } from "@/lib/repeat-order";
 import { CART_STORAGE_KEY } from "@/lib/cart-checkout-storage";
 import { useRouter } from "next/navigation";
+import { getConfiguredCartUnitPrice } from "@/lib/cart-pricing";
+
+export { getConfiguredCartUnitPrice };
 
 export type CartRemovedIngredient = {
   ingredient_id: string;
@@ -37,7 +40,8 @@ export type CartCustomization = {
   note: string;
 };
 
-type CartProduct = Pick<Product, "id" | "name" | "slug" | "price" | "image_url"> & {
+type CartProduct = Pick<Product, "id" | "name" | "slug" | "price" | "image_url" | "weight" | "serving_details"> & {
+  category?: Product["category"];
   modifier_options?: ProductModifierOption[];
   modifier_groups?: ProductModifierGroup[];
 };
@@ -109,31 +113,24 @@ function toCartProduct(product: Product): CartProduct {
     slug: product.slug,
     price: product.price,
     image_url: product.image_url,
+    weight: product.weight,
+    category: product.category,
+    serving_details: product.serving_details,
     modifier_options: product.modifier_options ?? [],
     modifier_groups: product.modifier_groups ?? []
   };
 }
 
-export function getConfiguredCartUnitPrice(product: CartProduct, customization: CartCustomization) {
-  const extras = customization.extras.reduce(
-    (sum, extra) => sum + extra.unit_price * extra.quantity,
-    0
-  );
-  const selectedOptions = new Map(
-    (product.modifier_groups ?? []).flatMap((group) =>
-      group.options.map((option) => [option.id, option] as const)
-    )
-  );
-  const groups = customization.modifierOptionIds.reduce(
-    (sum, optionId) => sum + (selectedOptions.get(optionId)?.price_delta ?? 0),
-    0
-  );
-
-  return product.price + extras + groups;
-}
-
 export function getCartLineUnitPrice(line: CartLine) {
   return getConfiguredCartUnitPrice(line.product, line.customization);
+}
+
+function storedServingDetails(details?: ProductServingDetails) {
+  const valid = (lines: ProductServingDetails["composition"] | undefined) => Array.isArray(lines) && lines.every(line =>
+    line && typeof line.ingredient_id === "string" && typeof line.name === "string" &&
+    Number.isFinite(line.quantity) && line.quantity >= 0 && ["g", "ml", "pcs"].includes(line.unit)
+  );
+  return valid(details?.composition) && valid(details?.nutritionIngredients) ? details : undefined;
 }
 
 function normalizeStoredLine(line: Partial<CartLine>): CartLine | null {
@@ -151,6 +148,9 @@ function normalizeStoredLine(line: Partial<CartLine>): CartLine | null {
       slug: line.product.slug,
       price: Number(line.product.price ?? 0),
       image_url: line.product.image_url ?? null,
+      weight: typeof line.product.weight === "string" || line.product.weight === null ? line.product.weight : undefined,
+      category: typeof line.product.category === "string" ? line.product.category : undefined,
+      serving_details: storedServingDetails(line.product.serving_details),
       modifier_options: Array.isArray(line.product.modifier_options)
         ? line.product.modifier_options
         : [],
@@ -249,7 +249,15 @@ export function CartProvider({ children }: { children: ReactNode }) {
       if (existing) {
         return current.map((line) =>
           line.lineId === lineId
-            ? { ...line, quantity: Math.min(20, line.quantity + safeQuantity) }
+            ? {
+              ...line, quantity: Math.min(20, line.quantity + safeQuantity),
+              product: {
+                ...line.product,
+                weight: line.product.weight ?? product.weight,
+                category: line.product.category ?? product.category,
+                serving_details: line.product.serving_details ?? product.serving_details
+              }
+            }
             : line
         );
       }
@@ -282,7 +290,15 @@ export function CartProvider({ children }: { children: ReactNode }) {
           .filter((line) => line.lineId !== lineId)
           .map((line) =>
             line.lineId === duplicate.lineId
-              ? { ...line, quantity: Math.min(20, line.quantity + target.quantity) }
+              ? {
+                ...line, quantity: Math.min(20, line.quantity + target.quantity),
+                product: {
+                  ...line.product,
+                  weight: line.product.weight ?? target.product.weight,
+                  category: line.product.category ?? target.product.category,
+                  serving_details: line.product.serving_details ?? target.product.serving_details
+                }
+              }
               : line
           );
       }

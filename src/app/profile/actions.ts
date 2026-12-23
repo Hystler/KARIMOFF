@@ -6,10 +6,44 @@ import { writeAuditLog } from "@/lib/audit";
 import { clearCustomerSession, getCurrentCustomer } from "@/lib/customer-auth";
 import { getShortUserAgent, isChecked, recordLegalConsents } from "@/lib/legal-consents";
 import { getPostgresSql } from "@/lib/postgres/server";
+import { createDatabaseServerClient } from "@/lib/database/server";
+import { customerBirthday } from "@/lib/customer-birthday";
+import { getMoscowDateKey } from "@/lib/order-time";
 import { assertTrustedRequestOrigin } from "@/lib/security/csrf";
 import { isSocialProvider } from "@/lib/auth/social/types";
 import { canUnlinkPublicSocialMethod } from "@/lib/auth/social/linking-rules";
 import { getConfiguredSocialProviders } from "@/lib/auth/social/config";
+
+export async function updateCustomerDetailsAction(formData: FormData) {
+  await assertTrustedRequestOrigin();
+  const customer = await getCurrentCustomer();
+  if (!customer) redirect("/login?redirectTo=/profile");
+
+  const nameValue = formData.get("name");
+  const birthdayValue = formData.get("birthday");
+  const name = typeof nameValue === "string" ? nameValue.trim() : "";
+  const birthday = typeof birthdayValue === "string" ? birthdayValue.trim() : "";
+  const today = getMoscowDateKey();
+  const validBirthday = !birthday || (customerBirthday(birthday) !== null && birthday <= today);
+  if (name.length < 2 || name.length > 80 || !validBirthday || typeof birthdayValue !== "string") {
+    redirect("/profile?tab=settings&profile_error=invalid");
+  }
+
+  const database = createDatabaseServerClient();
+  if (!database) redirect("/profile?tab=settings&profile_error=unavailable");
+  const { data, error } = await database.from("customers")
+    .update({ name, birthday: birthday || null, updated_at: new Date().toISOString() })
+    .eq("id", customer.id).select("id").maybeSingle();
+  if (error || !data) redirect("/profile?tab=settings&profile_error=unavailable");
+
+  await writeAuditLog({
+    action: "customer.profile_updated", actorId: customer.id, actorType: "customer",
+    entityId: customer.id, entityType: "customer", sourcePath: "/profile",
+    metadata: { nameChanged: name !== customer.name, birthdayChanged: (birthday || null) !== customer.birthday }
+  });
+  revalidatePath("/profile");
+  redirect("/profile?tab=settings&profile_saved=1");
+}
 
 export async function updateMarketingConsentAction(formData: FormData) {
   await assertTrustedRequestOrigin();
@@ -57,6 +91,7 @@ export async function unlinkSocialIdentityAction(formData: FormData) {
   await assertTrustedRequestOrigin();
   const customer = await getCurrentCustomer();
   if (!customer) redirect("/login?redirectTo=/profile");
+  if (process.env.ACORE_DEMO === "1") redirect("/profile?tab=settings");
   const provider = String(formData.get("provider") || "");
   if (!isSocialProvider(provider)) redirect("/profile?identity_error=invalid");
 

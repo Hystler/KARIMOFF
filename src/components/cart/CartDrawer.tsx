@@ -25,6 +25,7 @@ import {
 } from "@/lib/order-time";
 import { getCartLineUnitPrice, useCart, type CartLine } from "./CartProvider";
 import { CartLineCustomizer } from "./CartLineCustomizer";
+import { getCustomizedServing } from "@/lib/product-serving";
 import { ScheduledTimeSlider } from "./ScheduledTimeSlider";
 
 type CustomerProfile = {
@@ -63,9 +64,11 @@ function selectedGroupLabels(line: CartLine) {
 function CartCustomizationSummary({ line, compact = false }: { line: CartLine; compact?: boolean }) {
   const groups = selectedGroupLabels(line);
   const spacing = compact ? "mt-1" : "mt-2";
+  const serving = getCustomizedServing(line.product, line.customization);
 
   return (
     <>
+      {serving.label && <p className={`${spacing} text-xs font-semibold leading-5 text-karimoff-muted`}>Порция {serving.label}</p>}
       {line.customization.removed.length ? (
         <p className={`${spacing} text-xs font-semibold leading-5 text-amber-700`}>
           Без: {line.customization.removed.map((item) => item.name).join(", ")}
@@ -120,7 +123,7 @@ export function CartDrawer() {
     delivery_acceptance_end: "20:30",
     delivery_timezone: "Europe/Moscow"
   });
-  const [stagingUiMode, setStagingUiMode] = useState(false);
+  const [previewOnly, setPreviewOnly] = useState(false);
   const [receiptEmail, setReceiptEmail] = useState("");
   const [marketingChoiceMade, setMarketingChoiceMade] = useState(false);
   const [isCustomerLoading, setIsCustomerLoading] = useState(false);
@@ -247,7 +250,7 @@ export function CartDrawer() {
         return;
       }
 
-      setStagingUiMode(context.stagingUiMode === true);
+      setPreviewOnly(context.stagingUiMode === true || context.demoPreview);
       setCheckoutSettings({
         ...context.settings,
         online_payments_enabled: context.payment.enabled
@@ -460,7 +463,7 @@ export function CartDrawer() {
             </div>
           ) : lines.length === 0 ? (
             <div className="rounded-lg border border-dashed border-karimoff-line bg-karimoff-cream p-6 text-sm leading-6 text-karimoff-muted">
-              Корзина пока пустая. Добавьте бургер из меню, и он появится здесь.
+              Корзина пока пустая. Добавьте блюда из меню.
             </div>
           ) : mode === "auth" ? (
             <div className="rounded-lg border border-karimoff-line bg-karimoff-cream p-6">
@@ -487,9 +490,9 @@ export function CartDrawer() {
             </div>
           ) : mode === "checkout" && customer ? (
             <form action={orderFormAction} className="grid gap-5">
-              {stagingUiMode ? (
+              {previewOnly ? (
                 <p role="status" className="rounded-md border border-karimoff-orange/25 bg-karimoff-orange/10 px-3 py-2 text-sm font-semibold leading-5 text-karimoff-black">
-                  Тестовый режим. Заказы и платежи не создаются.
+                  Тестовый режим. Заказы и платежи не создаются. Можно проверить состав и итоговую сумму.
                 </p>
               ) : null}
               <input type="hidden" name="cart" value={cartPayload} />
@@ -767,7 +770,7 @@ export function CartDrawer() {
                 </label>
               </section>
 
-              <section className="grid gap-2 border-t border-karimoff-line pt-3 text-xs">
+              {!previewOnly && <section className="grid gap-2 border-t border-karimoff-line pt-3 text-xs">
                 <p className="leading-5 text-karimoff-muted">
                   Данные используются для оформления и исполнения заказа. {" "}
                   <Link href="/legal/privacy" target="_blank" className="font-bold text-karimoff-orange-contrast">
@@ -790,7 +793,7 @@ export function CartDrawer() {
                   <span className="leading-5 text-karimoff-muted">Согласен получать акции и предложения. <Link href="/legal/marketing-consent" target="_blank" className="font-bold text-karimoff-orange-contrast">Условия</Link></span>
                   </label>
                 </details> : null}
-              </section>
+              </section>}
 
               <section className="rounded-lg border border-karimoff-line bg-white p-4">
                 <p className="text-sm font-bold text-karimoff-black">Состав заказа</p>
@@ -832,22 +835,20 @@ export function CartDrawer() {
                 <p className="text-sm font-semibold text-red-600">{orderState.message}</p>
               ) : null}
 
-              {!checkoutSettings.online_payments_enabled ? (
+              {!previewOnly && !checkoutSettings.online_payments_enabled ? (
                 <p className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold leading-6 text-amber-900">
-                  {stagingUiMode
-                    ? "Это только preview оформления: заказ и платёж не будут созданы."
-                    : "Онлайн-оплата временно недоступна. Заказ не будет создан до перехода в ЮKassa."}
+                  Онлайн-оплата временно недоступна. Заказ не будет создан до перехода в ЮKassa.
                 </p>
               ) : null}
 
               <button
                 type="submit"
-                disabled={isOrderPending || !lines.length || isCheckoutDisabled || !checkoutRequestId || (!stagingUiMode && !checkoutSettings.online_payments_enabled) || (deliveryType === "delivery" && (!addressIsValidated || deliveryAcceptanceState !== "open"))}
+                disabled={isOrderPending || !lines.length || isCheckoutDisabled || !checkoutRequestId || (!previewOnly && !checkoutSettings.online_payments_enabled) || (deliveryType === "delivery" && (!addressIsValidated || deliveryAcceptanceState !== "open"))}
                 className="public-button-primary py-4"
               >
                 {isOrderPending
-                  ? stagingUiMode ? "Проверяем оформление…" : "Создаём платёж"
-                  : stagingUiMode ? "Проверить оформление" : "Перейти к оплате"}
+                  ? previewOnly ? "Проверяем оформление…" : "Создаём платёж"
+                  : previewOnly ? "Проверить оформление" : "Перейти к оплате"}
               </button>
             </form>
           ) : (

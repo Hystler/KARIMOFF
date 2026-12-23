@@ -1,190 +1,74 @@
+import Image from "next/image";
 import { BRAND_NAME } from "@/lib/brand";
-import Link from "next/link";
 import { LeadForm } from "@/components/LeadForm";
 import { PageHero } from "@/components/PageHero";
-import { VacancyApplyButton } from "@/components/VacancyApplyButton";
+import { EnquiryLink } from "@/components/marketing/EnquiryLink";
+import styles from "@/components/marketing/Bistro.module.css";
 import { getSiteSettings } from "@/lib/settings";
-import { formatVacancySalary, getActiveVacancies } from "@/lib/vacancies";
+import { formatVacancySalary, getActiveVacancies, type Vacancy } from "@/lib/vacancies";
 
-const offers = [
-  "Оплату от 450 рублей в час на стартовом этапе.",
-  "Стабильные и своевременные выплаты.",
-  "Обучение всем рабочим процессам.",
-  "Поддержку со стороны команды и руководства.",
-  "Возможность подобрать удобный график работы.",
-  "Комфортную рабочую атмосферу без лишней бюрократии.",
-  "Возможность карьерного роста внутри компании."
-];
+export const metadata = {
+  title: `Работа в ${BRAND_NAME}`,
+  description: "Познакомьтесь с командой бистро и выберите вакансию. Расскажите, чем хотите заниматься и когда вам удобно работать.",
+  alternates: { canonical: "/careers" }
+};
+
+function jobImage(vacancy: Vacancy) {
+  if (/барист|кофе|бармен/i.test(vacancy.title)) return "barista";
+  if (/официант|хостес|кассир/i.test(vacancy.title)) return "service";
+  if (/менеджер|администратор|управляющ/i.test(vacancy.title)) return "manager";
+  if (/повар|пекарь|кондитер|су-шеф/i.test(vacancy.title)) return "cook";
+  return "lunch";
+}
 
 export default async function CareersPage() {
   const [{ vacancies }, settings] = await Promise.all([getActiveVacancies(), getSiteSettings()]);
-
   return (
-    <main className="bg-karimoff-cream text-karimoff-black">
+    <main>
       <PageHero
-        eyebrow={`Работа в ${BRAND_NAME}`}
-        title="Работа, где важен результат каждого человека"
-        subtitle="Мы ищем людей, которые готовы соблюдать стандарты, учиться, работать в команде и уважительно относиться к гостям."
-        ctaHref="#lead"
-        ctaLabel="Заполнить анкету"
+        title={`Работа в ${BRAND_NAME}`}
+        subtitle="Любите готовить, варить кофе или встречать гостей? Выбирайте, где хотите начать. Расскажем, как устроена смена, и познакомим с командой."
+        ctaHref={vacancies.length ? "#vacancies" : "#lead"}
+        ctaLabel={vacancies.length ? "Смотреть вакансии" : "Рассказать о себе"}
         imageUrl={settings.careers_hero_image_url}
-        objectPosition="center"
+        fallbackImageUrl="/assets/bistro/careers.webp"
+        objectPosition="70% 25%"
       />
-
-      <section className="container-page py-12 sm:py-16">
-        <div className="grid grid-cols-1 gap-7 lg:grid-cols-[0.72fr_1fr]">
-          <div className="min-w-0">
-            <p className="text-sm font-semibold text-karimoff-orange-contrast">Команда</p>
-            <h2 className="mt-3 max-w-xl text-balance text-2xl font-black leading-[1.15] sm:text-3xl">
-              Хорошая бургерная начинается с людей
-            </h2>
+      <section id="vacancies" className={`container-page ${styles.section}`}>
+        <h2 className={styles.title}>{vacancies.length ? "Кого мы ищем" : "Давайте знакомиться"}</h2>
+        {vacancies.length ? (
+          <div className={styles.jobs}>
+            {vacancies.map((vacancy) => {
+              const terms = [...new Set([
+                vacancy.department, vacancy.location, vacancy.schedule || vacancy.employment_type,
+                formatVacancySalary(vacancy)
+              ].filter(Boolean))].join(" · ");
+              return (
+                <article key={vacancy.id} className={styles.job}>
+                  <Image src={`/assets/bistro/${jobImage(vacancy)}.webp`} alt="" width={762} height={506}
+                    sizes="(min-width: 701px) 46vw, 94vw" />
+                  <h3>{vacancy.title}</h3>
+                  {terms && <p className={styles.terms}>{terms}</p>}
+                  {vacancy.description && <p>{vacancy.description}</p>}
+                  {(vacancy.requirements || vacancy.responsibilities || vacancy.benefits) && (
+                    <details>
+                      <summary>Подробнее о работе</summary>
+                      {vacancy.responsibilities && <p><b>Задачи</b><br />{vacancy.responsibilities}</p>}
+                      {vacancy.requirements && <p><b>Что важно</b><br />{vacancy.requirements}</p>}
+                      {vacancy.benefits && <p><b>Что предлагаем</b><br />{vacancy.benefits}</p>}
+                    </details>
+                  )}
+                  <EnquiryLink interest="career" subject={vacancy.title}>Откликнуться</EnquiryLink>
+                </article>
+              );
+            })}
           </div>
-          <div className="grid min-w-0 max-w-[760px] grid-cols-1 gap-5 text-[17px] leading-8 text-karimoff-muted sm:text-lg">
-            <p>
-              Хорошая бургерная начинается не с оборудования и не с рецептов.
-              Она начинается с людей.
-            </p>
-            <p>
-              Поэтому мы ищем сотрудников, которые готовы ответственно относиться
-              к своей работе, соблюдать стандарты и уважительно относиться к
-              гостям и коллегам.
-            </p>
-            <p>
-              Опыт работы будет преимуществом, но для нас гораздо важнее желание
-              учиться и развиваться. Мы поможем освоить процессы, познакомим со
-              стандартами и поддержим на этапе адаптации.
-            </p>
-            <p>
-              Мы понимаем, что у каждого своя жизненная ситуация. Кто-то совмещает
-              работу с учебой, кто-то ищет гибкий график, а кто-то хочет полностью
-              посвятить себя профессии. Поэтому мы стараемся находить решения и
-              по возможности подбирать удобный формат работы для каждого сотрудника.
-            </p>
-          </div>
-        </div>
+        ) : (
+          <p className="mt-4 max-w-xl leading-7 text-karimoff-muted">
+            Сейчас открытых вакансий нет. Если вам интересна работа на кухне, за кофейной стойкой или в зале, оставьте свои контакты.
+          </p>
+        )}
       </section>
-
-      <section className="container-page pb-12 sm:pb-16">
-        <div className="rounded-lg border border-karimoff-line bg-white p-5 shadow-card sm:p-8">
-          <div className="max-w-3xl">
-            <p className="text-sm font-semibold text-karimoff-orange-contrast">Что мы предлагаем</p>
-            <h2 className="mt-3 text-balance text-2xl font-black leading-[1.15] sm:text-3xl">
-              Понятные условия и поддержка команды
-            </h2>
-          </div>
-          <div className="mt-8 grid grid-cols-1 gap-4 md:grid-cols-2">
-            {offers.map((offer) => (
-              <div key={offer} className="flex gap-3 rounded-lg border border-karimoff-line bg-karimoff-cream p-4 transition hover:border-karimoff-orange/40">
-                <span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-karimoff-orange" />
-                <p className="text-sm leading-6 text-karimoff-muted sm:text-[15px]">{offer}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section className="container-page pb-12 sm:pb-16">
-        <div className="rounded-lg border border-karimoff-line bg-white p-5 shadow-card sm:p-8">
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[0.72fr_1fr]">
-            <div className="min-w-0">
-              <p className="text-sm font-semibold text-karimoff-orange-contrast">Открытые вакансии</p>
-              <h2 className="mt-3 max-w-xl text-balance text-2xl font-black leading-[1.15] sm:text-3xl">
-                Роли, в которых сейчас нужна команда
-              </h2>
-            </div>
-            <p className="max-w-[720px] text-[17px] leading-8 text-karimoff-muted sm:text-lg">
-              Выберите подходящее направление и оставьте анкету. Мы посмотрим
-              отклик и вернёмся с понятным следующим шагом.
-            </p>
-          </div>
-
-          {vacancies.length === 0 ? (
-            <div className="mt-8 rounded-lg border border-dashed border-karimoff-line bg-karimoff-cream p-5 text-sm leading-6 text-karimoff-muted">
-              Открытых вакансий пока нет. Можно оставить общую анкету ниже, и
-              мы вернёмся, когда появится подходящая роль.
-            </div>
-          ) : (
-            <div className="mt-8 grid grid-cols-1 gap-4 lg:grid-cols-3">
-              {vacancies.map((vacancy) => {
-                const salary = formatVacancySalary(vacancy);
-
-                return (
-                  <article
-                    key={vacancy.id}
-                    className="flex min-h-[300px] flex-col rounded-lg border border-karimoff-line bg-karimoff-cream p-5 transition hover:-translate-y-0.5 hover:border-karimoff-orange/45"
-                  >
-                    <div className="flex flex-wrap gap-2 text-xs font-bold text-karimoff-muted">
-                      {vacancy.department ? (
-                        <span className="rounded-full bg-white px-3 py-1">{vacancy.department}</span>
-                      ) : null}
-                      {vacancy.employment_type ? (
-                        <span className="rounded-full bg-white px-3 py-1">{vacancy.employment_type}</span>
-                      ) : null}
-                    </div>
-                    <h3 className="mt-5 text-2xl font-black text-karimoff-black">{vacancy.title}</h3>
-                    <div className="mt-4 grid gap-2 text-sm leading-6 text-karimoff-muted">
-                      {vacancy.schedule ? <p>График: {vacancy.schedule}</p> : null}
-                      {vacancy.location ? <p>Локация: {vacancy.location}</p> : null}
-                      {salary ? <p className="font-heading font-black text-karimoff-orange-contrast">{salary}</p> : null}
-                    </div>
-                    <p className="mt-4 line-clamp-3 text-sm leading-6 text-karimoff-muted">
-                      {vacancy.description ?? `Роль в команде ${BRAND_NAME} с обучением стандартам и поддержкой на старте.`}
-                    </p>
-                    <VacancyApplyButton title={vacancy.title} />
-                  </article>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      </section>
-
-      <section className="container-page pb-12 sm:pb-16">
-        <div className="grid grid-cols-1 gap-7 rounded-lg border border-karimoff-line bg-white p-5 shadow-card sm:p-8 lg:grid-cols-[0.72fr_1fr]">
-          <div className="min-w-0">
-            <p className="text-sm font-semibold text-karimoff-orange-contrast">Рост внутри компании</p>
-            <h2 className="mt-3 max-w-xl text-balance text-2xl font-black leading-[1.15] sm:text-3xl">
-              Развитие через ответственность и стандарты
-            </h2>
-          </div>
-          <div className="grid min-w-0 max-w-[760px] grid-cols-1 gap-5 text-[17px] leading-8 text-karimoff-muted sm:text-lg">
-            <p>Мы не рассматриваем сотрудников как временный персонал.</p>
-            <p>
-              Если человек показывает ответственность, соблюдает стандарты и
-              помогает команде становиться сильнее, он получает возможности для
-              дальнейшего развития.
-            </p>
-            <p>
-              Вместе с опытом растет уровень ответственности, должность и уровень
-              дохода.
-            </p>
-            <p>
-              Для нас важно формировать команду из людей, которые хотят
-              развиваться вместе с брендом, а не просто отработать смену и уйти
-              домой.
-            </p>
-            <p>Мы ценим людей, которые добросовестно делают свою работу.</p>
-          </div>
-        </div>
-      </section>
-
-      <section className="container-page pb-8">
-        <div className="rounded-lg bg-karimoff-black p-5 text-white shadow-[0_20px_56px_rgba(18,18,20,0.16)] sm:p-8">
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_auto] lg:items-center">
-            <p className="max-w-3xl text-balance text-xl font-black leading-[1.28] sm:text-3xl">
-              Если вам близки порядок, дисциплина, уважение к гостям и желание
-              развиваться в сильной команде — будем рады познакомиться.
-            </p>
-            <Link
-              href="#lead"
-              className="public-button-primary py-3.5"
-            >
-              Заполнить анкету
-            </Link>
-          </div>
-        </div>
-      </section>
-
       <LeadForm defaultInterest="career" />
     </main>
   );

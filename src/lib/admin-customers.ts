@@ -1,5 +1,6 @@
 import "server-only";
 
+import { customerBirthday } from "./customer-birthday";
 import { defaultAvatar, type AvatarConfig } from "@/lib/avatar-schema";
 import { normalizeAvatar } from "@/lib/avatar";
 import { formatMissingTableError } from "@/lib/database/errors";
@@ -43,7 +44,7 @@ function normalizeCustomer(row: Record<string, unknown>): Omit<AdminCustomerList
     last_login_at: timestamp(row.last_login_at),
     name: String(row.name ?? ""),
     phone: String(row.phone ?? ""),
-    birthday: typeof row.birthday === "string" ? row.birthday : null
+    birthday: customerBirthday(row.birthday)
   };
 }
 

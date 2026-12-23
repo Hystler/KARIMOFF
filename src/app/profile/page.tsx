@@ -1,161 +1,146 @@
 import { BRAND_NAME } from "@/lib/brand";
 import Link from "next/link";
+import Image from "next/image";
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { AvatarPreview } from "@/components/avatar/AvatarPreview";
 import { CustomerOrdersLive } from "@/components/profile/CustomerOrdersLive";
+import { getLoyaltyCardForCustomer } from "@/lib/loyalty-card";
 import { getCustomerProfileData } from "@/lib/customer-data";
-import { loyaltyTransactionLabels, loyaltyTransactionReason } from "@/lib/loyalty-labels";
+import { LoyaltyHistory } from "@/components/profile/LoyaltyHistory";
+import { GuestBalance } from "@/components/profile/GuestBalance";
+import { ProfileNavigation } from "@/components/profile/ProfileNavigation";
+import { GuestFavourites } from "@/components/GuestFavourites";
+import { formatNumber } from "@/lib/format";
+import { getMoscowDateKey } from "@/lib/order-time";
 import { getConfiguredSocialProviders } from "@/lib/auth/social/config";
 import { getUserIdentities } from "@/lib/auth/social/identity";
 import { SocialProviderIcon } from "@/components/auth/SocialProviderIcon";
-import { QrCode } from "lucide-react";
+import { ArrowRight, ChevronRight, LogOut, QrCode, ShoppingBag, UserRound, WalletCards } from "lucide-react";
 import { TelegramLoginButton } from "@/components/auth/TelegramLoginButton";
 import { MaxLoginButton } from "@/components/auth/MaxLoginButton";
-import { logoutCustomerAction, unlinkSocialIdentityAction, updateMarketingConsentAction } from "./actions";
+import { logoutCustomerAction, unlinkSocialIdentityAction, updateMarketingConsentAction, updateCustomerDetailsAction } from "./actions";
 import "./profile-theme.css";
 
 export const dynamic = "force-dynamic";
 
-function formatDate(date: string) {
-  return new Intl.DateTimeFormat("ru-RU", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: "Europe/Moscow"
-  }).format(new Date(date));
-}
+export const metadata: Metadata = {
+  title: `Личный кабинет | ${BRAND_NAME}`,
+  robots: { index: false, follow: false }
+};
 
-function formatNumber(value: number) {
-  return new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 }).format(value);
-}
-
-type ProfilePageProps = { searchParams?: Promise<{ identity?: string; identity_error?: string }> };
+type ProfilePageProps = {
+  searchParams?: Promise<{ tab?: string; identity?: string; identity_error?: string; consent_saved?: string; avatar?: string; profile_saved?: string; profile_error?: string; error?: string }>;
+};
 
 export default async function ProfilePage({ searchParams }: ProfilePageProps) {
-  const { customer, account, avatar, orders, transactions, marketingConsent, loyaltyJoined, error } = await getCustomerProfileData();
-
-  if (!customer) {
-    redirect("/login");
-  }
-  const identities = await getUserIdentities(customer.id);
-  const configuredProviders = getConfiguredSocialProviders();
   const params = searchParams ? await searchParams : {};
-  const providerLabels = { telegram: "Telegram", max: "MAX" } as const;
-  const paidOrderCount = orders.filter((order) =>
-    ["paid", "partially_refunded", "refunded"].includes(order.payment_status)
-  ).length;
+  const showSettings = params.tab === "settings" || Boolean(params.identity || params.identity_error || params.consent_saved || params.error || params.profile_saved || params.profile_error);
+  const { customer, account, avatar, orders, transactions, paidOrderCount, marketingConsent, loyaltyJoined, ordersError, transactionsError } = await getCustomerProfileData(showSettings ? "settings" : "overview");
+  if (!customer) redirect("/login?redirectTo=/profile");
+  // The QR endpoint issues the first card on demand. A reissued card needs a fresh image immediately.
+  const card = loyaltyJoined
+    ? await getLoyaltyCardForCustomer(customer.id).catch(() => ({ status: "unavailable" as const }))
+    : null;
+  const cardHint = card?.status === "revoked" ? "Перевыпустите QR-код карты"
+    : card?.status === "unavailable" ? "QR-код временно недоступен"
+    : loyaltyJoined ? "Покажите QR-код на кассе до оплаты" : "Копите баллы за покупки";
+  const firstName = customer.name.trim().split(/\s+/)[0];
+  const greeting = firstName ? `Привет, ${firstName}!` : "Привет!";
 
   return (
     <main className="profile-theme pt-24 sm:pt-28">
-      <section className="container-page pb-16">
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start">
-          <div className="profile-surface profile-border rounded-lg border p-5 shadow-card sm:p-7">
-            <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
+      <section className="container-page profile-page pb-16">
+        <header className="profile-welcome flex flex-wrap items-center justify-between gap-4">
+          <div className="flex min-w-0 items-center gap-4">
+            <Link href={showSettings ? "/profile/avatar" : "/profile?tab=settings"} aria-label={showSettings ? "Изменить аватар" : "Настройки профиля"} className="shrink-0 rounded-full">
               <AvatarPreview avatar={avatar} name={customer.name} size="md" />
-              <div className="min-w-0">
-                <p className="profile-accent text-sm font-semibold">Профиль</p>
-                <h1 className="mt-2 text-3xl font-black leading-tight sm:text-4xl">{customer.name}</h1>
-                <p className="profile-muted mt-4 text-base font-semibold">{customer.phone}</p>
-                <div className="mt-5 flex flex-wrap gap-3">
-                  <Link
-                    href="/profile/avatar"
-                    className="public-button-primary px-5"
-                  >
-                    Настроить аватар
-                  </Link>
-                  <Link
-                    href="/menu"
-                    className="public-button-secondary px-5"
-                  >
-                    В меню
-                  </Link>
-                  <Link
-                    href="/profile/orders"
-                    className="public-button-secondary px-5"
-                  >
-                    Мои заказы
-                  </Link>
-                </div>
-              </div>
-            </div>
-          </div>
-          <form action={logoutCustomerAction}>
-            <button
-              type="submit"
-              className="public-button-secondary px-5"
-            >
-              Выйти
-            </button>
-          </form>
-        </div>
-
-        {error ? (
-          <div className="profile-error mt-8 rounded-lg border p-5 text-sm font-semibold" role="alert">{error}</div>
-        ) : null}
-
-        <div className="mt-8 grid gap-5 md:grid-cols-2 xl:grid-cols-4">
-          <article className="profile-surface profile-border rounded-lg border p-5 shadow-card">
-            <p className="profile-muted text-sm font-semibold">Баланс баллов</p>
-            <p className="profile-accent admin-number mt-3 text-4xl font-black">{formatNumber(account?.points_balance ?? 0)}</p>
-            <p className="profile-muted mt-3 text-sm leading-6">
-              Баллы можно накапливать, оплата ими пока недоступна.
-            </p>
-          </article>
-          <article className="profile-surface profile-border rounded-lg border p-5 shadow-card">
-            <p className="profile-muted text-sm font-semibold">Всего начислено</p>
-            <p className="admin-number mt-3 text-3xl font-black">{formatNumber(account?.total_earned ?? 0)}</p>
-          </article>
-          <article className="profile-surface profile-border rounded-lg border p-5 shadow-card">
-            <p className="profile-muted text-sm font-semibold">Оплаченных заказов</p>
-            <p className="admin-number mt-3 text-3xl font-black">{paidOrderCount}</p>
-          </article>
-          <article className="profile-inverse profile-border rounded-lg border p-5 shadow-card">
-            <div className="flex items-center justify-between gap-3">
-              <p className="profile-inverse-muted text-sm font-semibold">Карта гостя</p>
-              <QrCode size={22} className="profile-accent shrink-0" />
-            </div>
-            <p className="mt-3 text-xl font-black">QR для кассы и Wallet</p>
-            <Link href="/profile/loyalty" className="public-button-primary mt-5 w-full px-5">
-              {loyaltyJoined ? "Открыть карту" : "Присоединиться к программе"}
             </Link>
-          </article>
-        </div>
-
-        <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,0.9fr)]">
-          <div className="profile-orders-preview min-w-0">
-            <CustomerOrdersLive initialOrders={orders} preview />
+            <div className="min-w-0">
+              <h1 className="break-words text-3xl font-black leading-tight sm:text-4xl">{showSettings ? "Настройки" : greeting}</h1>
+              <p className="profile-muted mt-1.5 text-sm font-medium">{showSettings ? "Управляйте своим профилем" : "Личный кабинет гостя ACORE"}</p>
+            </div>
           </div>
-
-          <section className="profile-surface profile-border rounded-lg border p-5 shadow-card">
-            <h2 className="text-2xl font-black">Операции с баллами</h2>
-            {transactions.length === 0 ? (
-              <p className="profile-muted mt-5 text-sm">Операций пока нет.</p>
-            ) : (
-              <div className="mt-5 grid gap-3">
-                {transactions.map((transaction) => (
-                  <article key={transaction.id} className="profile-border rounded-lg border p-4">
-                    <div className="flex flex-wrap items-start justify-between gap-4">
-                      <div>
-                        <p className="text-sm font-black">{loyaltyTransactionLabels[transaction.type]}</p>
-                        <p className="profile-muted mt-1 text-xs">{formatDate(transaction.created_at)}</p>
-                      </div>
-                      <p className="profile-accent font-black">{formatNumber(transaction.points)}</p>
-                    </div>
-                    <p className="profile-muted mt-3 text-xs leading-5">{loyaltyTransactionReason(transaction)}</p>
-                  </article>
-                ))}
+          {!showSettings && <Link href="/menu" className="public-button-primary profile-menu-action px-5"><ShoppingBag size={17} aria-hidden="true" />Заказать из меню <ArrowRight size={17} aria-hidden="true" /></Link>}
+        </header>
+        <ProfileNavigation current={showSettings ? "settings" : "overview"} />
+        {showSettings ? (
+          <ProfileSettings customer={customer} avatar={avatar} marketingConsent={marketingConsent} params={params} />
+        ) : (
+          <div className="grid gap-5 sm:gap-6">
+            {params.avatar === "saved" && <p className="profile-success text-sm font-semibold" role="status">Аватар сохранён.</p>}
+            <div className="profile-overview-grid">
+              <div className="grid min-w-0 content-start gap-5 sm:gap-6">
+                <section className="profile-loyalty-card">
+                  <div className="flex items-center justify-between gap-4">
+                    <p className="font-heading text-base font-black tracking-tight">ACORE <span className="font-semibold">Bonus</span></p>
+                    <WalletCards size={24} strokeWidth={1.7} aria-hidden="true" />
+                  </div>
+                  <div className="profile-loyalty-card-body">
+                    <GuestBalance amount={loyaltyJoined ? account?.points_balance ?? 0 : 0} />
+                    {loyaltyJoined && (!card || card.status === "active") && <Link href="/profile/loyalty" className="profile-card-qr" aria-label="Открыть QR-код карты гостя">
+                      <Image src={`/api/loyalty/card/qr?v=${card?.tokenVersion ?? 1}`} loading="eager" width={104} height={104} unoptimized alt="QR-код карты гостя" />
+                    </Link>}
+                  </div>
+                  <div className="profile-loyalty-card-footer">
+                    <p className="max-w-[21ch] text-sm leading-5 font-semibold">{cardHint}</p>
+                    <Link href="/profile/loyalty" className="profile-loyalty-button"><QrCode size={17} aria-hidden="true" />{loyaltyJoined ? "Открыть карту" : "Присоединиться"}<ChevronRight size={16} aria-hidden="true" /></Link>
+                  </div>
+                </section>
+                <dl className="profile-surface profile-border profile-card profile-stats-grid">
+                  <div><dt className="profile-muted text-xs font-semibold">Оплаченных заказов</dt><dd className="mt-1.5 font-heading text-2xl font-black tabular-nums">{formatNumber(paidOrderCount)}</dd></div>
+                  <div><dt className="profile-muted text-xs font-semibold">Всего начислено</dt><dd className="mt-1.5 font-heading text-2xl font-black tabular-nums">{formatNumber(account?.total_earned ?? 0, 2)}</dd></div>
+                </dl>
               </div>
-            )}
-          </section>
-        </div>
+              <div className="profile-orders-preview min-w-0">
+                {ordersError ? <section className="profile-surface profile-border profile-card p-5 sm:p-6"><h2 className="text-xl font-black">Заказы</h2><p className="profile-muted mt-3 text-sm" role="alert">Не удалось загрузить заказы. <Link href="/profile/orders" className="profile-text-link">Открыть историю <ChevronRight size={16} /></Link></p></section> : <CustomerOrdersLive initialOrders={orders} preview key={orders[0]?.id ?? "empty"} />}
+              </div>
+            </div>
+            <GuestFavourites />
+            <LoyaltyHistory transactions={transactions} error={transactionsError} preview />
+          </div>
+        )}
+      </section>
+    </main>
+  );
+}
 
-        <section className="profile-surface profile-border mt-8 max-w-3xl rounded-lg border p-5 shadow-card sm:p-6">
+async function ProfileSettings({ customer, avatar, marketingConsent, params }: {
+  customer: NonNullable<Awaited<ReturnType<typeof getCustomerProfileData>>["customer"]>;
+  avatar: Awaited<ReturnType<typeof getCustomerProfileData>>["avatar"];
+  marketingConsent: boolean;
+  params: Awaited<NonNullable<ProfilePageProps["searchParams"]>>;
+}) {
+  const identities = await getUserIdentities(customer.id);
+  const demo = process.env.ACORE_DEMO === "1";
+  const configuredProviders = demo ? { telegram: false, max: false } : getConfiguredSocialProviders();
+  const providerLabels = { telegram: "Telegram", max: "MAX" } as const;
+  const today = getMoscowDateKey();
+  return (
+    <section className="profile-settings-grid">
+      {demo && <p className="profile-border profile-demo-notice rounded-xl border p-4 text-sm leading-5">Это общий демопрофиль. Для знакомства с настройками используйте вымышленные данные.</p>}
+      <div className="grid content-start gap-5 sm:gap-6">
+        <section className="profile-surface profile-border profile-card p-5 sm:p-6">
+          <h2 className="text-xl font-black">Личные данные</h2>
+          <div className="mt-5 flex items-center gap-4">
+            <AvatarPreview avatar={avatar} name={customer.name} size="md" />
+            <div className="min-w-0"><p className="break-words font-bold">{customer.name}</p><Link href="/profile/avatar" className="profile-text-link mt-0.5">Изменить аватар <ChevronRight size={16} /></Link></div>
+          </div>
+          <form action={updateCustomerDetailsAction} className="mt-6 grid gap-4">
+            <label className="profile-field-label">Имя<input className="profile-field" name="name" autoComplete="given-name" required minLength={2} maxLength={80} defaultValue={customer.name} /></label>
+            <div className="profile-field-label">Телефон<p className="profile-field flex items-center gap-2" aria-label="Ваш номер телефона"><UserRound size={17} aria-hidden="true" />{customer.phone || "Не указан"}</p></div>
+            <label className="profile-field-label">Дата рождения <span className="profile-muted font-medium">(необязательно)</span><input type="date" name="birthday" className="profile-field" autoComplete="bday" max={today} defaultValue={customer.birthday ?? ""} /></label>
+            {params.profile_saved && <p className="profile-success text-sm font-semibold" role="status">Личные данные сохранены.</p>}
+            {params.profile_error && <p className="profile-danger text-sm font-semibold" role="alert">{params.profile_error === "invalid" ? "Проверьте имя и дату рождения." : "Не удалось сохранить данные. Попробуйте ещё раз."}</p>}
+            <button type="submit" className="public-button-primary justify-self-start px-5">Сохранить данные</button>
+          </form>
+        </section>
+      </div>
+      <div className="grid content-start gap-5 sm:gap-6">
+        <section className="profile-surface profile-border profile-card p-5 sm:p-6">
           <div>
-            <p className="profile-accent text-sm font-semibold">Безопасность</p>
-            <h2 className="mt-2 text-2xl font-black">Способы входа</h2>
-            <p className="profile-muted mt-2 text-sm leading-6">Привязки относятся к одному профилю. Токены сервисов не сохраняются.</p>
+            <h2 className="text-xl font-black">Способы входа</h2>
+            <p className="profile-muted mt-2 text-sm leading-6">Подключайте удобные способы входа и уведомлений о заказах.</p>
           </div>
           {params.identity === "linked" ? <p className="profile-success mt-4 text-sm font-semibold">Способ входа подключён.</p> : null}
           {params.identity === "unlinked" ? <p className="profile-success mt-4 text-sm font-semibold">Способ входа отключён.</p> : null}
@@ -165,21 +150,21 @@ export default async function ProfilePage({ searchParams }: ProfilePageProps) {
               const identity = identities.find((item) => item.provider === provider);
               const isConfigured = configuredProviders[provider];
               return (
-                <article key={provider} className="profile-border flex flex-col gap-4 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between">
+                <article key={provider} className="profile-border flex flex-col gap-4 border-t py-4 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex min-w-0 items-center gap-3">
                     <span aria-hidden="true" className={`flex size-10 shrink-0 items-center justify-center rounded-lg text-white ${provider === "telegram" ? "bg-[#229ED9]" : "bg-[#7651C9]"}`}>
                       <SocialProviderIcon provider={provider} className="size-6" />
                     </span>
                     <div className="min-w-0">
                       <p className="font-black">{providerLabels[provider]}</p>
-                      <p className="profile-muted mt-1 truncate text-xs font-semibold">
+                      <p className="profile-muted mt-1 text-xs font-semibold">
                         {identity
                           ? provider === "telegram" && !isConfigured
                             ? "Вход подключён; Telegram Login не настроен"
                             : provider === "telegram" && identity.telegramBotUserIdPresent === false
                               ? "Вход подключён; подтвердите Telegram для уведомлений"
                               : "Подключено"
-                          : isConfigured ? "Не подключено" : "Будет доступно после настройки"}
+                          : demo ? "Недоступно в демопрофиле" : isConfigured ? "Не подключено" : "Будет доступно после настройки"}
                       </p>
                     </div>
                   </div>
@@ -207,28 +192,26 @@ export default async function ProfilePage({ searchParams }: ProfilePageProps) {
                     </div>
                   ) : provider === "telegram" && isConfigured ? (
                     <div data-profile-provider="telegram" className="shrink-0">
-                      <TelegramLoginButton intent="link" returnTo="/profile" variant="compact" />
+                      <TelegramLoginButton intent="link" returnTo="/profile?tab=settings" variant="compact" />
                     </div>
                   ) : provider === "max" && isConfigured ? (
                     <div data-profile-provider="max" className="shrink-0">
-                      <MaxLoginButton intent="link" returnTo="/profile" variant="compact" />
+                      <MaxLoginButton intent="link" returnTo="/profile?tab=settings" variant="compact" />
                     </div>
-                  ) : isConfigured ? (
-                    <span className="profile-muted text-xs font-semibold">Не настроено</span>
-                  ) : (
-                    <span className="profile-muted text-xs font-semibold">Не настроено</span>
-                  )}
+                  ) : null}
                 </article>
               );
             })}
           </div>
         </section>
 
-        <section className="profile-surface profile-border mt-8 max-w-3xl rounded-lg border p-5 shadow-card">
-          <h2 className="text-2xl font-black">Сообщения {BRAND_NAME}</h2>
+        <section className="profile-surface profile-border profile-card p-5 sm:p-6">
+          <h2 className="text-xl font-black">Сообщения {BRAND_NAME}</h2>
           <p className="profile-muted mt-2 text-sm leading-6">
-            Этот выбор не влияет на регистрацию, заказы и бонусы. Отказ фиксируется в журнале согласий.
+            Управляйте рассылкой акций и специальных предложений.
           </p>
+          {params.consent_saved === "1" && <p className="profile-success mt-4 text-sm font-semibold" role="status">Настройки рассылки сохранены.</p>}
+          {params.error && <p className="profile-danger mt-4 text-sm font-semibold" role="alert">Не удалось сохранить настройки рассылки. Попробуйте ещё раз.</p>}
           <form action={updateMarketingConsentAction} className="mt-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <label className="profile-muted flex items-start gap-3 text-sm font-semibold">
               <input
@@ -247,7 +230,11 @@ export default async function ProfilePage({ searchParams }: ProfilePageProps) {
             </button>
           </form>
         </section>
-      </section>
-    </main>
+        <form action={logoutCustomerAction} className="profile-border flex items-center justify-between gap-4 border-t py-5">
+          <p className="profile-muted text-sm">Завершить сеанс на этом устройстве</p>
+          <button type="submit" className="profile-unlink inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border px-4 text-sm font-bold"><LogOut size={17} aria-hidden="true" />Выйти</button>
+        </form>
+      </div>
+    </section>
   );
 }

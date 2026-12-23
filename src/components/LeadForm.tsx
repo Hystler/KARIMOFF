@@ -1,19 +1,51 @@
 "use client";
 
 import { BRAND_NAME } from "@/lib/brand";
+import Image from "next/image";
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useEffect, useReducer, useRef, useState } from "react";
 import { createLeadAction } from "@/app/actions/leads";
 import { PhoneInput } from "@/components/forms/PhoneInput";
 import { initialLeadActionState, type LeadFormInput } from "@/lib/lead-schema";
 
 const interests = [
-  { value: "b2b", label: "B2B" },
+  { value: "b2b", label: "Для бизнеса" },
   { value: "career", label: "Работа" },
   { value: "franchise", label: "Франшиза" },
   { value: "other", label: "Другое" }
 ] as const;
+
+const leadCopy = {
+  career: {
+    heading: "Расскажите о себе",
+    text: "Напишите, какая работа вам интересна и в какие дни вы свободны. Если уже работали в общепите, расскажите об этом в нескольких словах.",
+    placeholder: "Должность, опыт и удобный график",
+    submit: "Отправить отклик",
+    photo: "pass"
+  },
+  franchise: {
+    heading: "Расчёт для вашей точки",
+    text: "Укажите город, примерный бюджет и площадь помещения, если вы его уже нашли. Вместе подберём формат и проверим экономику на ваших цифрах.",
+    placeholder: "Город, площадь и бюджет на открытие",
+    submit: "Запросить расчёт",
+    photo: "evening"
+  },
+  b2b: {
+    heading: "Обсудим ваш заказ",
+    text: "Укажите дату, место, число гостей и бюджет. Если нужны особое меню или выездная команда, расскажите об этом в комментарии.",
+    placeholder: "Когда, где и сколько будет гостей",
+    submit: "Запросить предложение",
+    photo: "lunch"
+  },
+  other: {
+    heading: `Связаться с ${BRAND_NAME}`,
+    text: "Оставьте контакт и напишите, чем мы можем помочь.",
+    placeholder: "Ваш вопрос или предложение",
+    submit: "Отправить сообщение",
+    photo: "evening"
+  }
+};
 
 type LeadFormProps = {
   defaultComment?: string;
@@ -25,18 +57,23 @@ type LeadPrefillDetail = {
   interest?: LeadFormInput["interest"];
 };
 
-export function LeadForm({ defaultComment = "", defaultInterest = "b2b" }: LeadFormProps) {
-  const [state, formAction, isPending] = useActionState(createLeadAction, initialLeadActionState);
+export function LeadForm({ defaultComment = "", defaultInterest = "other" }: LeadFormProps) {
   const formRef = useRef<HTMLFormElement>(null);
   const commentRef = useRef<HTMLTextAreaElement>(null);
   const interestRef = useRef<HTMLSelectElement>(null);
   const [selectedInterest, setSelectedInterest] = useState(defaultInterest);
-
-  useEffect(() => {
-    if (state.status === "success") {
-      formRef.current?.reset();
+  const lastPrefill = useRef(defaultComment);
+  const [revision, clearForm] = useReducer((key: number) => key + 1, 0);
+  const [state, formAction, isPending] = useActionState(async (previous: typeof initialLeadActionState, data: FormData) => {
+    const result = await createLeadAction(previous, data);
+    if (result.status === "success") {
+      clearForm();
+      setSelectedInterest(defaultInterest);
+      lastPrefill.current = defaultComment;
     }
-  }, [state.status]);
+    return result;
+  }, initialLeadActionState);
+  const copy = leadCopy[selectedInterest];
 
   useEffect(() => {
     function handlePrefill(event: Event) {
@@ -48,7 +85,12 @@ export function LeadForm({ defaultComment = "", defaultInterest = "b2b" }: LeadF
       }
 
       if (typeof detail?.comment === "string" && commentRef.current) {
-        commentRef.current.value = detail.comment;
+        const current = commentRef.current.value;
+        const previous = lastPrefill.current;
+        const note = previous && current.startsWith(previous) ? current.slice(previous.length).trim() : current.trim();
+        commentRef.current.value = [detail.comment, note].filter(Boolean).join("\n\n");
+        lastPrefill.current = detail.comment;
+        formRef.current?.querySelector<HTMLInputElement>('[name="name"]')?.focus({ preventScroll: true });
       }
     }
 
@@ -58,21 +100,21 @@ export function LeadForm({ defaultComment = "", defaultInterest = "b2b" }: LeadF
 
   return (
     <section id="lead" className="container-page scroll-mt-28 py-12 sm:py-16">
-      <div className="grid grid-cols-1 gap-7 rounded-lg border border-karimoff-line bg-white p-5 shadow-card sm:p-7 lg:grid-cols-[0.72fr_1fr] lg:gap-10 lg:p-9">
+      <div className="grid grid-cols-1 gap-7 rounded-panel border border-karimoff-line bg-white p-5 sm:p-8 lg:grid-cols-[0.86fr_1fr] lg:gap-12 lg:p-10">
         <div className="min-w-0">
-          <p className="text-sm font-semibold text-karimoff-orange-contrast">Заявка</p>
-          <h2 className="mt-3 text-balance text-3xl font-black leading-[1.12] text-karimoff-black sm:text-4xl">
-            Связаться с {BRAND_NAME}
+          <h2 className="text-balance font-heading text-3xl font-bold leading-[1.12] text-karimoff-black sm:text-4xl">
+            {copy.heading}
           </h2>
-          <p className="mt-4 max-w-md text-base leading-7 text-karimoff-muted">
-            Оставьте контакт, и мы вернёмся с ответом по сотрудничеству,
-            работе или франшизе.
-          </p>
+          <p className="mt-4 max-w-md text-base leading-7 text-karimoff-muted">{copy.text}</p>
+          <Image src={`/assets/bistro/${copy.photo}.webp`} alt="" width={621} height={621}
+            className="mt-7 hidden aspect-[1.6] w-full rounded-panel object-cover lg:block"
+            sizes="(min-width: 1024px) 440px, 1px" />
         </div>
 
         <form
           ref={formRef}
-          onReset={() => setSelectedInterest(defaultInterest)}
+          key={revision}
+          onReset={event => event.preventDefault()}
           action={formAction}
           className="grid min-w-0 grid-cols-1 gap-4 border-t border-karimoff-line pt-6 lg:border-l lg:border-t-0 lg:pl-10 lg:pt-0"
         >
@@ -80,6 +122,8 @@ export function LeadForm({ defaultComment = "", defaultInterest = "b2b" }: LeadF
             <span className="text-sm font-semibold text-karimoff-muted">Имя</span>
             <input
               name="name"
+              autoComplete="name"
+              maxLength={80}
               required
               placeholder="Ваше имя"
               className="public-field"
@@ -94,7 +138,7 @@ export function LeadForm({ defaultComment = "", defaultInterest = "b2b" }: LeadF
             />
           </label>
           <label className="grid gap-2">
-            <span className="text-sm font-semibold text-karimoff-muted">Интерес</span>
+            <span className="text-sm font-semibold text-karimoff-muted">Тема обращения</span>
             <select
               ref={interestRef}
               name="interest"
@@ -158,10 +202,11 @@ export function LeadForm({ defaultComment = "", defaultInterest = "b2b" }: LeadF
             <textarea
               ref={commentRef}
               name="comment"
-              rows={4}
+              rows={selectedInterest === "franchise" ? 7 : 4}
+              maxLength={1000}
               defaultValue={defaultComment}
-              placeholder="Расскажите, что нужно подготовить"
-              className="public-field min-h-[96px] resize-none py-3"
+              placeholder={copy.placeholder}
+              className="public-field min-h-[110px] resize-y py-3"
             />
           </label>
           <button
@@ -169,10 +214,10 @@ export function LeadForm({ defaultComment = "", defaultInterest = "b2b" }: LeadF
             disabled={isPending}
             className="public-button-primary mt-1 px-7"
           >
-            {isPending ? "Отправляем" : "Отправить заявку"}
+            {isPending ? "Отправляем…" : copy.submit}
           </button>
           {state.status !== "idle" ? (
-            <p className={state.status === "success" ? "text-sm font-semibold text-karimoff-orange-contrast" : "text-sm font-semibold text-red-600"}>
+            <p role="status" className={state.status === "success" ? "text-sm font-semibold text-karimoff-orange-contrast" : "text-sm font-semibold text-red-600"}>
               {state.message}
             </p>
           ) : null}

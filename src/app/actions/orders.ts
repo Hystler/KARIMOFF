@@ -31,12 +31,9 @@ import {
   isStagingUiMode
 } from "@/lib/staging-ui-mode";
 
-export async function getCurrentCustomerAction() {
-  return getCurrentCustomer();
-}
-
 export async function getCheckoutContextAction() {
   const stagingUiMode = isStagingUiMode();
+  const demoPreview = !stagingUiMode && process.env.ACORE_DEMO === "1";
   const [customer, settings, deliveryConfig] = await Promise.all([
     stagingUiMode ? Promise.resolve(getStagingDemoCustomer()) : getCurrentCustomer(),
     getSiteSettings(),
@@ -51,7 +48,7 @@ export async function getCheckoutContextAction() {
   }
   let receiptEmail = "";
   let marketingChoiceMade = false;
-  if (customer && !stagingUiMode) {
+  if (customer && !stagingUiMode && !demoPreview) {
     const database = createDatabaseServerClient();
     const [{ data: profile }, { data: identities }] = database
       ? await Promise.all([
@@ -86,14 +83,15 @@ export async function getCheckoutContextAction() {
 
   return {
     stagingUiMode,
+    demoPreview,
     customer,
     marketingChoiceMade,
     payment: {
-      enabled: !stagingUiMode && isYooKassaCheckoutEnabled(),
+      enabled: !stagingUiMode && !demoPreview && isYooKassaCheckoutEnabled(),
       receiptEmail
     },
     settings: {
-      delivery_enabled: deliveryEnabled,
+      delivery_enabled: !demoPreview && deliveryEnabled,
       pickup_enabled: settings.pickup_enabled,
       delivery_fee: deliveryConfig?.deliveryFee ?? 200,
       free_delivery_threshold: deliveryConfig?.freeThreshold ?? 2500,
@@ -185,6 +183,12 @@ export async function createOrderAction(
       status: "error",
       message: "Чтобы оформить заказ, войдите или зарегистрируйтесь."
     };
+  }
+
+  if (!stagingUiMode && process.env.ACORE_DEMO === "1") {
+    // Exit before any order, consent, payment or stock mutation.
+    const { previewGuestCheckout } = await import("@/lib/guest-checkout");
+    return previewGuestCheckout(formData);
   }
 
   if (!stagingUiMode && !isYooKassaCheckoutEnabled()) {

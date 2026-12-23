@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { FavouriteButton } from "@/components/FavouriteButton";
 import { X } from "lucide-react";
 import { useEffect, useId, useRef } from "react";
 import { ProductDetailPurchase } from "@/components/products/ProductDetailPurchase";
@@ -58,7 +59,10 @@ export function ProductCustomizationDialog({ product, open, onClose, composition
             <h2 id={titleId} className="text-lg font-bold leading-6 text-karimoff-black">{product.name}</h2>
             {product.description ? <p className="mt-1 text-sm leading-5 text-karimoff-muted">{product.description}</p> : null}
           </div>
-          <button type="button" onClick={onClose} className="public-icon-button shrink-0" aria-label="Закрыть настройку блюда" autoFocus><X size={20} aria-hidden /></button>
+          <div className="flex shrink-0 flex-col gap-2">
+            <button type="button" onClick={onClose} className="public-icon-button shrink-0" aria-label="Закрыть настройку блюда" autoFocus><X size={20} aria-hidden /></button>
+            <FavouriteButton id={product.id} name={product.name} />
+          </div>
         </header>
         <ProductDetailPurchase product={product} composition={composition} nutritionIngredients={nutritionIngredients} compact onAdded={onClose} />
       </div>

@@ -38,7 +38,7 @@ psql -X -q -v ON_ERROR_STOP=1 -d acore_demo -f scripts/demo/analytics.sql > "$st
 MIGRATION_DATABASE_URL=postgres:///acore_demo RUNTIME_MIGRATIONS_READ_ONLY=false \
   STAGING_UI_MODE=false STAGING_DATA_MODE=database \
   node scripts/apply-runtime-schema-migrations.mjs > "$state/migrations.log"
-for seed in cost-history reservations visit-receipts production-plan losses bistro; do
+for seed in cost-history reservations visit-receipts production-plan losses bistro guest; do
   psql -X -q -v ON_ERROR_STOP=1 -d acore_demo -f "scripts/demo/$seed.sql" > "$state/$seed.log"
 done
 if lsof -nP -iTCP:3001 -sTCP:LISTEN -t >/dev/null; then

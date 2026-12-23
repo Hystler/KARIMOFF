@@ -46,6 +46,7 @@ import type { TerminalBridgeDevice } from "@/lib/integrations/evotor/terminal-br
 import type { PublicComposition } from "@/lib/products";
 import { menuSearch } from "@/lib/menu-search";
 import type { Product } from "@/lib/product-types";
+import { getCustomizedServing } from "@/lib/product-serving";
 
 function formatRub(value: number) {
   return new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 }).format(value);
@@ -376,6 +377,7 @@ export function PosWorkspace({
               {visibleProducts.map((product) => {
                 const quantity = cart.filter((line) => line.product.id === product.id).reduce((sum, line) => sum + line.quantity, 0);
                 const customizable = isCustomizable(product);
+                const serving = getCustomizedServing(product, { removed: [], extras: [], modifierOptionIds: [] }, details.get(product.id));
                 return (
                   <article key={product.id} className={`${styles.catalogCard} group flex min-w-0 flex-col overflow-hidden rounded-lg border border-black/10 bg-white transition hover:border-[var(--admin-accent-text)]`}>
                     <button type="button" onClick={() => setCustomizer({ product, line: null })} className={`${styles.catalogMedia} relative aspect-[4/3] w-full overflow-hidden bg-[var(--product-photo-bg)] text-left active:scale-[0.99]`} aria-label={`Настроить ${product.name}`}>
@@ -386,6 +388,7 @@ export function PosWorkspace({
                     <div className={`${styles.catalogBody} flex flex-1 flex-col p-2.5`}>
                       <button type="button" onClick={() => setCustomizer({ product, line: null })} className="text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--admin-accent-text)]">
                         <h2 className="min-h-10 text-sm font-bold leading-5">{product.name}</h2>
+                        {serving.label && <p className="mt-1 text-xs text-black/60">{serving.label}</p>}
                         <p className="mt-1 text-base font-black tabular-nums text-[var(--admin-accent-text)]">{formatRub(product.price)} ₽</p>
                       </button>
                       <div className={`mt-auto grid gap-2 pt-2 ${customizable ? "grid-cols-[minmax(0,1fr)_36px]" : "grid-cols-1"}`}>
@@ -424,12 +427,18 @@ export function PosWorkspace({
             <div className="mt-3 space-y-2">
               {cart.length ? cart.map((line) => {
                 const labels = lineLabels(line);
+                const serving = getCustomizedServing(line.product, {
+                  removed: line.customization.removedIngredientIds.map(ingredient_id => ({ ingredient_id })),
+                  extras: line.customization.extras.map(extra => ({ ingredient_id: extra.ingredientId, quantity: extra.quantity })),
+                  modifierOptionIds: line.customization.modifierOptionIds
+                }, details.get(line.product.id));
                 return (
                   <article key={line.lineId} className="rounded-lg border border-black/10 bg-[var(--admin-surface-raised)] p-3">
                     <div className="flex items-start justify-between gap-3">
                       <button type="button" onClick={() => setCustomizer({ product: line.product, line })} className="min-w-0 flex-1 text-left">
                         <span className="block text-sm font-black leading-5">{line.product.name}</span>
                         <span className="mt-1 block text-xs font-bold text-black/45">{formatRub(getPosLineUnitPrice(line))} ₽ × {line.quantity}</span>
+                        {serving.label && <span className="mt-1 block text-xs font-medium text-black/60">Порция {serving.label}</span>}
                       </button>
                       <button type="button" onClick={() => setCustomizer({ product: line.product, line })} className="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-black/10 bg-white" aria-label="Изменить позицию"><Pencil size={17} /></button>
                     </div>

@@ -1,0 +1,459 @@
+.section {
+  --model-surface: var(--public-control-bg);
+  --model-text: var(--foreground);
+  --model-muted: #655f71;
+  --model-border: var(--public-control-border);
+  --model-accent: var(--karimoff-orange-contrast);
+  --model-tint: #f0ecf9;
+  --model-option-active: #f4eeff;
+  --model-track: #ded8ec;
+  --model-revenue-bar: var(--acore-violet);
+  --model-expense-bar: #7b718c;
+  --model-loss: #a92330;
+
+  padding-block: clamp(32px, 5vw, 64px);
+  scroll-margin-top: 112px;
+  color: var(--model-text);
+}
+
+:global(html[data-theme="dark"]) .section {
+  --model-muted: #bfb8ca;
+  --model-tint: #261f32;
+  --model-option-active: #33264b;
+  --model-track: #463c57;
+  --model-revenue-bar: #b597fc;
+  --model-expense-bar: #a49aaf;
+  --model-loss: #ff9ca5;
+}
+
+.intro {
+  display: grid;
+  gap: 12px;
+  margin-bottom: clamp(22px, 3vw, 32px);
+}
+
+.intro h2 {
+  font-family: var(--font-rubik), sans-serif;
+  font-size: clamp(1.875rem, 4vw, 2.5rem);
+  font-weight: 800;
+  line-height: 1.12;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+
+.intro p {
+  max-width: 65ch;
+  color: var(--model-muted);
+  font-size: clamp(1rem, 1.5vw, 1.125rem);
+  line-height: 1.65;
+}
+
+.panel {
+  display: grid;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--model-border);
+  border-radius: var(--radius-panel);
+  background: var(--model-surface);
+}
+
+.parameters,
+.results {
+  min-width: 0;
+  padding: clamp(16px, 3.2vw, 40px);
+}
+
+.parameters {
+  display: grid;
+  align-content: start;
+  gap: 28px;
+}
+
+.formatFieldset,
+.fieldset {
+  min-width: 0;
+}
+
+.formatFieldset legend,
+.fieldset legend {
+  width: 100%;
+  margin-bottom: 12px;
+  padding: 0;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.formatFieldset legend {
+  margin-bottom: 3px;
+}
+
+.comparisonCaption {
+  margin-bottom: 10px;
+  color: var(--model-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.formatOptions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.formatOption {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.formatOption input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.formatOptionContent {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  align-content: center;
+  justify-items: start;
+  gap: 4px;
+  min-height: 68px;
+  padding: 10px clamp(5px, 1.3vw, 16px);
+  border: 1px solid var(--model-border);
+  border-radius: var(--radius-control);
+  color: var(--model-text);
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+.formatOptionContent strong {
+  max-width: 100%;
+  font-size: clamp(12px, 1.4vw, 15px);
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.formatOptionContent span {
+  color: var(--model-muted);
+  font-size: clamp(11px, 1.2vw, 13px);
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.formatOption input:checked + .formatOptionContent {
+  border-color: var(--model-accent);
+  background: var(--model-option-active);
+}
+
+.formatOption input:checked + .formatOptionContent strong {
+  color: var(--model-accent);
+}
+
+.formatOption input:focus-visible + .formatOptionContent,
+.reset:focus-visible,
+.cta:focus-visible {
+  outline: 2px solid var(--model-accent);
+  outline-offset: 3px;
+}
+
+.formatOptionContent span[data-loss="true"],
+.resultNumber[data-loss="true"] {
+  color: var(--model-loss);
+}
+
+.salesFields,
+.expenseFields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 12px;
+}
+
+.field {
+  display: grid;
+  min-width: 0;
+  grid-template-rows: 1fr auto;
+  gap: 6px;
+}
+
+.field > span:first-child {
+  align-self: end;
+  color: var(--model-muted);
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.fieldControl {
+  position: relative;
+  min-width: 0;
+}
+
+.fieldControl input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: 46px;
+  padding: 9px 11px;
+  appearance: textfield;
+  border: 1px solid var(--model-border);
+  border-radius: var(--radius-control);
+  background: var(--model-surface);
+  color: var(--model-text);
+  font-size: 16px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  caret-color: var(--model-accent);
+}
+
+.fieldControl input::-webkit-inner-spin-button,
+.fieldControl input::-webkit-outer-spin-button {
+  margin: 0;
+  appearance: none;
+}
+
+.fieldControl:has(.fieldUnit) input {
+  padding-right: 31px;
+}
+
+.fieldControl input:focus-visible {
+  outline: 2px solid var(--model-accent);
+  outline-offset: -1px;
+}
+
+.fieldUnit {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  transform: translateY(-50%);
+  color: var(--model-muted);
+  font-size: 14px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.help {
+  margin-top: 12px;
+  color: var(--model-muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.reset {
+  display: inline-flex;
+  min-height: 44px;
+  width: fit-content;
+  align-items: center;
+  gap: 7px;
+  margin-top: -10px;
+  color: var(--model-accent);
+  font-size: 13px;
+  font-weight: 800;
+  text-align: left;
+  cursor: pointer;
+}
+
+.reset:disabled {
+  color: var(--model-muted);
+  opacity: 0.7;
+  cursor: default;
+}
+
+.results {
+  display: grid;
+  align-content: start;
+  gap: 26px;
+  border-top: 1px solid var(--model-border);
+  background: var(--model-tint);
+}
+
+.resultHeadline h3,
+.breakEven h3 {
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.4;
+}
+
+.resultNumber {
+  margin-top: 5px;
+  color: var(--model-accent);
+  font-family: var(--font-rubik), sans-serif;
+  font-size: clamp(2rem, 4.3vw, 2.875rem);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.04em;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.resultNote,
+.breakEven p:not(.breakEvenNumber) {
+  margin-top: 5px;
+  color: var(--model-muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.moneyComparison {
+  display: grid;
+  gap: 14px;
+}
+
+.moneyMetric {
+  display: grid;
+  gap: 7px;
+}
+
+.moneyMetric p,
+.expenses > div {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.moneyMetric p strong,
+.expenses dd {
+  min-width: 0;
+  text-align: right;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.track {
+  height: 10px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: var(--model-track);
+}
+
+.track span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  transition: width 220ms ease;
+}
+
+.revenueBar {
+  background: var(--model-revenue-bar);
+}
+
+.expenseBar {
+  background: var(--model-expense-bar);
+}
+
+.expenses {
+  display: grid;
+  gap: 6px;
+}
+
+.expenses > div {
+  color: var(--model-muted);
+  font-size: 13px;
+}
+
+.expenses dd {
+  color: var(--model-text);
+  font-weight: 650;
+}
+
+.breakEven {
+  padding-top: 20px;
+  border-top: 1px solid var(--model-border);
+}
+
+.breakEvenNumber {
+  margin-top: 6px;
+  font-size: clamp(1.25rem, 2.8vw, 1.625rem);
+  font-weight: 850;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
+}
+
+.breakEvenNumber span {
+  color: var(--model-muted);
+  font-size: 0.7em;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.breakEven p strong {
+  color: var(--model-text);
+}
+
+.footer {
+  display: grid;
+  gap: 18px;
+  align-items: start;
+  margin-top: 20px;
+}
+
+.disclaimer {
+  max-width: 76ch;
+  color: var(--model-muted);
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.cta {
+  min-width: 0;
+  justify-self: stretch;
+}
+
+@media (min-width: 600px) {
+  .salesFields {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .parameters,
+  .results {
+    gap: 30px;
+  }
+
+  .footer {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 32px;
+    margin-top: 24px;
+  }
+}
+
+@media (min-width: 960px) {
+  .panel {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  }
+
+  .results {
+    border-top: 0;
+    border-left: 1px solid var(--model-border);
+  }
+}
+
+@media (hover: hover) {
+  .formatOption:hover .formatOptionContent {
+    border-color: var(--model-accent);
+  }
+
+  .reset:not(:disabled):hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .track span,
+  .formatOptionContent {
+    transition: none;
+  }
+}

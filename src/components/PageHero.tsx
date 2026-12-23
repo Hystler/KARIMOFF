@@ -1,9 +1,10 @@
 import Link from "next/link";
+import { ArrowDown, ArrowRight } from "lucide-react";
+import styles from "./marketing/Bistro.module.css";
 
 type PageHeroProps = {
   ctaHref?: string;
   ctaLabel?: string;
-  eyebrow: string;
   fallbackImageUrl?: string;
   imageUrl?: string | null;
   objectPosition?: string;
@@ -14,17 +15,17 @@ type PageHeroProps = {
 export function PageHero({
   ctaHref,
   ctaLabel,
-  eyebrow,
   fallbackImageUrl = "/assets/hero/acore-bistro.webp",
   imageUrl,
-  objectPosition = "center",
+  objectPosition = "65% center",
   subtitle,
   title
 }: PageHeroProps) {
   const src = imageUrl || fallbackImageUrl;
+  const Arrow = ctaHref?.startsWith("#") ? ArrowDown : ArrowRight;
 
   return (
-    <section className="relative isolate mt-[68px] w-full overflow-hidden bg-karimoff-black text-white sm:mt-[74px]">
+    <section className={styles.cover}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={src}
@@ -35,28 +36,17 @@ export function PageHero({
         loading="eager"
         fetchPriority="high"
         decoding="async"
-        className="absolute inset-0 -z-20 h-full w-full object-cover"
-        style={{ objectPosition: imageUrl ? objectPosition : "63% center" }}
+        className={styles.coverPhoto}
+        style={{ objectPosition: imageUrl ? "center" : objectPosition }}
       />
-      <div className="absolute inset-0 -z-10 bg-[linear-gradient(90deg,rgba(18,18,20,0.82)_0%,rgba(18,18,20,0.58)_48%,rgba(18,18,20,0.30)_100%),linear-gradient(180deg,rgba(18,18,20,0.15)_0%,rgba(18,18,20,0.50)_100%)]" />
-      <div className="container-page flex min-h-[300px] items-center py-9 sm:min-h-[370px] sm:py-14">
-        <div className="min-w-0 max-w-[720px]">
-          <p className="text-sm font-bold text-[#d3bfff]">{eyebrow}</p>
-          <h1 className="mt-3 text-balance text-[clamp(2rem,5vw,3.6rem)] font-black leading-[1.06] sm:mt-4 sm:leading-[1.02]">
-            {title}
-          </h1>
-          <p className="mt-4 max-w-[620px] text-base font-medium leading-7 text-white/88 sm:mt-5 sm:text-lg sm:leading-8">
-            {subtitle}
-          </p>
-          {ctaHref && ctaLabel ? (
-            <Link
-              href={ctaHref}
-              className="public-button-primary mt-6 w-full sm:mt-7 sm:w-auto"
-            >
-              {ctaLabel}
-            </Link>
-          ) : null}
-        </div>
+      <div className={`container-page ${styles.coverBody}`}>
+        <h1>{title}</h1>
+        <p>{subtitle}</p>
+        {ctaHref && ctaLabel ? (
+          <Link href={ctaHref} className="public-button-primary">
+            {ctaLabel} <Arrow aria-hidden size={18} />
+          </Link>
+        ) : null}
       </div>
     </section>
   );

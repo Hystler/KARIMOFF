@@ -21,7 +21,7 @@ import type { Product, ProductModifierGroup } from "@/lib/product-types";
 import type { PublicComposition } from "@/lib/products";
 import { getCustomizedNutrition } from "@/lib/product-nutrition";
 import { PortionNutrition } from "@/components/products/PortionNutrition";
-import { formatServing, getServingLabel, getReplacementControlledIngredientIds } from "@/lib/product-serving";
+import { formatServing, getCustomizedServing, getReplacementControlledIngredientIds } from "@/lib/product-serving";
 
 function formatRub(value: number) {
   return new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 }).format(value);
@@ -97,13 +97,15 @@ export function PosProductCustomizer({
       note
     }
   }) : null, [addable, extras, line?.lineId, note, product, quantity, removed, selectedOptions]);
-  const nutrition = product && details && draftLine && groupsValid
-    ? getCustomizedNutrition(product, details.composition, details.nutritionIngredients, {
+  const customization = draftLine ? {
       removed: [...removed].map(ingredient_id => ({ ingredient_id })),
       extras: draftLine.customization.extras.map(extra => ({ ingredient_id: extra.ingredientId, quantity: extra.quantity })),
       modifierOptionIds: draftLine.customization.modifierOptionIds
-    })
+    } : null;
+  const nutrition = product && details && customization && groupsValid
+    ? getCustomizedNutrition(product, details.composition, details.nutritionIngredients, customization)
     : null;
+  const serving = product && customization ? getCustomizedServing(product, customization, details) : null;
   const unitPrice = draftLine ? getPosLineUnitPrice(draftLine) : 0;
 
   function toggleGroupOption(group: ProductModifierGroup, optionId: string) {
@@ -174,10 +176,9 @@ export function PosProductCustomizer({
                 </div>
               </div>
 
-              {nutrition?.complete && draftLine && (
+              {serving && (serving.label || nutrition?.complete) && (
                 <div className="mt-4">
-                  <PortionNutrition items={nutrition.items} serving={getServingLabel(product, [...selectedOptions])}
-                    changed={Boolean(removed.size || draftLine.customization.extras.length)} />
+                  <PortionNutrition items={nutrition?.items ?? []} serving={serving.label} changed={serving.changed} />
                 </div>
               )}
               {removable.length ? (

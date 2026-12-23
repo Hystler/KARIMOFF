@@ -42,7 +42,7 @@ export function RepeatOrderButton({ orderId }: { orderId: string }) {
         className="public-button-primary min-h-10 px-4 py-2.5 text-xs">
         {isPending ? "Проверяем состав…" : "Повторить заказ"}
       </button>
-      {error ? <p role="alert" className="mt-2 text-xs leading-5 text-red-700">{error}</p> : null}
+      {error ? <p role="alert" className="profile-danger mt-2 text-xs leading-5">{error}</p> : null}
     </div>
   );
 }

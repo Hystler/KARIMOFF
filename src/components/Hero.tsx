@@ -11,7 +11,7 @@ export function Hero({ imageUrl, title, subtitle }: HeroProps) {
   const wasDefault = (text: string) => /^(Первый фастфуд, приготовленный для вас с любовью|Ресторанный вкус по цене обычного перекуса)\.?$/.test(text.trim());
   const heroTitle = !title || wasDefault(title) ? "Что сегодня на столе?" : title;
   const heroSubtitle = !subtitle || wasDefault(subtitle)
-    ? process.env.ACORE_DEMO === "1" ? "Сырники на завтрак, паста на обед или роллы на двоих. Соберите заказ по своему вкусу." : "Выберите блюдо и добавки к нему. Состав и размер порции найдёте в меню."
+    ? process.env.ACORE_DEMO === "1" ? "Начните день с сырников, загляните на пасту в обед или закажите роллы к ужину." : "Заходите в бистро или закажите еду с собой. В меню можно выбрать добавки и посмотреть состав каждого блюда."
     : subtitle;
 
   return (

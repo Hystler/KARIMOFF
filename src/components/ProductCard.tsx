@@ -2,12 +2,13 @@
 
 import Image from "next/image";
 import { useState } from "react";
+import { FavouriteButton } from "@/components/FavouriteButton";
 import { ProductCustomizationDialog } from "@/components/products/ProductCustomizationDialog";
 import { ProductCustomizer } from "@/components/products/ProductCustomizer";
 import { getProductImageUrl } from "@/lib/product-image-url";
 import { calculateRecipeNutrition } from "@/lib/product-nutrition";
 import type { Product, ProductCompositionItem } from "@/lib/product-types";
-import { getPortionGroup, getServingLabel } from "@/lib/product-serving";
+import { getCustomizedServing, getPortionGroup, getServingDetails } from "@/lib/product-serving";
 
 type ProductCardProps = {
   product: Product;
@@ -92,13 +93,14 @@ export function ProductCard({ product, composition, nutritionIngredients }: Prod
   const [customizationOpen, setCustomizationOpen] = useState(false);
   const [customizationVisited, setCustomizationVisited] = useState(false);
   const openCustomization = () => { setCustomizationVisited(true); setCustomizationOpen(true); };
-  const servingLabel = getServingLabel(product);
+  const servingDetails = getServingDetails(composition ?? [], nutritionIngredients ?? []);
+  const servingLabel = getCustomizedServing(product, { removed: [], extras: [], modifierOptionIds: [] }, servingDetails).label;
   const calories = composition?.length ? calculateRecipeNutrition(composition).items[0].value : product.calories;
 
   return (
     <>
     <article
-      className="product-card group flex h-full min-w-0 flex-col overflow-hidden rounded-panel border border-karimoff-line bg-white shadow-sm transition-colors duration-200 hover:border-karimoff-orange/55"
+      className="product-card group relative flex h-full min-w-0 flex-col overflow-hidden rounded-panel border border-karimoff-line bg-white shadow-sm transition-colors duration-200 hover:border-karimoff-orange/55"
     >
       <button
         type="button"
@@ -109,6 +111,7 @@ export function ProductCard({ product, composition, nutritionIngredients }: Prod
       >
         <ProductImage product={product} />
       </button>
+      <FavouriteButton id={product.id} name={product.name} overlay />
       <div className="flex min-w-0 flex-1 flex-col p-2.5 sm:p-4">
         <div className="flex min-w-0 flex-1 flex-col">
           <h3 className="shrink-0 text-sm font-bold leading-[18px] text-karimoff-black transition group-hover:text-karimoff-orange-contrast sm:text-lg sm:leading-6">
@@ -126,7 +129,7 @@ export function ProductCard({ product, composition, nutritionIngredients }: Prod
           {getPortionGroup(product) ? "от " : ""}{formatPrice(product.price)} ₽
         </p>
         <div className="mt-2 sm:mt-3">
-          <ProductCustomizer product={product} onCustomize={openCustomization} />
+          <ProductCustomizer product={{ ...product, serving_details: servingDetails }} onCustomize={openCustomization} />
         </div>
       </div>
     </article>

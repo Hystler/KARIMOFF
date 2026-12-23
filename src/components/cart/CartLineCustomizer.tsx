@@ -3,6 +3,7 @@
 import { Check, Minus, Plus, SlidersHorizontal } from "lucide-react";
 import { useMemo, useState } from "react";
 import { type CartCustomization, type CartLine, useCart } from "./CartProvider";
+import { formatServing, getCustomizedServing, getReplacementControlledIngredientIds } from "@/lib/product-serving";
 
 function formatPrice(value: number) {
   return new Intl.NumberFormat("ru-RU").format(value);
@@ -22,7 +23,8 @@ export function CartLineCustomizer({ line }: { line: CartLine }) {
   );
   const [note, setNote] = useState(line.customization.note);
   const options = useMemo(() => line.product.modifier_options ?? [], [line.product.modifier_options]);
-  const removableOptions = options.filter((option) => option.is_removable);
+  const controlledIngredients = getReplacementControlledIngredientIds(line.product);
+  const removableOptions = options.filter((option) => option.is_removable && !controlledIngredients.has(option.ingredient_id));
   const extraOptions = options.filter((option) => option.is_extra_available);
   const groups = line.product.modifier_groups ?? [];
   const groupsValid = groups.every((group) => {
@@ -30,26 +32,26 @@ export function CartLineCustomizer({ line }: { line: CartLine }) {
     return count >= group.min_selections && count <= group.max_selections;
   });
   const hasOptions = removableOptions.length > 0 || extraOptions.length > 0 || groups.length > 0 || Boolean(note);
+  const customization: CartCustomization = {
+    removed: removableOptions
+      .filter((option) => removed.has(option.ingredient_id))
+      .map((option) => ({ ingredient_id: option.ingredient_id, name: option.name })),
+    extras: extraOptions
+      .filter((option) => (extras[option.ingredient_id] ?? 0) > 0)
+      .map((option) => ({
+        ingredient_id: option.ingredient_id,
+        name: option.name,
+        quantity: extras[option.ingredient_id],
+        unit_price: option.extra_price
+      })),
+    modifierOptionIds: [...selectedOptions],
+    note
+  };
+  const serving = getCustomizedServing(line.product, customization);
 
   if (!hasOptions) return null;
 
   function saveCustomization() {
-    const customization: CartCustomization = {
-      removed: removableOptions
-        .filter((option) => removed.has(option.ingredient_id))
-        .map((option) => ({ ingredient_id: option.ingredient_id, name: option.name })),
-      extras: extraOptions
-        .filter((option) => (extras[option.ingredient_id] ?? 0) > 0)
-        .map((option) => ({
-          ingredient_id: option.ingredient_id,
-          name: option.name,
-          quantity: extras[option.ingredient_id],
-          unit_price: option.extra_price
-        })),
-      modifierOptionIds: [...selectedOptions],
-      note
-    };
-
     updateCustomization(line.lineId, customization);
     setIsOpen(false);
   }
@@ -78,7 +80,15 @@ export function CartLineCustomizer({ line }: { line: CartLine }) {
     <div className="mt-3 border-t border-karimoff-line pt-3">
       <button
         type="button"
-        onClick={() => setIsOpen((current) => !current)}
+        onClick={() => {
+          if (!isOpen) {
+            setRemoved(new Set(line.customization.removed.map(item => item.ingredient_id)));
+            setExtras(Object.fromEntries(line.customization.extras.map(item => [item.ingredient_id, item.quantity])));
+            setSelectedOptions(new Set(line.customization.modifierOptionIds));
+            setNote(line.customization.note);
+          }
+          setIsOpen(!isOpen);
+        }}
         className="inline-flex min-h-11 items-center gap-2 rounded-full border border-karimoff-line bg-karimoff-cream px-4 text-sm font-bold text-karimoff-black transition hover:border-karimoff-orange-contrast hover:text-karimoff-orange-contrast focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-karimoff-orange-contrast"
         aria-expanded={isOpen}
       >
@@ -91,6 +101,7 @@ export function CartLineCustomizer({ line }: { line: CartLine }) {
           <p className="text-xs leading-5 text-karimoff-muted">
             Убранные ингредиенты не уменьшают цену. Добавки оплачиваются отдельно.
           </p>
+          {serving.label && <p className="text-sm font-semibold text-karimoff-black" aria-live="polite">Порция {serving.label}</p>}
 
           {removableOptions.length ? (
             <fieldset>
@@ -108,12 +119,14 @@ export function CartLineCustomizer({ line }: { line: CartLine }) {
                       type="checkbox"
                       checked={removed.has(option.ingredient_id)}
                       onChange={(event) => {
+                        const checked = event.target.checked;
                         setRemoved((current) => {
                           const next = new Set(current);
-                          if (event.target.checked) next.add(option.ingredient_id);
+                          if (checked) next.add(option.ingredient_id);
                           else next.delete(option.ingredient_id);
                           return next;
                         });
+                        if (checked) setExtras(current => ({ ...current, [option.ingredient_id]: 0 }));
                       }}
                       className="h-5 w-5 accent-karimoff-orange"
                     />
@@ -137,7 +150,7 @@ export function CartLineCustomizer({ line }: { line: CartLine }) {
                       <div className="min-w-0">
                         <p className="truncate text-sm font-bold text-karimoff-black">{option.name}</p>
                         <p className="text-xs font-semibold text-karimoff-orange-contrast">
-                          +{formatPrice(option.extra_price)} ₽
+                          +{formatPrice(option.extra_price)} ₽ · {formatServing(option.extra_quantity, option.unit)}
                         </p>
                       </div>
                       <div className="inline-flex shrink-0 items-center rounded-full border border-karimoff-line">
@@ -157,12 +170,17 @@ export function CartLineCustomizer({ line }: { line: CartLine }) {
                         <span className="min-w-6 text-center text-sm font-black">{value}</span>
                         <button
                           type="button"
-                          onClick={() =>
+                          onClick={() => {
+                            setRemoved(current => {
+                              const next = new Set(current);
+                              next.delete(option.ingredient_id);
+                              return next;
+                            });
                             setExtras((current) => ({
                               ...current,
                               [option.ingredient_id]: Math.min(option.max_extra_quantity, value + 1)
-                            }))
-                          }
+                            }));
+                          }}
                           className="flex h-9 w-9 items-center justify-center"
                           aria-label={`Добавить ${option.name}`}
                         >

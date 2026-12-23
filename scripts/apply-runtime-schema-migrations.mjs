@@ -985,6 +985,20 @@ migrations.push({
     return Boolean(row?.ready);
   }
 });
+migrations.push({
+  name: "20261223000600_customer_favourites",
+  applied: async (sql) => {
+    const [row] = await sql`
+      select to_regclass('public.customer_favourites_product_idx') is not null
+        and (select count(*) = 3 from pg_attribute
+          where attrelid = to_regclass('public.customer_favourites') and not attisdropped
+            and attname in ('customer_id','product_id','created_at'))
+        and exists (select 1 from pg_class where oid = to_regclass('public.customer_favourites')
+          and relrowsecurity) as ready
+    `;
+    return Boolean(row?.ready);
+  }
+});
 const readOnly = process.env.RUNTIME_MIGRATIONS_READ_ONLY === "true";
 if (process.env.STAGING_DATA_MODE === "fixture") {
   if (process.env.STAGING_UI_MODE !== "true") {

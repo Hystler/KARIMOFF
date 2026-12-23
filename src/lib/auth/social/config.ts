@@ -16,6 +16,7 @@ export type { MaxAuthConfig, MaxAuthDiagnostics } from "@/lib/auth/social/max-co
 const loggedMaxDiagnostics = new Set<string>();
 
 export function getTelegramLoginLibraryConfig(): TelegramLoginLibraryConfig | null {
+  if (process.env.ACORE_DEMO === "1") return null;
   const clientId = process.env.TELEGRAM_OIDC_CLIENT_ID?.trim();
   if (!clientId || !/^\d{1,16}$/.test(clientId)) return null;
 
@@ -26,6 +27,7 @@ export function getTelegramLoginLibraryConfig(): TelegramLoginLibraryConfig | nu
 }
 
 export function getMaxAuthConfig(): MaxAuthConfig | null {
+  if (process.env.ACORE_DEMO === "1") return null;
   return inspectMaxAuthEnvironment(process.env).config;
 }
 

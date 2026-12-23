@@ -11,6 +11,7 @@ export function buildReplacementCartLines(items: RepeatCartItem[]): CartLine[] {
     if (totalQuantity > 20) throw new Error("В одной позиции можно заказать не больше 20 порций");
     lines.set(lineId, { lineId, product: {
       id: product.id, name: product.name, slug: product.slug, price: product.price, image_url: product.image_url,
+      weight: product.weight, category: product.category, serving_details: product.serving_details,
       modifier_options: product.modifier_options ?? [], modifier_groups: product.modifier_groups ?? []
     }, quantity: totalQuantity, customization });
   }

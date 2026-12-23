@@ -7,9 +7,10 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import { ArrowLeft, Info, Utensils } from "lucide-react";
 import { ProductDetailPurchase } from "@/components/products/ProductDetailPurchase";
+import { FavouriteButton } from "@/components/FavouriteButton";
 import { getProductImageUrl } from "@/lib/product-image-url";
 import type { Product } from "@/lib/product-types";
-import { getPortionGroup, getServingLabel } from "@/lib/product-serving";
+import { getPortionGroup } from "@/lib/product-serving";
 import { getActiveProductBySlug, getPublicProductComposition } from "@/lib/products";
 
 const getProduct = cache(getActiveProductBySlug);
@@ -98,7 +99,6 @@ export default async function ProductPage({ params }: ProductPageProps) {
   const composition = details?.composition ?? [];
   const nutritionIngredients = details?.nutritionIngredients ?? [];
   const canonicalUrl = `${PUBLIC_ORIGIN}/menu/${encodeURIComponent(product.slug)}`;
-  const servingLabel = getServingLabel(product);
   const productImage = getProductImageUrl(product.image_url);
   const structuredData = {
     "@context": "https://schema.org",
@@ -135,6 +135,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
         <section className="mt-4 overflow-hidden rounded-panel border border-karimoff-line bg-white shadow-card lg:grid lg:grid-cols-[minmax(0,1.02fr)_minmax(420px,0.98fr)]">
           <div className="product-photo relative aspect-[4/3] self-start border-b border-karimoff-line lg:sticky lg:top-24 lg:border-b-0">
             <ProductImage product={product} />
+            <FavouriteButton id={product.id} name={product.name} overlay />
           </div>
           <div className="p-5 sm:p-8 lg:p-10">
             <p className="text-sm font-black uppercase text-karimoff-orange-contrast">{product.category}</p>
@@ -144,9 +145,6 @@ export default async function ProductPage({ params }: ProductPageProps) {
             <p className="admin-number mt-5 font-heading text-3xl font-black text-karimoff-orange-contrast">
               {getPortionGroup(product) ? "от " : ""}{formatPrice(product.price)} ₽
             </p>
-            {servingLabel ? (
-              <p className="mt-2 text-sm font-medium text-karimoff-muted">Порция: {servingLabel}</p>
-            ) : null}
             <p className="mt-4 text-base leading-6 text-karimoff-muted">
               {product.description || "Описание блюда уточняется."}
             </p>

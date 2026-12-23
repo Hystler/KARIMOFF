@@ -7,10 +7,21 @@ const pantry = new Map(ingredients.map(row => [row.id, row]));
 const labels: Record<string, Citation> = sources.nutrition;
 const prices: Record<string, Citation> = sources.prices;
 
-export function bistroReferences(ingredient: NutritionDisplayIngredient | null, unit: string) {
+function matchingPantryIngredient(ingredient: Pick<NutritionDisplayIngredient, "id" | "name" | "unit"> | null, unit: string) {
   if (process.env.ACORE_DEMO !== "1" || !ingredient || ingredient.unit !== unit) return;
   const row = pantry.get(ingredient.id);
   if (!row || row.name !== ingredient.name || row.unit !== unit) return;
+  return row;
+}
+
+export function bistroGramsPerUnit(ingredient: Pick<NutritionDisplayIngredient, "id" | "name" | "unit">) {
+  const grams = matchingPantryIngredient(ingredient, ingredient.unit)?.grams;
+  return typeof grams === "number" && Number.isFinite(grams) && grams > 0 ? grams : undefined;
+}
+
+export function bistroReferences(ingredient: NutritionDisplayIngredient | null, unit: string) {
+  const row = matchingPantryIngredient(ingredient, unit);
+  if (!row || !ingredient) return;
 
   const nutrition = typeof row.food === "number"
     ? { name: "USDA FoodData Central", url: `https://fdc.nal.usda.gov/food-details/${row.food}/nutrients` }

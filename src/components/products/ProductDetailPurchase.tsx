@@ -11,7 +11,7 @@ import {
   type CartCustomization
 } from "@/components/cart/CartProvider";
 import type { Product, ProductCompositionItem, ProductModifierGroup } from "@/lib/product-types";
-import { formatServing, getPortionGroup, getReplacementControlledIngredientIds, getServingLabel } from "@/lib/product-serving";
+import { formatServing, getCustomizedServing, getPortionGroup, getReplacementControlledIngredientIds, getServingDetails } from "@/lib/product-serving";
 import { PortionNutrition } from "./PortionNutrition";
 import { getCustomizedNutrition } from "@/lib/product-nutrition";
 
@@ -23,8 +23,12 @@ function selectedCount(group: ProductModifierGroup, selected: Set<string>) {
   return group.options.filter((option) => selected.has(option.id)).length;
 }
 
-export function ProductDetailPurchase({ product, composition = [], nutritionIngredients = [], compact = false, onAdded }: { product: Product; composition?: ProductCompositionItem[]; nutritionIngredients?: ProductCompositionItem[]; compact?: boolean; onAdded?: () => void }) {
+export function ProductDetailPurchase({ product: source, composition = [], nutritionIngredients = [], compact = false, onAdded }: { product: Product; composition?: ProductCompositionItem[]; nutritionIngredients?: ProductCompositionItem[]; compact?: boolean; onAdded?: () => void }) {
   const { addItem } = useCart();
+  const product = useMemo(() => ({
+    ...source,
+    serving_details: getServingDetails(composition, nutritionIngredients)
+  }), [source, composition, nutritionIngredients]);
   const inlinePurchaseRef = useRef<HTMLButtonElement>(null);
   const [inlinePurchaseVisible, setInlinePurchaseVisible] = useState(true);
   const [footerVisible, setFooterVisible] = useState(false);
@@ -61,6 +65,7 @@ export function ProductDetailPurchase({ product, composition = [], nutritionIngr
   const valid = isCartCustomizationValid(product, customization) && portionChosen;
   const total = getConfiguredCartUnitPrice(product, customization) * quantity;
   const nutrition = getCustomizedNutrition(product, composition, nutritionIngredients, customization);
+  const serving = getCustomizedServing(product, customization);
 
   useEffect(() => {
     if (compact) return;
@@ -166,9 +171,11 @@ export function ProductDetailPurchase({ product, composition = [], nutritionIngr
           </button>)}
         </div>
       </fieldset> : null}
-      {compact && portionChosen && nutrition.complete && (
-        <PortionNutrition items={nutrition.items} serving={getServingLabel(product, [...selectedOptions])}
-          changed={Boolean(customization.extras.length || customization.removed.length)} />
+      {compact && (
+        <PortionNutrition items={portionChosen ? nutrition.items : []} serving={serving.label} changed={serving.changed} />
+      )}
+      {!compact && serving.label && (
+        <p className="mb-4 text-sm font-semibold text-karimoff-muted" aria-live="polite">Порция {serving.label}</p>
       )}
       {removable.length ? (
         <fieldset>
@@ -338,9 +345,9 @@ export function ProductDetailPurchase({ product, composition = [], nutritionIngr
       {!valid ? <p className="mt-3 text-sm text-karimoff-muted">{!portionChosen ? "Выберите размер порции выше." : "Выберите обязательные варианты блюда."}</p> : null}
       {!compact ? <section className="mt-6 border-t border-karimoff-line pt-6" aria-label="Пищевая ценность выбранного блюда">
         <h2 className="text-xl font-bold text-karimoff-black">КБЖУ на порцию</h2>
-        {portion ? (
+        {serving.label || !portionChosen ? (
           <p className="mt-2 text-sm text-karimoff-muted">
-            {portionChosen ? getServingLabel(product, [...selectedOptions]) : "Выберите размер порции"}
+            {portionChosen ? serving.label : "Выберите размер порции"}
           </p>
         ) : null}
         {portionChosen && nutrition.complete ? <>
