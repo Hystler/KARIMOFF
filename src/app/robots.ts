@@ -1,6 +1,7 @@
+import { PUBLIC_ORIGIN } from "@/lib/public-origin";
 import type { MetadataRoute } from "next";
 
-const PUBLIC_ORIGIN = "https://karimoff.site";
+export const dynamic = "force-dynamic";
 
 export default function robots(): MetadataRoute.Robots {
   return {

@@ -1,3 +1,5 @@
+import { BRAND_NAME } from "@/lib/brand";
+import { PUBLIC_ORIGIN } from "@/lib/public-origin";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
@@ -10,7 +12,6 @@ import type { Product } from "@/lib/product-types";
 import { getPortionGroup, getServingLabel } from "@/lib/product-serving";
 import { getActiveProductBySlug, getPublicProductComposition, getPublicModifierNutrition } from "@/lib/products";
 
-const PUBLIC_ORIGIN = "https://karimoff.site";
 const getProduct = cache(getActiveProductBySlug);
 
 type ProductPageProps = {
@@ -22,7 +23,7 @@ function formatPrice(value: number) {
 }
 
 function productDescription(product: Product) {
-  return product.description || `${product.name} в меню KARIMOFF.`;
+  return product.description || `${product.name} в меню ${BRAND_NAME}.`;
 }
 
 function productPlaceholder(category: string) {
@@ -62,7 +63,7 @@ export async function generateMetadata({ params }: ProductPageProps): Promise<Me
 
   if (!product) {
     return {
-      title: "Товар не найден | KARIMOFF",
+      title: `Товар не найден | ${BRAND_NAME}`,
       robots: { index: false, follow: false }
     };
   }
@@ -72,7 +73,7 @@ export async function generateMetadata({ params }: ProductPageProps): Promise<Me
   const productImage = getProductImageUrl(product.image_url);
 
   return {
-    title: `${product.name} | Меню KARIMOFF`,
+    title: `${product.name} | Меню ${BRAND_NAME}`,
     description,
     alternates: { canonical },
     openGraph: {

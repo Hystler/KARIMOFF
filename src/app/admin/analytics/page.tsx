@@ -56,19 +56,23 @@ export default async function AnalyticsPage({ searchParams }: PageProps) {
     <main className="admin-content admin-content-wide analytics-page">
       <header className="admin-heading analytics-heading">
         <div>
-          <h1>Аналитика продаж</h1>
+          <h1>Аналитика</h1>
         </div>
         <div className="analytics-heading-actions">
-          <span><Clock3 size={16} />Данные обновлены: {updatedLabel}</span>
-          <span className={dashboard.intelligence.stale ? "is-stale" : ""}>
-            {dashboard.intelligence.stale ? <AlertTriangle size={16} /> : <DatabaseZap size={16} />}
-            Эвотор: {evotorSyncLabel}
-          </span>
+          <span><Clock3 size={16} />Обновлено {updatedLabel}</span>
+          {process.env.ACORE_DEMO === "1" ? (
+            <span><DatabaseZap size={16} />Демоданные · касса отключена</span>
+          ) : (
+            <span className={dashboard.intelligence.stale ? "is-stale" : ""}>
+              {dashboard.intelligence.stale ? <AlertTriangle size={16} /> : <DatabaseZap size={16} />}
+              Касса · {evotorSyncLabel}
+            </span>
+          )}
           <AnalyticsRefreshButton />
         </div>
       </header>
 
-      <AnalyticsSubnav active="overview" />
+      <AnalyticsSubnav restricted={scope.role === "manager"} active="overview" />
       <AnalyticsFilterBar filters={filters} options={dashboard.options} />
 
       {scope.role === "manager" && scope.locationIds?.length === 0 ? (
@@ -77,10 +81,10 @@ export default async function AnalyticsPage({ searchParams }: PageProps) {
         </div>
       ) : null}
 
-      <div className="analytics-scope-note">
+      {scope.role === "manager" && !!scope.locationIds?.length && <div className="analytics-scope-note">
         <ShieldCheck size={16} />
-        <span>{scope.role === "manager" ? "Данные ограничены разрешёнными точками" : "Доступна аналитика всей сети"}</span>
-      </div>
+        <span>Показаны только назначенные точки</span>
+      </div>}
 
       <AnalyticsOverview dashboard={dashboard} />
       {deliverySummary ? <DeliveryAnalyticsOverview summary={deliverySummary} /> : null}

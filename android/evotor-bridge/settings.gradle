@@ -15,5 +15,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "KarimoffEvotorBridge"
+rootProject.name = "AcoreEvotorBridge"
 include(":app")

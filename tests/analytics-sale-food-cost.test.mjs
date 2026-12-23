@@ -5,10 +5,10 @@ import postgres from "postgres";
 import ts from "typescript";
 import { loadTypeScript } from "./helpers/load-typescript.mjs";
 
-const { PRODUCT_FOOD_COST_CTE, SALE_FOOD_COST_JOIN } = loadTypeScript("src/lib/analytics/sale-food-cost.ts");
+const { getSaleFoodCostSql, SALE_FOOD_COST_JOIN } = loadTypeScript("src/lib/analytics/sale-food-cost.ts");
 const { foodCostCoveragePercent } = loadTypeScript("src/lib/analytics/metrics.ts");
 
-async function dashboardQueries() {
+async function dashboardQueries(foodCostBasis = "current") {
   const captured = [];
   const exports = {};
   const source = readFileSync("src/lib/analytics/dashboard.ts", "utf8")
@@ -22,7 +22,7 @@ async function dashboardQueries() {
       captured.push(text);
       return [];
     } }) },
-    "./sale-food-cost": { PRODUCT_FOOD_COST_CTE, SALE_FOOD_COST_JOIN },
+    "./sale-food-cost": { getSaleFoodCostSql },
     "./categories": { analyticsCategorySql: () => "i.category" },
     "./query": {
       buildSalesWhere: () => ({ text: "true", values: [] }),
@@ -31,8 +31,8 @@ async function dashboardQueries() {
     }
   };
   new Function("require", "exports", compiled)((name) => imports[name] ?? {}, exports);
-  await exports.getFoodCostMetricRow({}, {}, {});
-  await exports.getProductRows({}, {}, {});
+  await exports.getFoodCostMetricRow({ foodCostBasis }, {}, {});
+  await exports.getProductRows({ foodCostBasis }, {}, {});
   return captured;
 }
 
@@ -49,6 +49,12 @@ test("both dashboard cost aggregates resolve each canonical item before multiply
   assert.match(queries[0], /sum\(abs\(i\.net_revenue\)\)/);
   assert.match(queries[0], /sum\(abs\(i\.net_revenue\)\) filter \([\s\S]+?as covered_absolute_revenue/);
   assert.match(queries[1], /sum\(i\.net_revenue\)/);
+});
+
+test("historical dashboard queries resolve frozen records with explicit estimate provenance", async () => {
+  const queries = await dashboardQueries("historical");
+  for (const query of queries) assert.ok(query.includes(getSaleFoodCostSql("historical").join));
+  assert.match(queries[0], /product_cost\.cost_basis = 'estimate'/);
 });
 
 test("fully costed sales and returns retain 100% coverage without cancelling turnover", () => {
@@ -238,7 +244,9 @@ test("PostgreSQL: portions, extras, removals, unknown coverage and canonical sou
 }, async () => {
   const url = new URL(process.env.FOOD_COST_TEST_DATABASE_URL);
   assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(url.hostname), "Only local fixture PG is allowed");
-  const sql = postgres(url.href, { max: 1, connect_timeout: 5 });
+  const socket = process.env.FOOD_COST_TEST_DATABASE_SOCKET;
+  if (socket) assert.ok(socket.startsWith("/"), "Expected a local Unix socket directory");
+  const sql = postgres(url.href, { max: 1, connect_timeout: 5, ...(socket ? { host: socket } : {}) });
   let connection;
   try {
     connection = await sql.reserve();

@@ -1,5 +1,6 @@
 import "server-only";
 
+import { BRAND_NAME } from "@/lib/brand";
 import { formatMissingTableError } from "@/lib/database/errors";
 import { createDatabaseServerClient } from "@/lib/database/server";
 
@@ -36,9 +37,9 @@ const fallbackVacancies: Vacancy[] = [
     salary_from: 450,
     salary_to: null,
     salary_unit: "hour",
-    location: "Точка KARIMOFF",
+    location: `Точка ${BRAND_NAME}`,
     schedule: "Гибкий график",
-    description: "Готовить фирменные позиции KARIMOFF по стандартам и поддерживать порядок на рабочем месте.",
+    description: `Готовить фирменные позиции ${BRAND_NAME} по стандартам и поддерживать порядок на рабочем месте.`,
     requirements: null,
     responsibilities: null,
     benefits: "Обучение, поддержка команды, стабильные выплаты.",
@@ -56,7 +57,7 @@ const fallbackVacancies: Vacancy[] = [
     salary_from: null,
     salary_to: null,
     salary_unit: "month",
-    location: "Точка KARIMOFF",
+    location: `Точка ${BRAND_NAME}`,
     schedule: "По договорённости",
     description: "Помогать команде держать темп, качество сервиса и порядок в операционных процессах.",
     requirements: null,

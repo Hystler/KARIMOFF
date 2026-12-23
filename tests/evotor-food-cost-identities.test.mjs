@@ -135,7 +135,9 @@ test('PostgreSQL: every verified identity, renamed catalog, unknowns, nested ext
 }, async () => {
   const url = new URL(process.env.FOOD_COST_TEST_DATABASE_URL);
   assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname));
-  const sql = postgres(url.href, { max: 1 });
+  const socket = process.env.FOOD_COST_TEST_DATABASE_SOCKET;
+  if (socket) assert.ok(socket.startsWith('/'), 'Expected a local Unix socket directory');
+  const sql = postgres(url.href, { max: 1, ...(socket ? { host: socket } : {}) });
   const c = await sql.reserve();
   const { data, expected } = fixture();
   const values = Object.keys(columns).map(key => JSON.stringify(data[key]));

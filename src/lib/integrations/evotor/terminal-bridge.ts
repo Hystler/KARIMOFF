@@ -1,5 +1,6 @@
 import "server-only";
 
+import { BRAND_NAME } from "@/lib/brand";
 import { createHmac, randomBytes, randomInt } from "node:crypto";
 import { getPostgresSql } from "@/lib/postgres/server";
 import { isStagingUiMode } from "@/lib/staging-ui-mode";
@@ -183,7 +184,7 @@ export async function pairTerminal(params: {
 }) {
   if (!terminalBridgeReady()) throw new Error("Terminal bridge is disabled.");
   if (!PAIRING_CODE_PATTERN.test(params.code) || !DEVICE_KEY_PATTERN.test(params.deviceKey)) return null;
-  const label = params.label.trim().slice(0, 120) || "Эвотор";
+  const label = params.label.trim().slice(0, 120) || "Кассовый терминал";
   const appVersion = params.appVersion.trim().slice(0, 40) || null;
   const token = randomBytes(32).toString("base64url");
   const tokenHash = digest("device-token", token);
@@ -256,7 +257,7 @@ export async function queueSyntheticTerminalPreview(params: {
     displayNumber: "Т-HTTPS",
     total: 560,
     items: [{ name: "Хот-дог Датский Свинина", quantity: 2, lineTotal: 560 }],
-    comment: "Защищённая тестовая передача с сервера KARIMOFF"
+    comment: `Защищённая тестовая передача с сервера ${BRAND_NAME}`
   };
   const sql = getPostgresSql();
   const [job] = await sql<{ id: string }[]>`

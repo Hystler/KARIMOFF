@@ -1,3 +1,4 @@
+import { BRAND_NAME } from "@/lib/brand";
 import type { Vacancy } from "@/lib/vacancies";
 
 type VacancyFormProps = {
@@ -39,7 +40,7 @@ export function VacancyForm({ action, submitLabel, vacancy }: VacancyFormProps) 
         </label>
         <label className="grid gap-2 text-sm font-semibold text-karimoff-black">
           Локация
-          <input name="location" defaultValue={vacancy?.location ?? ""} className="rounded-lg border border-karimoff-line bg-white px-4 py-3 outline-none transition focus:border-karimoff-orange" placeholder="Точка KARIMOFF" />
+          <input name="location" defaultValue={vacancy?.location ?? ""} className="rounded-lg border border-karimoff-line bg-white px-4 py-3 outline-none transition focus:border-karimoff-orange" placeholder={`Точка ${BRAND_NAME}`} />
         </label>
       </div>
 

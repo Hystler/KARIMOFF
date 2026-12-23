@@ -1,3 +1,4 @@
+import { BRAND_NAME } from "./brand";
 import { z } from "zod";
 
 export const avatarAssetTypes = ["base", "eyes", "mouth", "accessory", "clothes", "background"] as const;
@@ -48,7 +49,7 @@ export const avatarOptions: AvatarOptions = {
     { value: "orange_visor", label: "Оранжевый визор" }
   ],
   clothes: [
-    { value: "varsity_orange", label: "Куртка KARIMOFF" },
+    { value: "varsity_orange", label: `Куртка ${BRAND_NAME}` },
     { value: "black_hoodie", label: "Графитовое худи" },
     { value: "chef_jacket", label: "Китель шефа" },
     { value: "utility_black", label: "Чёрный костюм" }

@@ -91,7 +91,7 @@ test("audience analytics uses identified canonical sales and suppresses invented
   assert.match(audience, /ages\.length < 10/);
   assert.match(audience, /row\.customers < 3/);
   assert.match(component, /Предполагаемые пол, интересы и доход здесь не используются/);
-  assert.match(component, /Пол и доход KARIMOFF не собирает/);
+  assert.match(component, /Пол и доход гостей не собираются/);
   assert.match(page, /getAnalyticsScope/);
-  assert.match(subnav, /\/admin\/analytics\/audience/);
+  assert.match(subnav, /\["audience", "Гости"\]/);
 });

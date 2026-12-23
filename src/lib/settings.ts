@@ -1,5 +1,6 @@
 import "server-only";
 
+import { BRAND_NAME } from "@/lib/brand";
 import { resolvePublicMediaUrl } from "@/lib/media-url";
 import { formatMissingTableError } from "@/lib/database/errors";
 import { createDatabaseServerClient } from "@/lib/database/server";
@@ -38,7 +39,7 @@ export type SiteSettings = {
 
 export const fallbackSiteSettings: SiteSettings = {
   id: "main",
-  site_name: "KARIMOFF",
+  site_name: BRAND_NAME,
   phone: LEGAL_CONTACTS.supportPhone,
   address: null,
   working_hours: null,

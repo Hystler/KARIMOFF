@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">KARIMOFF Bridge</string>
+    <string name="app_name">ACORE Bridge</string>
     <string name="read_only_badge">POS И ОПЛАТА</string>
-    <string name="title">Касса KARIMOFF</string>
-    <string name="description">Приложение получает заказы из KARIMOFF POS, открывает оплату картой на терминале Эвотор и возвращает результат на сайт. Не оплачивайте повторно заказ с неопределённым статусом.</string>
+    <string name="title">Касса ACORE</string>
+    <string name="description">Приложение получает заказы из ACORE POS, открывает оплату картой на терминале Эвотор и возвращает результат на сайт. Не оплачивайте повторно заказ с неопределённым статусом.</string>
     <string name="diagnostic_loading">Чтение локальных компонентов…</string>
     <string name="refresh">Обновить диагностику</string>
     <string name="receive_preview">Получить тестовый заказ</string>
@@ -22,11 +22,11 @@
     <string name="preview_loading">Получение тестового заказа…</string>
     <string name="preview_network_error">Не удалось получить тестовый заказ. Проверьте интернет и повторите.</string>
     <string name="preview_queue_empty">На сервере пока нет тестовых заказов для этой кассы.</string>
-    <string name="pairing_hint">Код привязки из админки KARIMOFF</string>
+    <string name="pairing_hint">Код привязки из админки ACORE</string>
     <string name="pair_terminal">Привязать кассу</string>
     <string name="pairing_loading">Привязываем…</string>
-    <string name="pairing_required">Сначала получите код в админке KARIMOFF и привяжите кассу.</string>
-    <string name="pairing_ready">Касса привязана к серверу KARIMOFF.</string>
+    <string name="pairing_required">Сначала получите код в админке ACORE и привяжите кассу.</string>
+    <string name="pairing_ready">Касса привязана к серверу ACORE.</string>
     <string name="pairing_failed">Код неверный, просрочен или сервер ещё не готов.</string>
     <string name="pairing_failed_detail">Ошибка привязки: %1$s</string>
     <string name="bridge_connection_ok">Bridge %1$s: облачный канал проверен (HTTP %2$d).</string>
@@ -68,9 +68,9 @@
     <string name="background_service_pairing_required">Фоновая служба не запущена: сначала привяжите кассу.</string>
     <string name="background_service_error">Фоновая служба требует внимания. Откройте Bridge.</string>
     <string name="background_service_notification_disabled">Уведомления Bridge отключены. Включите их в настройках приложения, чтобы видеть состояние после сворачивания.</string>
-    <string name="background_notification_channel">Работа кассы KARIMOFF</string>
+    <string name="background_notification_channel">Работа кассы ACORE</string>
     <string name="background_notification_channel_description">Состояние фонового подключения POS-кассы.</string>
-    <string name="background_notification_title">KARIMOFF Bridge · POS</string>
+    <string name="background_notification_title">ACORE Bridge · POS</string>
     <string name="background_notification_starting">Запускаю фоновый канал кассы…</string>
     <string name="background_notification_connected">Касса на связи. Ожидаю POS-задания.</string>
     <string name="background_notification_reconnecting">Нет сети. Повторяю подключение.</string>

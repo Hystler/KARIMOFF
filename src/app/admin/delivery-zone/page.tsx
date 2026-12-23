@@ -1,3 +1,4 @@
+import { BRAND_NAME } from "@/lib/brand";
 import { CircleAlert, MapPinned } from "lucide-react";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
@@ -30,7 +31,7 @@ export default async function DeliveryZonePage() {
         <DeliveryZonePreview settings={settings} />
       ) : (
         <section className="mt-6 rounded-lg border border-amber-300 bg-amber-50 p-5 text-sm text-amber-950">
-          Настройки зоны не найдены. Убедитесь, что схема доставки применена и точка KARIMOFF активна.
+          Настройки зоны не найдены. Убедитесь, что схема доставки применена и точка {BRAND_NAME} активна.
         </section>
       )}
     </main>

@@ -47,7 +47,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   if (!parsed.success) return NextResponse.json({ ok: false, error: "Неверные данные подтверждения." }, { status: 400 });
   if (parsed.data.resolution === "paid" && (!parsed.data.receiptReference
     || !parsed.data.fiscalStorageNumber || !parsed.data.fiscalDocumentNumber || !parsed.data.fiscalSign)) {
-    return NextResponse.json({ ok: false, error: "Укажите ID импортированного документа и ФН, ФД, ФП из чека Эвотор." }, { status: 400 });
+    return NextResponse.json({ ok: false, error: "Укажите ID импортированного документа и ФН, ФД, ФП из кассового чека." }, { status: 400 });
   }
 
   const resolved = await resolveUnknownEvotorPosPayment({
@@ -55,7 +55,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     staffId: staff.id,
     ...parsed.data
   });
-  if (!resolved) return NextResponse.json({ ok: false, error: "Результат не подтверждён или чек не сопоставлен однозначно. Проверьте оплату, фискальные реквизиты и синхронизацию Эвотор. Не повторяйте оплату." }, { status: 409 });
+  if (!resolved) return NextResponse.json({ ok: false, error: "Результат не подтверждён или чек не сопоставлен однозначно. Проверьте оплату, фискальные реквизиты и синхронизацию кассы. Не повторяйте оплату." }, { status: 409 });
   if (parsed.data.resolution === "paid") {
     revalidatePath("/kitchen");
     revalidatePath("/admin/kitchen");

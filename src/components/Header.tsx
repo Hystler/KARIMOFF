@@ -1,5 +1,6 @@
 "use client";
 
+import { BRAND_NAME } from "@/lib/brand";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -13,7 +14,7 @@ import { ThemeToggle } from "./theme/ThemeToggle";
 const navItems = [
   { label: "Меню", href: "/menu" },
   { label: "Для бизнеса", href: "/business" },
-  { label: "Работа в KARIMOFF", href: "/careers" },
+  { label: `Работа в ${BRAND_NAME}`, href: "/careers" },
   { label: "Франшиза", href: "/franchise" },
   { label: "О нас", href: "/about" }
 ];

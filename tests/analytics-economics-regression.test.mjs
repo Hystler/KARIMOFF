@@ -84,7 +84,7 @@ test("receipt average is explicitly POS-only while completed sales remain channe
   assert.match(dashboard, /averageReceiptsPerDay/);
   assert.match(overview, /Среднее заказов в день/);
   assert.match(overview, /Среднее чеков в день/);
-  assert.match(overview, /Только фискальные POS-чеки/);
+  assert.match(overview, /Только фискальные чеки кассы/);
 });
 
 test("economics number editing accepts empty drafts, grouped paste, zero, and decimals", () => {
@@ -226,7 +226,8 @@ test("actual economics UI uses canonical covered sales and labels incomplete foo
   const calendar = read("src/components/admin/RussianDateRangePicker.tsx");
 
   assert.match(query, /canonical_analytics_sales/);
-  assert.match(query, /product_ingredients/);
+  assert.match(query, /getSaleFoodCostSql/);
+  assert.match(query, /sum\(abs\(i\.net_revenue\)\)/);
   assert.match(query, /coalesce\(product_cost\.is_complete, false\)/);
   assert.match(component, /Управленческий результат/);
   assert.match(component, /Валовая прибыль по food cost/);

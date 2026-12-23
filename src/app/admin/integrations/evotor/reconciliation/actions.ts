@@ -103,7 +103,7 @@ export async function confirmSaleReconciliationAction(formData: FormData) {
         ) values (
           ${orderId}::uuid, ${receiptId}::uuid, 'confirmed', 'manual', 1,
           ${staff.id ?? "legacy-owner"}, now(),
-          'Связь подтверждена сотрудником в KARIMOFF ERP'
+          'Связь подтверждена сотрудником в админке'
         )
         on conflict (web_order_id) do update
         set evotor_receipt_id = excluded.evotor_receipt_id,
@@ -143,7 +143,7 @@ export async function confirmSaleReconciliationAction(formData: FormData) {
     if (code === "NOT_FOUND") fail("Заказ или чек не найден.");
     if (code === "LOCATION_MISMATCH") fail("Заказ и чек относятся к разным точкам.");
     if (code === "FORBIDDEN") fail("Эта точка недоступна вашей учётной записи.");
-    if (code === "POS_PROOF_REQUIRED") fail("Для POS нужен точный ФН, ФД, ФП и та же касса Эвотор. Проверьте чек через состояние оплаты в POS.");
+    if (code === "POS_PROOF_REQUIRED") fail("Для POS нужен точный ФН, ФД, ФП и та же касса. Проверьте чек через состояние оплаты в POS.");
     if ((error as { code?: string }).code === "23505") fail("Этот заказ или чек уже связан с другой продажей.");
     fail("Не удалось сохранить сопоставление.");
   }

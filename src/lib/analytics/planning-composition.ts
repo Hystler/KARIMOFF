@@ -1,13 +1,13 @@
 import { foodCostIdentityRows } from "./evotor-food-cost-identities";
 import type { PlanningComponent, PlanningRecipe, PlanningSale } from "./planning-math";
 
-export type PlanningProduct = { id: string; slug: string; name: string; active: boolean };
+export type PlanningProduct = { id: string; slug: string; name: string; active: boolean; price?: number };
 export type PlanningOption = {
   productId: string; groupName: string; modifierType: string | null; ingredientId: string | null;
   replacementIngredientId: string | null; quantity: number | null; unit: string | null;
 };
 export type PlanningPosition = {
-  productId: string | null; name: string; weekday: number; quantity: number; revenue: number;
+  productId: string | null; name: string; weekday: number; quantity: number; revenue: number; gross?: number;
   source: string; mappingStatus: string; sku: string | null; storeId: string | null;
   receiptName: string | null; closedAt: string | null; compound: boolean;
   snapshot: PlanningComponent[];

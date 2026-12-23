@@ -1,3 +1,4 @@
+import { BRAND_NAME } from "@/lib/brand";
 import { MapPinned } from "lucide-react";
 import type { DeliveryLocationSettings } from "@/lib/delivery/settings";
 import { DeliveryZoneMap } from "./DeliveryZoneMap";
@@ -16,7 +17,7 @@ export function DeliveryZonePreview({ settings }: { settings: DeliveryLocationSe
         <div className="flex flex-wrap gap-x-6 gap-y-2 border-t border-karimoff-line px-5 py-4 text-sm">
           <span className="inline-flex items-center gap-2"><i className="h-3 w-3 rounded-full border-2 border-emerald-700 bg-emerald-500/20" /> Доставка в радиусе</span>
           <span className="inline-flex items-center gap-2"><i className="h-3 w-3 rounded-sm border border-red-800 bg-red-500/40" /> Исключённая территория</span>
-          <span className="inline-flex items-center gap-2"><i className="h-3 w-3 rounded-full bg-karimoff-orange" /> Точка KARIMOFF</span>
+          <span className="inline-flex items-center gap-2"><i className="h-3 w-3 rounded-full bg-karimoff-orange" /> Точка {BRAND_NAME}</span>
         </div>
       </section>
 

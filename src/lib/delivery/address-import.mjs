@@ -355,7 +355,7 @@ export function createReviewGeoJson(snapshot) {
   const features = [
     {
       type: "Feature",
-      properties: { role: "store", name: "KARIMOFF, Щёлково, ул. Бахчиванджи, 5Б" },
+      properties: { role: "store", name: "ACORE, Щёлково, ул. Бахчиванджи, 5Б" },
       geometry: { type: "Point", coordinates: DELIVERY_CENTER }
     },
     {
@@ -400,7 +400,7 @@ export function createReviewGeoJson(snapshot) {
   ];
   return {
     type: "FeatureCollection",
-    name: "KARIMOFF delivery whitelist manual review",
+    name: "ACORE delivery whitelist manual review",
     properties: {
       source_snapshot_version: snapshot.source_snapshot_version,
       attribution: "© OpenStreetMap contributors",

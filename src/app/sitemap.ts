@@ -1,7 +1,9 @@
+import { PUBLIC_ORIGIN } from "@/lib/public-origin";
 import type { MetadataRoute } from "next";
 import { getActiveProducts } from "@/lib/products";
 
-const PUBLIC_ORIGIN = "https://karimoff.site";
+export const dynamic = "force-dynamic";
+
 const staticRoutes = [
   "",
   "/menu",

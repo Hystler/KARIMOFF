@@ -10,33 +10,22 @@ import { OPERATING_HOURS, RESTAURANT_CLOSE_HOUR } from "@/lib/analytics/operatin
 import type { AnalyticsFilterOptions, AnalyticsFilters } from "@/lib/analytics/types";
 import { RussianDateRangePicker } from "@/components/admin/RussianDateRangePicker";
 
-const periods = [
-  ["today", "Сегодня"],
-  ["yesterday", "Вчера"],
-  ["7d", "7 дней"],
-  ["30d", "30 дней"],
-  ["this_week", "Эта неделя"],
-  ["last_week", "Прошлая неделя"],
-  ["this_month", "Этот месяц"],
-  ["last_month", "Прошлый месяц"],
-  ["this_quarter", "Этот квартал"],
-  ["last_quarter", "Прошлый квартал"],
-  ["custom", "Свой период"]
-] as const;
+import { periods } from "./period-options";
+import { CostControl } from "./ReportControls";
 
 const weekdays = [
   [1, "Пн"], [2, "Вт"], [3, "Ср"], [4, "Чт"], [5, "Пт"], [6, "Сб"], [7, "Вс"]
 ] as const;
 
 const comparisons = [
-  ["previous_period", "Аналогичный период"],
-  ["previous_week", "Предыдущая неделя"],
-  ["previous_month", "Предыдущий месяц"],
-  ["previous_year", "Предыдущий год"]
+  ["previous_period", "Периодом ранее"],
+  ["previous_week", "Неделей ранее"],
+  ["previous_month", "Месяцем ранее"],
+  ["previous_year", "Годом ранее"]
 ] as const;
 
 const providerLabels: Record<string, string> = {
-  evotor: "Evotor",
+  evotor: "Кассовый терминал",
   mixed: "Несколько провайдеров",
   unknown: "Не определён",
   yookassa: "YooKassa"
@@ -90,6 +79,22 @@ export function AnalyticsFilterBar({ filters, options, showSearch = false }: Pro
 
   return (
     <div className="analytics-filter-shell">
+      <div className="analytics-selection-mobile">
+        <label className="analytics-select-control">
+          <select aria-label="Канал продаж" value={filters.channel} onChange={e=>navigate({channel:e.target.value})}>
+            <option value="all">Все продажи</option>
+            {options.channels.map(item=><option key={item.value} value={item.value}>{channelLabels[item.value as keyof typeof channelLabels]??item.label}</option>)}
+          </select>
+        </label>
+        <label className="analytics-select-control">
+          <select aria-label="Способ получения" value={filters.fulfillment} onChange={e=>navigate({fulfillment:e.target.value})}>
+            <option value="all">Все способы</option>
+            <option value="pickup">Самовывоз</option>
+            <option value="delivery">Доставка</option>
+          </select>
+        </label>
+      </div>
+      <div className="analytics-sales-modes">
       <div className="analytics-channel-row" aria-label="Канал продаж">
         <button
           type="button"
@@ -130,11 +135,13 @@ export function AnalyticsFilterBar({ filters, options, showSearch = false }: Pro
         ))}
       </div>
 
+      </div>
       <div className="analytics-filter-main">
         <label className="analytics-select-control">
           <CalendarDays size={17} />
           <span className="sr-only">Период</span>
           <select
+            aria-label="Период"
             value={filters.period}
             onChange={(event) =>
               navigate({
@@ -149,8 +156,8 @@ export function AnalyticsFilterBar({ filters, options, showSearch = false }: Pro
         </label>
 
         <label className="analytics-select-control">
-          <span className="text-[11px] font-black uppercase text-karimoff-muted">Сравнить</span>
-          <select value={filters.comparison} onChange={(event) => navigate({ compare: event.target.value })}>
+          <span className="text-xs font-semibold text-karimoff-muted">Сравнить</span>
+          <select aria-label="Сравнить" value={filters.comparison} onChange={(event) => navigate({ compare: event.target.value })}>
             {visibleComparisons.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
         </label>
@@ -170,6 +177,7 @@ export function AnalyticsFilterBar({ filters, options, showSearch = false }: Pro
           </div>
         ) : null}
 
+        {pathname === "/admin/analytics" && <CostControl current={filters.foodCostBasis === "current"} choose={cost=>navigate({cost})} />}
         <details className="analytics-more-filters group" ref={filtersRef}>
           <summary>
             <Filter size={17} />

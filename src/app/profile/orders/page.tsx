@@ -1,3 +1,4 @@
+import { BRAND_NAME } from "@/lib/brand";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -9,7 +10,7 @@ import { getCustomerOrdersForCustomer } from "@/lib/customer-orders";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Мои заказы | KARIMOFF",
+  title: `Мои заказы | ${BRAND_NAME}`,
   robots: { index: false, follow: false }
 };
 

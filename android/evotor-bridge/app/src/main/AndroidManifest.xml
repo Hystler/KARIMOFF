@@ -57,7 +57,7 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Maintains the paired KARIMOFF POS terminal command listener while the terminal operator uses another app; no payment is initiated by the listener." />
+                android:value="Maintains the paired ACORE POS terminal command listener while the terminal operator uses another app; no payment is initiated by the listener." />
         </service>
     </application>
 

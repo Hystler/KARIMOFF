@@ -142,7 +142,7 @@ async function readPageContext() {
   } catch {
     const response = await fetch(MAIN_URL, {
       headers: {
-        "user-agent": "Mozilla/5.0 KARIMOFF import bot"
+        "user-agent": "Mozilla/5.0 ACORE import bot"
       },
       signal: AbortSignal.timeout(45000)
     });
@@ -183,7 +183,7 @@ async function downloadImage(product, sharp) {
 
   const response = await fetch(product.image_url_original, {
     headers: {
-      "user-agent": "Mozilla/5.0 KARIMOFF import bot"
+      "user-agent": "Mozilla/5.0 ACORE import bot"
     },
     signal: AbortSignal.timeout(45000)
   });

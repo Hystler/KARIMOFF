@@ -1,12 +1,12 @@
-import { History, LogOut } from "lucide-react";
+import { CircleAlert, History, Package, Wallet } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { InventoryWorkspace } from "@/components/admin/InventoryWorkspace";
-import styles from "@/components/admin/OperationsWorkspace.module.css";
+import styles from "@/components/admin/InventoryWorkspace.module.css";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
+import { productionUnitLabels } from "@/lib/production-calculations";
 import { formatRub } from "@/lib/format";
 import { formatInventoryQuantity, getInventoryCards } from "@/lib/inventory";
-import { logoutAction } from "../login/actions";
 import {
   correctInventoryAction,
   createInventoryItemAction,
@@ -32,10 +32,9 @@ export default async function AdminInventoryPage({ searchParams }: AdminInventor
   return (
     <main className={styles.page}>
       <header className={styles.heading}>
-        <div><Link href="/admin">Админка</Link><h1>Склад</h1></div>
+        <h1>Склад</h1>
         <div className={styles.actions}>
           <Link href="/admin/inventory/movements" className={styles.button}><History size={15} />Движения</Link>
-          <form action={logoutAction}><button type="submit" className={styles.iconButton} aria-label="Выйти" title="Выйти"><LogOut size={15} /></button></form>
         </div>
       </header>
       {params.saved ? <div role="status" className={styles.notice} data-tone="success">Склад обновлён.</div> : null}
@@ -47,10 +46,10 @@ export default async function AdminInventoryPage({ searchParams }: AdminInventor
       ) : (
         <>
           <section className={styles.metrics} aria-label="Сводка склада">
-            <div><span>Ингредиентов на складе</span><strong>{inventoryCount}</strong></div>
-            <div><span>Низкие остатки / дефицит</span><strong className={lowCount ? styles.warning : undefined}>{lowCount}</strong></div>
-            <div><span>Стоимость остатков</span><strong>{formatRub(stockValue, 2)}</strong></div>
-            <div><span>Движений сегодня</span><strong>{movementsToday}</strong></div>
+            <div><span className={styles.accentIcon} data-tone="neutral"><Package size={18} aria-hidden="true" /></span><span className={styles.metricLabel}>Карточки на складе</span><strong>{inventoryCount}</strong></div>
+            <div><span className={styles.accentIcon} data-tone="warning"><CircleAlert size={18} aria-hidden="true" /></span><span className={styles.metricLabel}>К пополнению</span><strong className={lowCount ? styles.warning : undefined}>{lowCount}</strong></div>
+            <div><span className={styles.accentIcon} data-tone="success"><Wallet size={18} aria-hidden="true" /></span><span className={styles.metricLabel}>Стоимость остатков</span><strong>{formatRub(stockValue, 2)}</strong></div>
+            <div><span className={styles.accentIcon}><History size={18} aria-hidden="true" /></span><span className={styles.metricLabel}>Движений сегодня</span><strong>{movementsToday}</strong></div>
           </section>
           <InventoryWorkspace
             cards={cards.map((card) => ({
@@ -61,7 +60,7 @@ export default async function AdminInventoryPage({ searchParams }: AdminInventor
               hasItem: Boolean(card.item),
               quantity: card.item ? formatInventoryQuantity(card.item.current_quantity, card.item.unit) : "—",
               minimum: card.item ? formatInventoryQuantity(card.item.min_quantity, card.item.unit) : "—",
-              cost: `${formatRub(card.ingredient.cost_per_unit, 4)} / ${card.ingredient.unit}`,
+              cost: `${formatRub(card.ingredient.cost_per_unit, 4)} / ${productionUnitLabels[card.ingredient.unit]}`,
               stockValue: formatRub(card.stock_value, 2),
               status: card.item && card.item.current_quantity < 0 ? "deficit" : card.status
             }))}

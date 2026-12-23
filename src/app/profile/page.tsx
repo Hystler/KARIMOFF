@@ -1,3 +1,4 @@
+import { BRAND_NAME } from "@/lib/brand";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AvatarPreview } from "@/components/avatar/AvatarPreview";
@@ -225,7 +226,7 @@ export default async function ProfilePage({ searchParams }: ProfilePageProps) {
         </section>
 
         <section className="profile-surface profile-border mt-8 max-w-3xl rounded-lg border p-5 shadow-card">
-          <h2 className="text-2xl font-black">Сообщения KARIMOFF</h2>
+          <h2 className="text-2xl font-black">Сообщения {BRAND_NAME}</h2>
           <p className="profile-muted mt-2 text-sm leading-6">
             Этот выбор не влияет на регистрацию, заказы и бонусы. Отказ фиксируется в журнале согласий.
           </p>
@@ -237,7 +238,7 @@ export default async function ProfilePage({ searchParams }: ProfilePageProps) {
                 defaultChecked={marketingConsent}
                 className="mt-1 h-5 w-5 shrink-0 accent-karimoff-orange"
               />
-              Хочу получать акции и предложения KARIMOFF
+              Хочу получать акции и предложения {BRAND_NAME}
             </label>
             <button
               type="submit"

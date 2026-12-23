@@ -27,6 +27,28 @@ type SaleWhereOptions = {
   includeItemFilters?: boolean;
 };
 
+// A store key may stand for an order location only through the explicit POS
+// mapping. An assignment to one raw store must not grant its sibling stores.
+function locationClause(alias: string, operator: string) {
+  return `(${alias}.location_id ${operator} or ${alias}.location_id in (
+    select 'pos_evotor:store:' || mapped.id::text from public.evotor_stores mapped
+    where mapped.location_id is not null and 'order:location:' || mapped.location_id::text ${operator}
+  ))`;
+}
+
+export function locationProjection(alias: string) {
+  const mapped = (field: string, fallback: string) =>
+    `case when ${alias}.location_id like 'pos_evotor:store:%' then coalesce((
+      select ${field} from public.evotor_stores mapped
+      join public.order_locations loc on loc.id = mapped.location_id
+      where 'pos_evotor:store:' || mapped.id::text = ${alias}.location_id
+    ),${alias}.${fallback}) else ${alias}.${fallback} end`;
+  return {
+    id: mapped("'order:location:' || loc.id::text", "location_id"),
+    name: mapped("loc.name", "location_name")
+  };
+}
+
 export function buildSalesWhere(
   filters: AnalyticsFilters,
   range: AnalyticsRange,
@@ -57,7 +79,7 @@ export function buildSalesWhere(
         and fulfillment_order.delivery_type = 'pickup'
     )`);
   }
-  if (filters.location) clauses.push(`${alias}.location_id = ${parameters.add(filters.location)}`);
+  if (filters.location) clauses.push(locationClause(alias, `= ${parameters.add(filters.location)}`));
   if (filters.terminal) clauses.push(`${alias}.terminal_id = ${parameters.add(filters.terminal)}`);
   if (filters.employee) clauses.push(`${alias}.employee_id = ${parameters.add(filters.employee)}`);
   if (filters.payment) clauses.push(`${alias}.payment_method = ${parameters.add(filters.payment)}`);
@@ -72,7 +94,7 @@ export function buildSalesWhere(
 
   if (scope.locationIds !== null) {
     if (!scope.locationIds.length) clauses.push("false");
-    else clauses.push(`${alias}.location_id = any(${parameters.add(scope.locationIds, "::text[]")})`);
+    else clauses.push(locationClause(alias, `= any(${parameters.add(scope.locationIds, "::text[]")})`));
   }
 
   const categories = filters.categories.length ? filters.categories : filters.category ? [filters.category] : [];
@@ -136,7 +158,7 @@ export function buildItemWhere(
 export function buildScopeWhere(scope: AnalyticsScope, alias = "s"): ParameterizedQuery {
   if (scope.locationIds === null) return { text: "true", values: [] };
   if (!scope.locationIds.length) return { text: "false", values: [] };
-  return { text: `${alias}.location_id = any($1::text[])`, values: [scope.locationIds] };
+  return { text: locationClause(alias, "= any($1::text[])"), values: [scope.locationIds] };
 }
 
 export function offsetPlaceholders(text: string, offset: number) {

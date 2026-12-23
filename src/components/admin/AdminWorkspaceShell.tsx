@@ -1,65 +1,72 @@
 "use client";
 
+import { BRAND_NAME } from "@/lib/brand";
 import {
-  BarChart3,
-  Bell,
-  ChartNoAxesCombined,
-  Boxes,
+  Armchair,
+  BellRing,
+  BookOpenText,
   BriefcaseBusiness,
-  ChefHat,
+  Carrot,
+  ChartPie,
+  ChartSpline,
+  ClipboardList,
   Cookie,
-  Factory,
-  FileText,
-  LayoutDashboard,
+  CookingPot,
+  CreditCard,
+  IdCardLanyard,
+  LayoutGrid,
+  ListPlus,
   LogOut,
+  MapPinHouse,
   MapPinned,
   Menu,
+  MonitorSmartphone,
   Moon,
-  PackageOpen,
-  ListPlus,
-  Plug,
+  NotebookTabs,
+  ReceiptText,
   Settings,
-  ShoppingBag,
-  ShoppingBasket,
-  SquareTerminal,
+  Sparkles,
+  Soup,
   Sun,
   Users,
-  UtensilsCrossed,
   WalletCards,
+  Warehouse,
   X
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { logoutAction } from "@/app/admin/login/actions";
 import { useTheme } from "@/components/theme/ThemeProvider";
 import { BrandWordmark } from "@/components/Logo";
 import type { CurrentStaff } from "@/lib/admin-auth";
 
 const navigation = [
-  { href: "/admin", label: "Обзор", icon: LayoutDashboard, roles: ["owner", "admin", "manager"] },
-  { href: "/pos", label: "Касса POS", icon: SquareTerminal, roles: ["owner", "admin", "manager", "cashier"] },
-  { href: "/kitchen", label: "Кухня", icon: ChefHat, roles: ["owner", "admin", "manager", "cashier", "cook"] },
-  { href: "/admin/orders", label: "Заказы", icon: ShoppingBag, roles: ["owner", "admin", "manager", "cashier"] },
-  { href: "/admin/delivery-addresses", label: "Адреса доставки", icon: MapPinned, roles: ["owner", "admin"] },
-  { href: "/admin/products", label: "Меню", icon: UtensilsCrossed, roles: ["owner", "admin", "manager"] },
-  { href: "/admin/ingredients", label: "Ингредиенты", icon: PackageOpen, roles: ["owner", "admin", "manager"] },
-  { href: "/admin/ingredients/extras", label: "Допы к блюдам", icon: ListPlus, roles: ["owner", "admin"] },
-  { href: "/admin/inventory", label: "Склад", icon: Boxes, roles: ["owner", "admin", "manager"] },
-  { href: "/admin/analytics/planning", label: "План закупок", icon: ShoppingBasket, roles: ["owner", "admin"] },
-  { href: "/admin/production", label: "Производство", icon: Factory, roles: ["owner", "admin", "manager"] },
-  { href: "/admin/customers", label: "Пользователи", icon: Users, roles: ["owner", "admin", "manager"] },
-  { href: "/admin/economics", label: "Экономика", icon: BarChart3, roles: ["owner", "admin", "manager"] },
-  { href: "/admin/analytics", label: "Аналитика", icon: ChartNoAxesCombined, roles: ["owner", "admin", "manager"] },
-  { href: "/admin/delivery-zone", label: "Зона доставки", icon: MapPinned, roles: ["owner", "admin"] },
-  { href: "/admin/integrations/evotor", label: "Эвотор", icon: Plug, roles: ["owner", "admin", "manager"] },
-  { href: "/admin/loyalty", label: "Лояльность", icon: WalletCards, roles: ["owner", "admin", "manager"] },
-  { href: "/admin/notifications", label: "Уведомления", icon: Bell, roles: ["owner", "admin"] },
-  { href: "/admin/leads", label: "Заявки", icon: FileText, roles: ["owner", "admin", "manager"] },
-  { href: "/admin/vacancies", label: "Вакансии", icon: BriefcaseBusiness, roles: ["owner", "admin", "manager"] },
-  { href: "/admin/cookies", label: "Cookies", icon: Cookie, roles: ["owner", "admin", "manager"] },
-  { href: "/admin/staff", label: "Сотрудники", icon: Users, roles: ["owner", "admin"] },
-  { href: "/admin/settings", label: "Настройки", icon: Settings, roles: ["owner", "admin", "manager"] }
+  { href: "/admin", label: "Обзор", icon: LayoutGrid, group: "Смена", roles: ["owner", "admin", "manager"] },
+  { href: "/admin/reservations", label: "Зал и брони", icon: Armchair, group: "Смена", roles: ["owner", "admin", "manager", "cashier"] },
+  { href: "/pos", label: "Касса POS", icon: MonitorSmartphone, group: "Смена", roles: ["owner", "admin", "manager", "cashier"] },
+  { href: "/admin/kitchen", label: "Кухня", icon: CookingPot, group: "Смена", roles: ["owner", "admin", "manager", "cashier", "cook"] },
+  { href: "/admin/orders", label: "Заказы", icon: ReceiptText, group: "Смена", roles: ["owner", "admin", "manager", "cashier"] },
+  { href: "/admin/products", label: "Меню", icon: BookOpenText, group: "Меню и склад", roles: ["owner", "admin", "manager"] },
+  { href: "/admin/ingredients", label: "Ингредиенты", icon: Carrot, group: "Меню и склад", roles: ["owner", "admin", "manager"] },
+  { href: "/admin/ingredients/extras", label: "Допы к блюдам", icon: ListPlus, group: "Меню и склад", roles: ["owner", "admin"] },
+  { href: "/admin/production", label: "Производство", icon: Soup, group: "Меню и склад", roles: ["owner", "admin", "manager"] },
+  { href: "/admin/inventory", label: "Склад", icon: Warehouse, group: "Меню и склад", roles: ["owner", "admin", "manager"] },
+  { href: "/admin/analytics/planning", label: "План закупок", icon: ClipboardList, group: "Меню и склад", roles: ["owner", "admin"] },
+  { href: "/admin/analytics", label: "Аналитика", icon: ChartSpline, group: "Продажи и гости", roles: ["owner", "admin", "manager"] },
+  { href: "/admin/assistant", label: "Умный помощник", icon: Sparkles, group: "Продажи и гости", roles: ["owner", "admin"] },
+  { href: "/admin/economics", label: "Экономика", icon: ChartPie, group: "Продажи и гости", roles: ["owner", "admin", "manager"] },
+  { href: "/admin/customers", label: "Пользователи", icon: Users, group: "Продажи и гости", roles: ["owner", "admin", "manager"] },
+  { href: "/admin/loyalty", label: "Лояльность", icon: WalletCards, group: "Продажи и гости", roles: ["owner", "admin", "manager"] },
+  { href: "/admin/notifications", label: "Уведомления", icon: BellRing, group: "Продажи и гости", roles: ["owner", "admin"] },
+  { href: "/admin/leads", label: "Заявки", icon: NotebookTabs, group: "Продажи и гости", roles: ["owner", "admin", "manager"] },
+  { href: "/admin/staff", label: "Сотрудники", icon: IdCardLanyard, group: "Управление", roles: ["owner", "admin"] },
+  { href: "/admin/delivery-zone", label: "Зона доставки", icon: MapPinned, group: "Управление", roles: ["owner", "admin"] },
+  { href: "/admin/delivery-addresses", label: "Адреса доставки", icon: MapPinHouse, group: "Управление", roles: ["owner", "admin"] },
+  { href: "/admin/integrations/evotor", label: "Кассовый терминал", icon: CreditCard, group: "Управление", roles: ["owner", "admin", "manager"] },
+  { href: "/admin/vacancies", label: "Вакансии", icon: BriefcaseBusiness, group: "Управление", roles: ["owner", "admin", "manager"] },
+  { href: "/admin/cookies", label: "Cookies", icon: Cookie, group: "Управление", roles: ["owner", "admin", "manager"] },
+  { href: "/admin/settings", label: "Настройки", icon: Settings, group: "Управление", roles: ["owner", "admin", "manager"] }
 ] as const;
 
 const roleLabels = {
@@ -70,11 +77,35 @@ const roleLabels = {
   cook: "Повар"
 };
 
-export function AdminWorkspaceShell({ staff, children }: { staff: CurrentStaff; children: ReactNode }) {
+export function AdminWorkspaceShell({ staff, demo = false, children }: { staff: CurrentStaff; demo?: boolean; children: ReactNode }) {
   const pathname = usePathname();
   const { theme, toggleTheme } = useTheme();
   const [isOpen, setIsOpen] = useState(false);
+  const nav = useRef<HTMLElement>(null);
+  const mobileToggle = useRef<HTMLButtonElement>(null);
+  const closeMenu = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!isOpen) return;
+    closeMenu.current?.focus();
+    function handleKey(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setIsOpen(false);
+        mobileToggle.current?.focus();
+      }
+    }
+    document.addEventListener("keydown", handleKey);
+    return () => document.removeEventListener("keydown", handleKey);
+  }, [isOpen]);
+  useEffect(() => {
+    const list = nav.current;
+    const active = list?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!list || !active) return;
+    const top = active.getBoundingClientRect().top - list.getBoundingClientRect().top;
+    if (top < 0) list.scrollTop += top - 12;
+    else if (top + active.offsetHeight > list.clientHeight) list.scrollTop += top + active.offsetHeight - list.clientHeight + 12;
+  }, [pathname, isOpen]);
   const items = navigation.filter((item) => (item.roles as readonly string[]).includes(staff.role));
+  const groups = Array.from(new Set(items.map(item => item.group)));
   const activeHref = items.filter(({ href }) => pathname === href || (href !== "/admin" && pathname.startsWith(`${href}/`)))
     .sort((a, b) => b.href.length - a.href.length)[0]?.href;
 
@@ -82,38 +113,43 @@ export function AdminWorkspaceShell({ staff, children }: { staff: CurrentStaff; 
     <div className="admin-workspace">
       {isOpen ? <button type="button" className="admin-sidebar-overlay" aria-label="Закрыть меню" onClick={() => setIsOpen(false)} /> : null}
       <aside className={`admin-sidebar ${isOpen ? "admin-sidebar-open" : ""}`}>
-        <div className="flex h-14 shrink-0 items-center justify-between border-b border-white/10 px-4">
-          <Link href={staff.role === "cook" ? "/kitchen" : staff.role === "cashier" ? "/pos" : "/admin"} aria-label="KARIMOFF" className="inline-flex min-h-11 items-center">
+        <div className="flex h-16 shrink-0 items-center justify-between border-b border-white/10 px-5">
+          <Link href={staff.role === "cook" ? "/kitchen" : staff.role === "cashier" ? "/pos" : "/admin"} aria-label={BRAND_NAME} className="inline-flex min-h-11 items-center">
             <BrandWordmark inverse decorative size="sm" />
+            {demo && <span className="ml-3 rounded-full bg-amber-200 px-2 py-1 text-xs font-bold text-amber-950">Демо</span>}
           </Link>
-          <button type="button" onClick={() => setIsOpen(false)} className="admin-sidebar-close" aria-label="Закрыть">
+          <button type="button" ref={closeMenu} onClick={() => setIsOpen(false)} className="admin-sidebar-close" aria-label="Закрыть">
             <X size={20} />
           </button>
         </div>
-        <nav className="admin-nav" aria-label="Разделы администрирования">
-          {items.map(({ href, label, icon: Icon }) => {
-            const active = activeHref === href;
-            return (
-              <Link key={href} href={href} aria-current={active ? "page" : undefined} onClick={() => setIsOpen(false)} className={`admin-nav-link ${active ? "admin-nav-link-active" : ""}`}>
-                <Icon size={17} strokeWidth={2} className="shrink-0" />
-                <span>{label}</span>
-              </Link>
-            );
-          })}
+        <nav ref={nav} id="admin-menu" className="admin-nav" aria-label="Разделы администрирования">
+          {groups.map(group => (
+            <div className="admin-nav-group" key={group}>
+              {groups.length > 1 && <p>{group}</p>}
+              {items.filter(item => item.group === group).map(({ href, label, icon: Icon }) => {
+                const active = activeHref === href;
+                return (
+                  <Link key={href} href={href} aria-current={active ? "page" : undefined} onClick={() => setIsOpen(false)} className={`admin-nav-link ${active ? "admin-nav-link-active" : ""}`}>
+                    <Icon aria-hidden size={19} strokeWidth={active ? 2.1 : 1.8} className="shrink-0" />
+                    <span>{label}</span>
+                    {href === "/admin/assistant" && <small className="assistant-beta">Бета</small>}
+                  </Link>
+                );
+              })}
+            </div>
+          ))}
         </nav>
-        <div className="mt-auto shrink-0 border-t border-white/10 p-3">
-          <div className="px-3 py-1">
-            <p className="truncate text-sm font-bold text-white">{staff.name}</p>
-            <p className="mt-1 text-xs text-white/55">{roleLabels[staff.role]}</p>
+        <div className="admin-account">
+          <div className="min-w-0">
+            <p className="truncate text-[13px] font-bold text-white">{staff.name}</p>
+            <p className="mt-0.5 truncate text-xs text-white/60">{roleLabels[staff.role]}</p>
           </div>
           <button type="button" className="admin-theme-toggle" onClick={toggleTheme} aria-label={theme === "dark" ? "Включить светлую тему" : "Включить тёмную тему"} title={theme === "dark" ? "Светлая тема" : "Тёмная тема"}>
             {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
-            <span>{theme === "dark" ? "Светлая тема" : "Тёмная тема"}</span>
           </button>
-          <form action={logoutAction} className="mt-3">
-            <button type="submit" className="admin-logout">
+          <form action={logoutAction}>
+            <button type="submit" className="admin-logout" aria-label="Выйти" title="Выйти">
               <LogOut size={18} />
-              Выйти
             </button>
           </form>
         </div>
@@ -121,12 +157,15 @@ export function AdminWorkspaceShell({ staff, children }: { staff: CurrentStaff; 
 
       <div className="admin-main">
         <header className="admin-mobile-header">
-          <button type="button" onClick={() => setIsOpen(true)} className="admin-mobile-menu" aria-label="Открыть меню">
+          <button type="button" ref={mobileToggle} onClick={() => setIsOpen(true)} className="admin-mobile-menu" aria-expanded={isOpen} aria-controls="admin-menu" aria-label="Открыть меню">
             <Menu size={22} />
           </button>
+          <svg viewBox="0 0 64 64" className="h-8 w-8 shrink-0" role="img" aria-label={BRAND_NAME}>
+            <use href="/assets/brand/acore.svg#atom" />
+          </svg>
           <div className="min-w-0">
             <p className="truncate text-sm font-black">{staff.name}</p>
-            <p className="text-xs text-karimoff-muted">{roleLabels[staff.role]}</p>
+            <p className="text-xs text-karimoff-muted">{demo && "Демо · "}{roleLabels[staff.role]}</p>
           </div>
           <button type="button" className="admin-mobile-theme" onClick={toggleTheme} aria-label={theme === "dark" ? "Включить светлую тему" : "Включить тёмную тему"} title={theme === "dark" ? "Светлая тема" : "Тёмная тема"}>
             {theme === "dark" ? <Sun size={19} /> : <Moon size={19} />}

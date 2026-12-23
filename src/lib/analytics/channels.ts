@@ -9,9 +9,9 @@ export const channelLabels: Record<AnalyticsChannel, string> = {
 
 export const channelColors: Record<AnalyticsChannel, string> = {
   pos_evotor: "#FB670A",
-  web: "#17171A",
-  mobile: "#2979FF",
-  aggregator: "#6D6B66"
+  web: "var(--admin-text, #17171A)",
+  mobile: "var(--channel-mobile, #2369D5)",
+  aggregator: "var(--channel-aggregator, #187852)"
 };
 
 export function getChannelLabel(channel: string) {

@@ -1,3 +1,4 @@
+import { BRAND_SLUG } from "@/lib/brand";
 import { getChannelLabel } from "@/lib/analytics/channels";
 import { parseAnalyticsFilters } from "@/lib/analytics/filters";
 import { getPaymentMethodLabel, getSaleStatusLabel } from "@/lib/analytics/metrics";
@@ -37,7 +38,7 @@ function rowToCsv(row: AnalyticsSaleRow) {
     money(row.refundAmount),
     money(row.netRevenue),
     getPaymentMethodLabel(row.paymentMethod),
-    row.paymentProvider === "yookassa" ? "YooKassa" : row.paymentProvider === "evotor" ? "Evotor" : row.paymentProvider,
+    row.paymentProvider === "yookassa" ? "YooKassa" : row.paymentProvider === "evotor" ? "Кассовый терминал" : row.paymentProvider,
     getSaleStatusLabel(row.status),
     row.included ? "Да" : "Нет"
   ].map(safeCell).join(";");
@@ -92,7 +93,7 @@ export async function GET(request: Request) {
     return new Response(stream, {
       headers: {
         "Cache-Control": "private, no-store",
-        "Content-Disposition": `attachment; filename="karimoff-sales-${stamp}.csv"`,
+        "Content-Disposition": `attachment; filename="${BRAND_SLUG}-sales-${stamp}.csv"`,
         "Content-Type": "text/csv; charset=utf-8",
         "X-Content-Type-Options": "nosniff"
       }

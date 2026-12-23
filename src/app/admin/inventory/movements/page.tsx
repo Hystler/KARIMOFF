@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import styles from "@/components/admin/InventoryWorkspace.module.css";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
 import { formatInventoryQuantity, getInventoryMovements, type InventoryMovementType } from "@/lib/inventory";
-import { logoutAction } from "../../login/actions";
 
 type MovementsPageProps = {
   searchParams?: Promise<{
@@ -32,14 +32,14 @@ function formatDate(date: string) {
 
 function movementTone(type: InventoryMovementType) {
   if (type === "receipt" || type === "return" || type === "production_output") {
-    return "bg-emerald-50 text-emerald-700";
+    return "normal";
   }
 
   if (type === "write_off" || type === "sale" || type === "production_consumption") {
-    return "bg-red-50 text-red-700";
+    return "deficit";
   }
 
-  return "bg-amber-50 text-amber-700";
+  return "low";
 }
 
 export default async function InventoryMovementsPage({ searchParams }: MovementsPageProps) {
@@ -51,104 +51,93 @@ export default async function InventoryMovementsPage({ searchParams }: Movements
 
   const params = searchParams ? await searchParams : {};
   const { ingredients, movements, notConfigured, error } = await getInventoryMovements({
-    ingredientId: params.ingredient_id,
-    movementType: params.movement_type
+    ingredientId: params.ingredient_id || undefined,
+    movementType: params.movement_type || undefined
   });
 
   return (
-    <main className="admin-page">
-      <div className="mx-auto w-full max-w-7xl">
-        <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <Link href="/admin/inventory" className="text-sm font-semibold text-karimoff-muted transition hover:text-karimoff-orange">
-              Склад
-            </Link>
-            <h1 className="mt-2 text-3xl font-black leading-tight sm:text-4xl">Движения склада</h1>
-          </div>
-          <form action={logoutAction}>
-            <button type="submit" className="rounded-full border border-karimoff-black/20 bg-white px-5 py-3 text-sm font-semibold text-karimoff-black transition hover:border-karimoff-orange hover:text-karimoff-orange">
-              Выйти
-            </button>
-          </form>
-        </header>
+    <main className={styles.page}>
+      <header className={styles.heading}>
+        <div>
+          <Link href="/admin/inventory">Склад</Link>
+          <h1>Движения склада</h1>
+        </div>
+      </header>
 
-        <form className="mt-8 grid gap-4 rounded-lg border border-karimoff-line bg-white p-5 shadow-card md:grid-cols-[1fr_1fr_auto] md:items-end">
-          <label className="grid gap-2 text-sm font-semibold">
-            Ингредиент
-            <select name="ingredient_id" defaultValue={params.ingredient_id ?? ""} className="rounded-lg border border-karimoff-line bg-white px-4 py-3 outline-none focus:border-karimoff-orange">
-              <option value="">Все ингредиенты</option>
-              {ingredients.map((ingredient) => (
-                <option key={ingredient.id} value={ingredient.id}>
-                  {ingredient.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="grid gap-2 text-sm font-semibold">
-            Тип движения
-            <select name="movement_type" defaultValue={params.movement_type ?? ""} className="rounded-lg border border-karimoff-line bg-white px-4 py-3 outline-none focus:border-karimoff-orange">
-              <option value="">Все типы</option>
-              {Object.entries(movementLabels).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button type="submit" className="rounded-full border border-karimoff-orange bg-karimoff-orange px-5 py-3 text-sm font-bold text-white shadow-[0_14px_30px_rgba(251,103,10,0.18)] transition hover:bg-[#D95405]">
-            Показать
-          </button>
-        </form>
+      <form className={`${styles.section} ${styles.journalFilters}`}>
+        <label className={styles.field}>
+          Ингредиент
+          <select name="ingredient_id" defaultValue={params.ingredient_id ?? ""}>
+            <option value="">Все ингредиенты</option>
+            {ingredients.map((ingredient) => (
+              <option key={ingredient.id} value={ingredient.id}>
+                {ingredient.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className={styles.field}>
+          Тип движения
+          <select name="movement_type" defaultValue={params.movement_type ?? ""}>
+            <option value="">Все типы</option>
+            {Object.entries(movementLabels).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button type="submit" className={styles.primary}>Показать</button>
+      </form>
 
-        <section className="mt-8 rounded-lg border border-karimoff-line bg-white shadow-card">
-          {notConfigured ? (
-            <div className="p-8 text-karimoff-muted">База данных не подключена. Заполните переменные окружения.</div>
-          ) : error ? (
-            <div className="p-8 text-red-600">{error}</div>
-          ) : movements.length === 0 ? (
-            <div className="p-8 text-karimoff-muted">Движений пока нет.</div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="admin-table min-w-[1100px]">
-                <thead className="border-b border-karimoff-line bg-karimoff-soft text-xs text-karimoff-muted">
-                  <tr>
-                    <th className="px-4 py-4 font-bold">Дата</th>
-                    <th className="px-4 py-4 font-bold">Ингредиент</th>
-                    <th className="px-4 py-4 font-bold">Тип</th>
-                    <th className="px-4 py-4 font-bold">Количество</th>
-                    <th className="px-4 py-4 font-bold">Причина</th>
-                    <th className="px-4 py-4 font-bold">Заказ</th>
-                    <th className="px-4 py-4 font-bold">Связь</th>
-                    <th className="px-4 py-4 font-bold">Комментарий</th>
-                    <th className="px-4 py-4 font-bold">Кем</th>
+      <section className={styles.section} aria-label="Журнал движений">
+        {notConfigured ? (
+          <p className={styles.empty}>База данных не подключена. Заполните переменные окружения.</p>
+        ) : error ? (
+          <p role="alert" className={styles.notice} data-tone="error">{error}</p>
+        ) : movements.length === 0 ? (
+          <p className={styles.empty}>{params.ingredient_id || params.movement_type ? "По выбранным фильтрам движений нет." : "Движений пока нет."}</p>
+        ) : (
+          <div className={styles.tableScroll} role="region" aria-label="Таблица движений" tabIndex={0}>
+            <table className={styles.journalTable}>
+              <thead>
+                <tr>
+                  <th scope="col">Дата</th>
+                  <th scope="col">Ингредиент</th>
+                  <th scope="col">Тип</th>
+                  <th scope="col">Количество</th>
+                  <th scope="col">Причина</th>
+                  <th scope="col">Заказ</th>
+                  <th scope="col">Связь</th>
+                  <th scope="col">Комментарий</th>
+                  <th scope="col">Кем</th>
+                </tr>
+              </thead>
+              <tbody>
+                {movements.map((movement) => (
+                  <tr key={movement.id}>
+                    <td className={styles.muted}>{formatDate(movement.created_at)}</td>
+                    <td className="font-semibold">{movement.ingredient_name ?? "Ингредиент удалён"}</td>
+                    <td>
+                      <span className={styles.status} data-tone={movementTone(movement.movement_type)}>
+                        {movementLabels[movement.movement_type] ?? movement.movement_type}
+                      </span>
+                    </td>
+                    <td className={`font-semibold ${movement.quantity < 0 ? styles.negative : styles.positive}`}>
+                      {formatInventoryQuantity(movement.quantity, movement.unit)}
+                    </td>
+                    <td className={styles.muted}>{movement.reason ?? "—"}</td>
+                    <td className={styles.muted}>{movement.order_id ?? "—"}</td>
+                    <td className={styles.muted}>{movement.production_run_id ? `Выпуск ${movement.production_run_id.slice(0, 8)}` : "—"}</td>
+                    <td className={styles.muted}>{movement.comment ?? "—"}</td>
+                    <td className={styles.muted}>{movement.created_by}</td>
                   </tr>
-                </thead>
-                <tbody>
-                  {movements.map((movement) => (
-                    <tr key={movement.id} className="border-b border-karimoff-line last:border-b-0">
-                      <td className="px-4 py-4 text-karimoff-muted">{formatDate(movement.created_at)}</td>
-                      <td className="px-4 py-4 font-semibold">{movement.ingredient_name ?? "Ингредиент удалён"}</td>
-                      <td className="px-4 py-4">
-                        <span className={`rounded-full px-3 py-1 text-xs font-black ${movementTone(movement.movement_type)}`}>
-                          {movementLabels[movement.movement_type] ?? movement.movement_type}
-                        </span>
-                      </td>
-                      <td className={`px-4 py-4 font-black ${movement.quantity < 0 ? "text-red-600" : "text-emerald-700"}`}>
-                        {formatInventoryQuantity(movement.quantity, movement.unit)}
-                      </td>
-                      <td className="px-4 py-4 text-karimoff-muted">{movement.reason ?? "—"}</td>
-                      <td className="px-4 py-4 text-xs text-karimoff-muted">{movement.order_id ?? "—"}</td>
-                      <td className="px-4 py-4 text-xs text-karimoff-muted">{movement.production_run_id ? `Выпуск ${movement.production_run_id.slice(0, 8)}` : "—"}</td>
-                      <td className="max-w-[260px] px-4 py-4 text-karimoff-muted">{movement.comment ?? "—"}</td>
-                      <td className="px-4 py-4 text-karimoff-muted">{movement.created_by}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-      </div>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
     </main>
   );
 }

@@ -10,7 +10,7 @@ import { calculateMetricDelta, safeAverage } from "./metrics";
 import { OPERATING_HOURS, RESTAURANT_CLOSE_HOUR, RESTAURANT_OPEN_HOUR } from "./operating-hours";
 import { addCalendarDays } from "./periods";
 import { buildItemWhere, buildSalesWhere } from "./query";
-import { PRODUCT_FOOD_COST_CTE, SALE_FOOD_COST_JOIN } from "./sale-food-cost";
+import { getSaleFoodCostSql } from "./sale-food-cost";
 import type {
   AnalyticsBasketPair,
   AnalyticsBasketSizeRow,
@@ -272,6 +272,7 @@ type ProductAggregate = {
   covered_revenue: string | number;
   food_cost: string | number;
   food_cost_complete: boolean;
+  food_cost_estimated: boolean;
   mapping_status: string;
 };
 
@@ -279,7 +280,7 @@ async function getProductAggregates(filters: AnalyticsFilters, range: AnalyticsR
   const context = itemContext(filters, range, scope);
   const itemCategory = analyticsCategorySql("i");
   return query<ProductAggregate>(`
-    with ${PRODUCT_FOOD_COST_CTE}
+    with ${getSaleFoodCostSql(filters.foodCostBasis).cte}
     select coalesce(i.product_id::text, i.source || ':' || coalesce(i.source_product_id, i.external_source_id)) as key,
       i.product_name as name,
       coalesce(max(${itemCategory}), 'Категория не указана') as category,
@@ -292,10 +293,11 @@ async function getProductAggregates(filters: AnalyticsFilters, range: AnalyticsR
         where coalesce(product_cost.is_complete, false)
       ), 0)::numeric as food_cost,
       bool_and(coalesce(product_cost.is_complete, false)) as food_cost_complete,
+      bool_or(product_cost.cost_basis = 'estimate') as food_cost_estimated,
       case when bool_and(product_cost.is_mapped) then 'mapped' else 'unmapped' end as mapping_status
     from public.canonical_analytics_sales s
     join public.analytics_sale_items i on i.sale_id = s.sale_id
-    ${SALE_FOOD_COST_JOIN}
+    ${getSaleFoodCostSql(filters.foodCostBasis).join}
     where ${context.text}
     group by 1, 2
     order by revenue desc
@@ -315,6 +317,7 @@ function treemapFromProducts(rows: ProductAggregate[]): AnalyticsTreemapItem[] {
       quantity: number(row.quantity),
       grossProfit,
       foodCostComplete,
+      foodCostEstimated: Boolean(row.food_cost_estimated),
       share: positiveTotal > 0 ? (Math.max(0, number(row.revenue)) / positiveTotal) * 100 : 0,
       mappingStatus: row.mapping_status === "mapped" ? "mapped" : "unmapped"
     };

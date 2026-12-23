@@ -1,5 +1,6 @@
 import "server-only";
 
+import { BRAND_NAME } from "../../brand";
 import { createHash, randomUUID } from "node:crypto";
 import { logOperationalError, logOperationalEvent } from "@/lib/observability";
 import { YooKassaClient } from "./client";
@@ -103,7 +104,7 @@ function paymentReturnUrl(configuration: YooKassaConfiguration, paymentId: strin
 }
 
 function paymentDescription(displayNumber: string) {
-  return `Заказ KARIMOFF ${displayNumber}`.slice(0, 128);
+  return `Заказ ${BRAND_NAME} ${displayNumber}`.slice(0, 128);
 }
 
 function paymentRequest(
@@ -382,7 +383,7 @@ function assertRefundBinding(context: YooKassaRefundContext, refund: YooKassaRef
     moneyToMinorUnits(refund.amount.value) !== moneyToMinorUnits(context.amount)
   ) {
     throw new YooKassaError({
-      message: "YooKassa refund does not match the KARIMOFF refund attempt.",
+      message: "YooKassa refund does not match the local refund attempt.",
       kind: "validation",
       providerCode: "REFUND_BINDING_MISMATCH"
     });
@@ -400,7 +401,7 @@ function refundRequest(context: YooKassaRefundContext) {
   return {
     amount: rubles(context.amount),
     payment_id: context.providerPaymentId,
-    description: `Возврат по заказу KARIMOFF ${context.orderId.slice(0, 8)}`.slice(0, 128),
+    description: `Возврат по заказу ${BRAND_NAME} ${context.orderId.slice(0, 8)}`.slice(0, 128),
     ...(!context.isFullRefund
       ? {
           receipt: buildPartialRefundReceipt({

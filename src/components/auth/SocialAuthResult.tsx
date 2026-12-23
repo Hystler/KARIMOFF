@@ -1,5 +1,6 @@
 "use client";
 
+import { BRAND_NAME } from "@/lib/brand";
 import { Check, CircleAlert, LoaderCircle, RotateCcw, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import { AuthDocumentLink } from "@/components/auth/AuthDocumentLink";
@@ -72,18 +73,18 @@ export function SocialAuthResult({ status, provider, returnTo, reason, linked = 
             <h1 className="mt-3 text-3xl font-black leading-tight text-karimoff-black">{linked ? `${providerName(provider)} подключён` : "Вход подтверждён"}</h1>
             <p className="mt-4 text-sm leading-6 text-karimoff-muted">
               {linked
-                ? `Аккаунт ${providerName(provider)} теперь привязан к вашему профилю KARIMOFF.`
+                ? `Аккаунт ${providerName(provider)} теперь привязан к вашему профилю ${BRAND_NAME}.`
                 : `Вы вошли через ${providerName(provider)}.`}
             </p>
             <p className="mt-1 text-sm leading-6 text-karimoff-muted">
-              {isCheckout ? "Возвращаем вас к оформлению заказа…" : "Возвращаем вас в KARIMOFF…"}
+              {isCheckout ? "Возвращаем вас к оформлению заказа…" : `Возвращаем вас в ${BRAND_NAME}…`}
             </p>
             <div className="mt-6 flex items-center gap-3 rounded-lg bg-karimoff-soft px-4 py-3 text-sm font-semibold text-karimoff-muted" role="status" aria-live="polite">
               <LoaderCircle className="shrink-0 animate-spin text-karimoff-orange-contrast" size={19} />
               Переходим {seconds > 0 ? `через ${seconds} сек.` : "сейчас"}
             </div>
             <a href={returnTo} className="mt-6 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-karimoff-orange px-5 py-3 text-sm font-black text-karimoff-black shadow-[0_14px_30px_rgba(251,103,10,0.22)] transition hover:bg-[#D95405] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-karimoff-orange-contrast">
-              Вернуться в KARIMOFF
+              Вернуться в {BRAND_NAME}
             </a>
           </>
         ) : (
@@ -93,7 +94,7 @@ export function SocialAuthResult({ status, provider, returnTo, reason, linked = 
             <p className="mt-4 text-sm leading-6 text-karimoff-muted">{getErrorMessage(provider, reason)}</p>
             <div className="mt-6 flex items-start gap-3 rounded-lg border border-karimoff-line bg-karimoff-soft/70 p-4 text-sm leading-6 text-karimoff-muted">
               <ShieldCheck className="mt-0.5 shrink-0 text-karimoff-orange-contrast" size={19} />
-              Ваш профиль не изменился. KARIMOFF не получил доступ к переписке и ничего не публикует от вашего имени.
+              Ваш профиль не изменился. {BRAND_NAME} не получил доступ к переписке и ничего не публикует от вашего имени.
             </div>
             <div className="mt-6 grid gap-3 sm:grid-cols-2">
               <a href={retryHref} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg bg-karimoff-orange px-5 py-3 text-sm font-black text-karimoff-black transition hover:bg-[#D95405] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-karimoff-orange-contrast">

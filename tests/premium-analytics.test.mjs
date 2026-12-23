@@ -181,7 +181,7 @@ test("premium analytics aggregates on the server and preserves stable product id
   assert.match(query, /analyticsCategorySql/);
   assert.match(query, /= any/);
   assert.match(hub, /Прибыль по food cost/);
-  assert.match(intelligence, /SALE_FOOD_COST_JOIN/);
+  assert.match(intelligence, /getSaleFoodCostSql\(filters\.foodCostBasis\)\.join/);
 });
 
 test("location analytics configuration is optional, server-only, and schema-validated", () => {

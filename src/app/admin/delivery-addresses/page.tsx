@@ -1,3 +1,4 @@
+import { BRAND_NAME } from "@/lib/brand";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { MapPinned, Search } from "lucide-react";
@@ -13,7 +14,7 @@ import {
 } from "./actions";
 
 export const metadata: Metadata = {
-  title: "Адреса доставки · KARIMOFF",
+  title: `Адреса доставки · ${BRAND_NAME}`,
   robots: { index: false, follow: false, nocache: true }
 };
 

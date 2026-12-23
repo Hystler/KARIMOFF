@@ -97,7 +97,7 @@
   "shaurma-kurinaya": {
     "aliases": ["shaurma-kurinaya"],
     "name": "Шаурма с курицей",
-    "description": "Классика KARIMOFF: сочная курочка, свежие овощи и фирменный чесночный соус."
+    "description": "Классика ACORE: сочная курочка, свежие овощи и фирменный чесночный соус."
   },
   "hot-dog-barbekyu": {
     "aliases": ["hot-dog-barbekyu"],
@@ -207,7 +207,7 @@
   "chesnochnyy": {
     "aliases": ["chesnochnyy"],
     "name": "Фирменный чесночный соус",
-    "description": "Сливочный соус с ярким чесночным вкусом — фирменное дополнение KARIMOFF."
+    "description": "Сливочный соус с ярким чесночным вкусом — фирменное дополнение ACORE."
   },
   "medovaya-gorchica": {
     "aliases": ["medovaya-gorchica"],

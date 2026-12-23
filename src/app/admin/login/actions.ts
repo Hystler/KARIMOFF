@@ -100,6 +100,7 @@ export async function loginAction(formData: FormData) {
       metadata: { role: staff.role },
       sourcePath: "/admin/login"
     });
+    if (staff.role !== "cook" && formData.get("next") === "reservations") redirect("/admin/reservations");
     redirect(staff.role === "cook" ? "/kitchen" : staff.role === "cashier" ? "/pos" : "/admin");
   }
 
@@ -122,7 +123,8 @@ export async function loginAction(formData: FormData) {
     actorType: "admin",
     sourcePath: "/admin/login"
   });
-  redirect("/admin");
+  if (formData.get("next") === "reservations") redirect("/admin/reservations");
+  redirect(process.env.ACORE_DEMO === "1" ? "/admin/analytics" : "/admin");
 }
 
 export async function logoutAction() {

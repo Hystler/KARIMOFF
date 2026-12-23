@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { Logo } from "@/components/Logo";
 import { PhoneInput } from "@/components/forms/PhoneInput";
 import { isAdminTotpConfigured } from "@/lib/admin-auth";
 import { createStaffLoginCsrfToken } from "@/lib/security/staff-login-csrf";
@@ -16,6 +16,7 @@ export const dynamic = "force-dynamic";
 type AdminLoginPageProps = {
   searchParams: Promise<{
     error?: string;
+    next?: string;
   }>;
 };
 
@@ -28,13 +29,12 @@ export default async function AdminLoginPage({ searchParams }: AdminLoginPagePro
   return (
     <main className="admin-page">
       <div className="mx-auto flex min-h-[calc(100vh-4rem)] w-full max-w-md flex-col justify-center">
-        <Link href="/" className="mb-5 text-sm font-semibold text-karimoff-muted transition hover:text-karimoff-orange">
-          На сайт KARIMOFF
-        </Link>
+        <div className="mb-5 flex justify-center"><Logo /></div>
         <section className="rounded-lg border border-karimoff-line bg-white p-6 shadow-card sm:p-8">
-          <h1 className="text-3xl font-black leading-tight">Вход</h1>
+          <h1 className="text-3xl font-black leading-tight">{process.env.ACORE_DEMO === "1" ? "Вход в демоверсию" : "Вход"}</h1>
           <form action={loginAction} className="mt-6 grid gap-4">
             <input type="hidden" name="csrf_token" value={csrfToken} />
+            {params.next === "reservations" && <input type="hidden" name="next" value="reservations" />}
             <label className="grid gap-2">
               <span className="text-sm font-semibold text-karimoff-muted">Телефон</span>
               <PhoneInput

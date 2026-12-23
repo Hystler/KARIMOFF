@@ -1,3 +1,4 @@
+import { BRAND_NAME } from "@/lib/brand";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { PaymentReturnStatus } from "@/components/payments/PaymentReturnStatus";
@@ -7,7 +8,7 @@ import { getCustomerPaymentStatus } from "@/lib/payments/yookassa/repository";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Проверка оплаты | KARIMOFF",
+  title: `Проверка оплаты | ${BRAND_NAME}`,
   robots: { index: false, follow: false }
 };
 

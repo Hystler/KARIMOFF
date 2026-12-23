@@ -89,7 +89,7 @@ test("analytics exposes covered gross profit and does not invent food cost for u
   assert.match(overview, /Food cost/);
   assert.match(overview, /Валовая прибыль/);
   assert.match(read("src/components/admin/analytics/AnalyticsIntelligenceHub.tsx"), /Прибыль по food cost/);
-  assert.match(read("src/lib/analytics/intelligence.ts"), /SALE_FOOD_COST_JOIN/);
+  assert.match(read("src/lib/analytics/intelligence.ts"), /getSaleFoodCostSql\(filters\.foodCostBasis\)\.join/);
   assert.doesNotMatch(overview, /Чистая прибыль/);
 });
 

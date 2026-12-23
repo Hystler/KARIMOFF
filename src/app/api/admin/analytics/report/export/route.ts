@@ -1,3 +1,4 @@
+import { BRAND_SLUG } from "@/lib/brand";
 import { parseAnalyticsFilters } from "@/lib/analytics/filters";
 import { AnalyticsAccessError, getAnalyticsScope } from "@/lib/analytics/permissions";
 import { getAnalyticsRange } from "@/lib/analytics/periods";
@@ -28,7 +29,7 @@ export async function GET(request: Request) {
     return new Response(`\uFEFF${header.map(safeCell).join(";")}\n${body.join("\n")}\n`, {
       headers: {
         "Cache-Control": "private, no-store",
-        "Content-Disposition": `attachment; filename="karimoff-${report}-${range.fromDateKey}.csv"`,
+        "Content-Disposition": `attachment; filename="${BRAND_SLUG}-${report}-${range.fromDateKey}.csv"`,
         "Content-Type": "text/csv; charset=utf-8",
         "X-Content-Type-Options": "nosniff"
       }

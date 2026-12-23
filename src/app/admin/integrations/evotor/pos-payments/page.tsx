@@ -79,7 +79,7 @@ export default async function EvotorPosPaymentsPage() {
   ` : [];
   return <main className="admin-content admin-content-wide">
     <header className="admin-heading"><div>
-      <Link href="/admin/integrations/evotor" className="text-sm font-bold text-black/55">← Эвотор</Link>
+      <Link href="/admin/integrations/evotor" className="text-sm font-bold text-black/55">← Кассовые терминалы</Link>
       <p className="admin-eyebrow mt-3">Физическая касса</p>
       <h1>Цепочка POS и чека</h1>
       <p>Последние 50 операций. Данные для проверки связи заказа, кассы и фискального чека.</p>

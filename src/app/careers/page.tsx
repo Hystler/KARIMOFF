@@ -1,3 +1,4 @@
+import { BRAND_NAME } from "@/lib/brand";
 import Link from "next/link";
 import { LeadForm } from "@/components/LeadForm";
 import { PageHero } from "@/components/PageHero";
@@ -21,7 +22,7 @@ export default async function CareersPage() {
   return (
     <main className="bg-karimoff-cream text-karimoff-black">
       <PageHero
-        eyebrow="Работа в KARIMOFF"
+        eyebrow={`Работа в ${BRAND_NAME}`}
         title="Работа, где важен результат каждого человека"
         subtitle="Мы ищем людей, которые готовы соблюдать стандарты, учиться, работать в команде и уважительно относиться к гостям."
         ctaHref="#lead"
@@ -127,7 +128,7 @@ export default async function CareersPage() {
                       {salary ? <p className="font-heading font-black text-karimoff-orange-contrast">{salary}</p> : null}
                     </div>
                     <p className="mt-4 line-clamp-3 text-sm leading-6 text-karimoff-muted">
-                      {vacancy.description ?? "Роль в команде KARIMOFF с обучением стандартам и поддержкой на старте."}
+                      {vacancy.description ?? `Роль в команде ${BRAND_NAME} с обучением стандартам и поддержкой на старте.`}
                     </p>
                     <VacancyApplyButton title={vacancy.title} />
                   </article>

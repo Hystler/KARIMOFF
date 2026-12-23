@@ -1,5 +1,6 @@
 "use client";
 
+import { BRAND_NAME } from "@/lib/brand";
 import { Check, CircleAlert, ExternalLink, LoaderCircle, RefreshCw, ShieldCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -105,7 +106,7 @@ export function MaxLoginButton({
       }
 
       // Some mobile browsers block a new tab. Keep the signed launch link for
-      // one explicit retry instead of navigating the KARIMOFF coordinator away.
+      // one explicit retry instead of navigating the site coordinator away.
       setState({ kind: "ready" });
     } catch (error) {
       maxWindow?.close();
@@ -381,7 +382,7 @@ export function MaxLoginButton({
                   <p className="mt-1">После подтверждения вернитесь сюда — вход завершится автоматически.</p>
                 </>
               ) : visibleState.kind === "success" ? (
-                <p className="font-bold text-emerald-700">Вы вошли через MAX. Возвращаем вас в KARIMOFF…</p>
+                <p className="font-bold text-emerald-700">Вы вошли через MAX. Возвращаем вас в {BRAND_NAME}…</p>
               ) : (
                 <>
                   <p className="font-bold text-karimoff-black">Вход выполняется через официальный Mini App MAX.</p>

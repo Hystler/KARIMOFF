@@ -2,6 +2,8 @@ import "server-only";
 
 import { getPostgresSql } from "@/lib/postgres/server";
 import { buildSalesWhere } from "./query";
+import { getRetentionDashboard } from "./retention";
+import type { RetentionDashboard } from "./retention-query";
 import type {
   AnalyticsFilters,
   AnalyticsRange,
@@ -44,7 +46,7 @@ const segmentCopy: Record<AudienceSegmentKey, { label: string; description: stri
   returning: { label: "Возвращаются", description: "2+ заказа, покупали не позднее 60 дней назад" },
   new: { label: "Новые", description: "Первый заказ сделали не позднее 30 дней назад" },
   at_risk: { label: "Риск ухода", description: "Покупали 61–120 дней назад" },
-  sleeping: { label: "Спящие", description: "Не покупали больше 120 дней" }
+  sleeping: { label: "Спящие", description: "Единственный заказ больше 30 дней назад или повторные гости без покупок больше 120 дней" }
 };
 
 function number(value: unknown) {
@@ -112,7 +114,7 @@ export async function getAudienceDashboard(params: {
   filters: AnalyticsFilters;
   range: AnalyticsRange;
   scope: AnalyticsScope;
-}): Promise<AudienceDashboard> {
+}): Promise<AudienceDashboard & { retention: RetentionDashboard }> {
   const { filters, range, scope } = params;
   const periodWhere = buildSalesWhere(filters, range, scope, {
     alias: "s",
@@ -128,7 +130,7 @@ export async function getAudienceDashboard(params: {
     includedOnly: true
   });
 
-  const [customerRows, periodCustomerRows, coverageRows, preferenceRows] = await Promise.all([
+  const [customerRows, periodCustomerRows, coverageRows, preferenceRows, retention] = await Promise.all([
     query<CustomerMetricRow>(`
       select
         s.customer_id,
@@ -182,7 +184,8 @@ export async function getAudienceDashboard(params: {
       group by 1, 2
       order by customers desc, revenue desc
       limit 8
-    `, periodWhere.values)
+    `, periodWhere.values),
+    getRetentionDashboard(params)
   ]);
 
   const customerIds = customerRows.map((row) => row.customer_id);
@@ -301,12 +304,13 @@ export async function getAudienceDashboard(params: {
     loyaltyCardCoveragePercent: percent(number(support.cards), customers),
     ageCoveragePercent: age.coverage,
     coreSummary: customers
-      ? `${dominantSegment?.label ?? "Гости"}${topPreference ? ` · чаще выбирают «${topPreference.name}»` : ""}. За период идентифицированная аудитория принесла ${new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 }).format(periodRevenue)} ₽.`
+      ? `В базе больше всего гостей в сегменте «${dominantSegment?.label ?? "Гости"}». ${topPreference ? `За выбранный период чаще выбирали «${topPreference.name}». ` : ""}Идентифицированные продажи принесли ${new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 }).format(periodRevenue)} ₽.`
       : "Профиль аудитории появится после первых идентифицированных заказов.",
     segments,
     frequencies,
     identities,
     preferences,
-    ageGroups: age.groups
+    ageGroups: age.groups,
+    retention
   };
 }

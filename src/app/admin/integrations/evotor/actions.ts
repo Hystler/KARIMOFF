@@ -145,7 +145,7 @@ export async function createTerminalPairingCodeAction(
     });
     return {
       status: "success",
-      message: "Введите код на Эвоторе в течение 10 минут.",
+      message: "Введите код в приложении Bridge на кассовом терминале в течение 10 минут.",
       pairingCode: pairing.code,
       expiresAt: pairing.expiresAt
     };

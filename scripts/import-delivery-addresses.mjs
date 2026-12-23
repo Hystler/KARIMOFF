@@ -44,7 +44,7 @@ function printHelp() {
     + `  --source-url URL   Record endpoint when --input was obtained separately\n`
     + `  --apply            Upsert auto-approved and disabled review rows in a local DB\n`
     + `  --allow-remote     Also permit a remote DB; requires --apply and an explicit location UUID\n`
-    + `  --location-id UUID Required with --apply; identifies the KARIMOFF location\n\n`
+    + `  --location-id UUID Required with --apply; identifies the ACORE location\n\n`
     + `  --approval-manifest FILE Frozen candidate subset; required for remote apply\n`
     + `  --manifest-sha256 SHA Pinned SHA-256 of that manifest; required together\n\n`
     + `Without --apply this command only writes local preview files. It never deletes database rows.`);
@@ -73,7 +73,7 @@ async function fetchOverpass() {
     method: "POST",
     headers: {
       "content-type": "application/x-www-form-urlencoded;charset=UTF-8",
-      "user-agent": "KARIMOFF delivery whitelist initial import"
+      "user-agent": "ACORE delivery whitelist initial import"
     },
     body: new URLSearchParams({ data: overpassQuery() }),
     signal: AbortSignal.timeout(90_000)
@@ -134,7 +134,7 @@ async function upsertDatabase(records, outsideRecords, { locationId, snapshotVer
         select id from public.order_locations where id = ${locationId}::uuid
           and location_key = ${locationKey} and is_active for share
       `;
-      if (!location) throw new Error("The selected active location does not match KARIMOFF delivery.");
+      if (!location) throw new Error("The selected active location does not match ACORE delivery.");
 
       for (const record of records) {
         const isAvailable = record.classification === "AUTO-APPROVABLE";
@@ -328,21 +328,21 @@ function createReviewHtml(geojson, summary) {
   const houseList = houses.map((feature, index) => {
     const [longitude, latitude] = feature.geometry.coordinates;
     const p = feature.properties;
-    return `<li><b>H${index + 1}</b> ${escapeHtml(`${p.street}, ${p.house}`)} · ${p.distance_meters} м от KARIMOFF, ${p.boundary_distance_meters} м до полигона · ${escapeHtml(`${longitude}, ${latitude}`)}</li>`;
+    return `<li><b>H${index + 1}</b> ${escapeHtml(`${p.street}, ${p.house}`)} · ${p.distance_meters} м от ACORE, ${p.boundary_distance_meters} м до полигона · ${escapeHtml(`${longitude}, ${latitude}`)}</li>`;
   }).join("");
   const areaList = areas.map((feature) => {
     const [longitude, latitude] = feature.geometry.coordinates;
     return `<li><a href="${yandexLink([longitude, latitude])}" target="_blank" rel="noreferrer">${feature.properties.area_id}</a> · ${longitude}, ${latitude} · <a href="${yandexLink([longitude, latitude])}" target="_blank" rel="noreferrer">Открыть Яндекс Карты</a></li>`;
   }).join("");
-  const storeMarker = store ? marker(store, "KARIMOFF", "store") : "";
+  const storeMarker = store ? marker(store, "ACORE", "store") : "";
   const houseMarkers = houses.map((feature, index) => marker(feature, `H${index + 1}`, "house")).join("");
   const areaMarkers = areas.map((feature) => marker(feature, feature.properties.area_id, "area")).join("");
-  return `<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>KARIMOFF delivery whitelist review</title>
+  return `<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ACORE delivery whitelist review</title>
 <style>body{font:15px/1.45 system-ui,sans-serif;margin:24px;color:#202020}h1{margin:0 0 6px}.meta{color:#666;margin:0 0 16px}.map{max-width:100%;border:1px solid #ccc;background:#faf9f6}.aerodrome{fill:#df4d4d55;stroke:#a82121;stroke-width:3}.circle{fill:none;stroke:#246db3;stroke-width:3}.store circle{fill:#f18728;stroke:#743c0b;stroke-width:2}.house circle{fill:#8035ad;stroke:#fff;stroke-width:2}.area circle{fill:#159c67;stroke:#fff;stroke-width:2}.area text{fill:#0b6d48;font-weight:700}.store text,.house text{fill:#202020;font-weight:600}svg text{font-size:12px}section{margin-top:18px}li{margin:5px 0}.note{padding:10px 12px;background:#fff4d7;border-left:4px solid #e7a62d}.legend span{display:inline-block;margin-right:14px}</style>
-<h1>KARIMOFF: проверка delivery whitelist</h1><p class="meta">OSM snapshot ${escapeHtml(String(summary.source_snapshot_version))}; центр 55.909221, 38.055708; радиус 3 км.</p>
+<h1>ACORE: проверка delivery whitelist</h1><p class="meta">OSM snapshot ${escapeHtml(String(summary.source_snapshot_version))}; центр 55.909221, 38.055708; радиус 3 км.</p>
 <p class="note">Схема показывает геометрию и точки, без подложки. Для визуальной проверки рельефа и жилой застройки откройте ссылки A1–A8 на актуальной Яндекс Карте. Контур не менялся; внутри и на границе аэродрома доставка исключена.</p>
 <svg class="map" viewBox="0 0 ${width} ${height}" role="img" aria-label="Контур аэродрома, круг доставки, точка магазина и дома у границы">${polygonSvg(circle, "circle")}${polygonSvg(aerodrome, "aerodrome")}${storeMarker}${houseMarkers}${areaMarkers}</svg>
-<p class="legend"><span>🔵 3 км</span><span>🔴 исключённый аэродром</span><span>🟠 KARIMOFF</span><span>🟣 дома до 100 м от контура</span><span>🟢 участки A1–A8</span></p>
+<p class="legend"><span>🔵 3 км</span><span>🔴 исключённый аэродром</span><span>🟠 ACORE</span><span>🟣 дома до 100 м от контура</span><span>🟢 участки A1–A8</span></p>
 <section><h2>Восемь участков для визуальной сверки</h2><ol>${areaList}</ol></section>
 <section><h2>Дома не дальше 100 м от границы</h2><ul>${houseList || "<li>Домов рядом с границей нет.</li>"}</ul></section>
 <p>Источник адресов и контура: <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>; <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL 1.0</a>.</p></html>`;
@@ -481,7 +481,7 @@ async function main() {
     await writeFile(resolve(outputDir, "diff.csv"), toCsv(diff));
   }
   await writeFile(resolve(outputDir, "README.md"), [
-    "# KARIMOFF delivery whitelist source snapshot",
+    "# ACORE delivery whitelist source snapshot",
     "",
     `Snapshot: ${snapshot.source_snapshot_version ?? "timestamp unavailable"}`,
     `Generated: ${importedAt}`,

@@ -1,5 +1,6 @@
 "use client";
 
+import { BRAND_NAME } from "@/lib/brand";
 import { useEffect, useRef, useState } from "react";
 import type { DeliveryLocationSettings } from "@/lib/delivery/settings";
 import "leaflet/dist/leaflet.css";
@@ -37,7 +38,7 @@ export function DeliveryZoneMap({ settings }: { settings: DeliveryLocationSettin
         }).bindTooltip(label).addTo(map);
       }
       L.circleMarker(center, { radius: 7, color: "#fff", fillColor: "#e85c06", fillOpacity: 1, weight: 2 })
-        .bindTooltip("KARIMOFF", { permanent: true, direction: "top" }).addTo(map);
+        .bindTooltip(BRAND_NAME, { permanent: true, direction: "top" }).addTo(map);
       const resize = new ResizeObserver(() => map.invalidateSize({ pan: false }));
       resize.observe(container.current);
       cleanup = () => { resize.disconnect(); map.remove(); };

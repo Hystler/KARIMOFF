@@ -1,14 +1,19 @@
 import {
-  AlertTriangle,
+  AlertCircle,
+  Armchair,
   ArrowUpRight,
-  BarChart3,
-  Boxes,
+  ChartSpline,
+  Warehouse,
   ChefHat,
-  Factory,
+  CircleCheck,
+  ClipboardList,
+  CookingPot,
+  Soup,
+  Inbox,
   Monitor,
-  PackageOpen,
-  ShoppingBag,
-  UtensilsCrossed
+  Carrot,
+  BookOpenText,
+  Wallet
 } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -17,6 +22,8 @@ import { getAnalyticsScope } from "@/lib/analytics/permissions";
 import { getCurrentStaff } from "@/lib/admin-auth";
 import { getAdminOrders } from "@/lib/orders";
 import { getAccessibleOrderLocations } from "@/lib/order-flow/access";
+import { dailyDiningSummary } from "@/lib/reservations/queries";
+import { people } from "@/lib/reservations/model";
 import { getMoscowDateKey, ORDER_TIME_ZONE } from "@/lib/order-time";
 import { isStaleActiveOrder } from "@/lib/order-recency";
 
@@ -36,17 +43,17 @@ function DashboardLink({
   href: string;
   title: string;
   description: string;
-  value: string | number;
-  meta: string;
+  value?: number;
+  meta?: string;
   tone: "orange" | "blue" | "green" | "gold" | "violet" | "red";
   icon: typeof ChefHat;
 }) {
   return (
     <Link href={href} className={`admin-overview-module is-${tone}`}>
-      <span className="admin-overview-module-icon"><Icon size={19} /></span>
+      <span className="admin-overview-icon"><Icon size={21} strokeWidth={1.8} aria-hidden="true" /></span>
       <span className="admin-overview-module-copy"><strong>{title}</strong><small>{description}</small></span>
-      <span className="admin-overview-module-metric"><strong>{value}</strong><small>{meta}</small></span>
-      <ArrowUpRight size={17} className="admin-overview-module-arrow" />
+      {value !== undefined ? <span className="admin-overview-module-metric"><strong>{number.format(value)}</strong><small>{meta}</small></span> : null}
+      <ArrowUpRight size={16} className="admin-overview-module-arrow" aria-hidden="true" />
     </Link>
   );
 }
@@ -62,10 +69,11 @@ export default async function AdminPage() {
     ? null
     : locations.map((location) => location.id);
   const scope = await getAnalyticsScope();
-  const [{ orders, error, notConfigured }, overview, dailySales] = await Promise.all([
+  const [{ orders, error, notConfigured }, overview, dailySales, dining] = await Promise.all([
     getAdminOrders(locationIds),
     getAdminOverviewSnapshot(),
-    getAdminDailySales(scope)
+    getAdminDailySales(scope),
+    dailyDiningSummary(locations)
   ]);
   const activeOrders = orders
     .filter((order) => order.is_operational && !isStaleActiveOrder(order) && !["handed_out", "cancelled"].includes(order.kitchen_status))
@@ -83,11 +91,11 @@ export default async function AdminPage() {
   return (
     <main className="admin-content admin-overview-dashboard">
       <header className="admin-heading">
-        <div>
-          <p className="admin-eyebrow">Операционный центр · {dateLabel}</p>
+        <div className="admin-overview-title">
           <h1>Обзор</h1>
-          <p>Заказы, кухня, меню и производство в одном рабочем экране.</p>
+          <p>{dateLabel} · МСК</p>
         </div>
+        <Link className="admin-primary-button" href="/admin/reservations"><Armchair size={18} />Зал и брони</Link>
       </header>
 
       {error || notConfigured ? <p role="alert" className="admin-alert admin-alert-error">Не удалось загрузить заказы. Попробуйте обновить страницу.</p> : null}
@@ -95,43 +103,73 @@ export default async function AdminPage() {
       {dailySales.error ? <p role="alert" className="admin-alert admin-alert-warning">Не удалось загрузить выручку. Попробуйте обновить страницу.</p> : null}
 
       <section className="admin-overview-summary" aria-label="Итоги дня">
-        <article className="is-revenue"><span>Выручка сегодня</span><strong>{dailySales.revenue === null ? "—" : `${number.format(dailySales.revenue)} ₽`}</strong><small>{dailySales.sales === null ? "данные недоступны" : `${dailySales.sales} продаж · МСК`}</small></article>
-        <article className="is-orders"><span>В работе</span><strong>{ordersUnavailable ? "—" : activeOrders.length}</strong><small>{ordersUnavailable ? "данные недоступны" : `${newCount} новых`}</small></article>
-        <article className="is-kitchen"><span>На кухне</span><strong>{ordersUnavailable ? "—" : inProgressCount}</strong><small>готовятся сейчас</small></article>
-        <article className="is-ready"><span>К выдаче</span><strong>{ordersUnavailable ? "—" : readyCount}</strong><small>видны на табло</small></article>
+        <article className="is-orange">
+          <span className="admin-overview-icon"><Wallet size={21} strokeWidth={1.8} aria-hidden="true" /></span>
+          <span>Выручка сегодня</span>
+          <strong>{dailySales.revenue === null ? "—" : `${number.format(dailySales.revenue)} ₽`}</strong>
+          <small>{dailySales.sales === null ? "Данные недоступны" : `${number.format(dailySales.sales)} продаж`}</small>
+        </article>
+        <article className="is-blue">
+          <span className="admin-overview-icon"><ClipboardList size={21} strokeWidth={1.8} aria-hidden="true" /></span>
+          <span>Заказы сегодня</span>
+          <strong>{ordersUnavailable ? "—" : number.format(todayOrders.length)}</strong>
+        </article>
+        <article className="is-violet">
+          <span className="admin-overview-icon"><CookingPot size={21} strokeWidth={1.8} aria-hidden="true" /></span>
+          <span>Заказы в работе</span>
+          <strong>{ordersUnavailable ? "—" : number.format(activeOrders.length)}</strong>
+        </article>
+        <article className="is-green">
+          <span className="admin-overview-icon"><Armchair size={21} strokeWidth={1.8} aria-hidden="true" /></span>
+          <span>Брони сегодня</span>
+          <strong>{dining ? number.format(dining.total) : "—"}</strong>
+          <small>{dining ? people(dining.guests) + (dining.pending ? " · Уточнить " + dining.pending : "") : "Данные недоступны"}</small>
+        </article>
       </section>
 
       <section className="admin-overview-workflow" aria-labelledby="overview-workflow-title">
-        <header><div><p className="admin-eyebrow">Живая смена</p><h2 id="overview-workflow-title">Поток заказов</h2></div><Link href="/admin/orders">Все заказы <ArrowUpRight size={15} /></Link></header>
+        <header><h2 id="overview-workflow-title">Поток заказов</h2><Link href="/admin/orders">Все заказы <ArrowUpRight size={15} aria-hidden="true" /></Link></header>
         <div className="admin-overview-lanes">
-          <Link href="/admin/orders" className="is-new"><span>Новые</span><strong>{newCount}</strong><small>нужно принять</small></Link>
-          <Link href="/admin/kitchen" className="is-cooking"><span>Готовятся</span><strong>{inProgressCount}</strong><small>очередь кухни</small></Link>
-          <Link href="/display" className="is-ready"><span>Готовы</span><strong>{readyCount}</strong><small>ожидают выдачи</small></Link>
+          <Link href="/admin/orders" className="is-blue">
+            <span className="admin-overview-icon"><Inbox size={21} strokeWidth={1.8} aria-hidden="true" /></span>
+            <span>Новые и принятые</span><strong>{ordersUnavailable ? "—" : newCount}</strong>
+          </Link>
+          <Link href="/admin/kitchen" className="is-orange">
+            <span className="admin-overview-icon"><ChefHat size={21} strokeWidth={1.8} aria-hidden="true" /></span>
+            <span>Готовятся</span><strong>{ordersUnavailable ? "—" : inProgressCount}</strong>
+          </Link>
+          <Link href="/display" className="is-green">
+            <span className="admin-overview-icon"><CircleCheck size={21} strokeWidth={1.8} aria-hidden="true" /></span>
+            <span>К выдаче</span><strong>{ordersUnavailable ? "—" : readyCount}</strong>
+          </Link>
         </div>
       </section>
 
-      <section className="admin-overview-modules" aria-label="Состояние системы">
-        <DashboardLink href="/admin/kitchen" title="Кухня" description="Очередь и станции" value={inProgressCount} meta="заказов готовится" tone="orange" icon={ChefHat} />
-        <DashboardLink href="/admin/orders" title="Заказы" description="Статусы и выдача" value={todayOrders.length} meta="за сегодня" tone="blue" icon={ShoppingBag} />
-        <DashboardLink href="/admin/products" title="Меню" description="Цены и техкарты" value={snapshot.activeProducts} meta={snapshot.productsWithoutFoodCost ? `${snapshot.productsWithoutFoodCost} без полного food cost` : "food cost заполнен"} tone={snapshot.productsWithoutFoodCost ? "red" : "green"} icon={UtensilsCrossed} />
-        <DashboardLink href="/admin/ingredients" title="Ингредиенты" description="Цена и КБЖУ" value={snapshot.activeIngredients} meta={snapshot.ingredientsWithoutNutrition ? `${snapshot.ingredientsWithoutNutrition} требуют КБЖУ` : "КБЖУ заполнены"} tone={snapshot.ingredientsWithoutNutrition ? "gold" : "green"} icon={PackageOpen} />
-        <DashboardLink href="/admin/inventory" title="Склад" description="Остатки и движения" value={snapshot.inventoryCards} meta={snapshot.lowStockItems ? `${snapshot.lowStockItems} ниже минимума` : "остатки в норме"} tone={snapshot.lowStockItems ? "red" : "green"} icon={Boxes} />
-        <DashboardLink href="/display" title="Экран выдачи" description="Готовые заказы" value={readyCount} meta={`${snapshot.activeLocations} активных точек`} tone="violet" icon={Monitor} />
-        <DashboardLink href="/admin/production" title="Производство" description="Карты и выпуски" value={snapshot.productionRecipes} meta={`${snapshot.productionRuns30d} выпусков за 30 дней`} tone="gold" icon={Factory} />
-        <DashboardLink href="/admin/analytics" title="Аналитика" description="Выручка и food cost" value={snapshot.productsWithoutNutrition} meta="товаров требуют проверки КБЖУ" tone="blue" icon={BarChart3} />
+      <section className="admin-overview-modules" aria-labelledby="overview-modules-title">
+        <h2 id="overview-modules-title">Рабочие разделы</h2>
+        <div className="admin-overview-module-grid">
+          <DashboardLink href="/admin/kitchen" title="Кухня" description="Очередь и станции" tone="orange" icon={ChefHat} />
+          <DashboardLink href="/admin/orders" title="Заказы" description="Статусы и выдача" tone="blue" icon={ClipboardList} />
+          <DashboardLink href="/admin/products" title="Меню" description="Цены и техкарты" value={snapshot.activeProducts} meta={snapshot.productsWithoutFoodCost ? `${snapshot.productsWithoutFoodCost} без полной себестоимости` : "Себестоимость рассчитана"} tone={snapshot.productsWithoutFoodCost ? "red" : "green"} icon={BookOpenText} />
+          <DashboardLink href="/admin/ingredients" title="Ингредиенты" description="Цена и КБЖУ" value={snapshot.activeIngredients} meta={snapshot.ingredientsWithoutNutrition ? `${snapshot.ingredientsWithoutNutrition} требуют КБЖУ` : "КБЖУ заполнены"} tone={snapshot.ingredientsWithoutNutrition ? "gold" : "green"} icon={Carrot} />
+          <DashboardLink href="/admin/inventory" title="Склад" description="Остатки и движения" value={snapshot.inventoryCards} meta={snapshot.lowStockItems ? `${snapshot.lowStockItems} к пополнению` : "остатки в норме"} tone={snapshot.lowStockItems ? "red" : "green"} icon={Warehouse} />
+          <DashboardLink href="/display" title="Экран выдачи" description="Готовые заказы" value={snapshot.activeLocations} meta="Точек в работе" tone="violet" icon={Monitor} />
+          <DashboardLink href="/admin/production" title="Производство" description="Карты и выпуски" value={snapshot.productionRecipes} meta={`${snapshot.productionRuns30d} выпусков за 30 дней`} tone="gold" icon={Soup} />
+          <DashboardLink href="/admin/analytics" title="Аналитика" description="Выручка и себестоимость" value={snapshot.productsWithoutNutrition} meta="товаров требуют проверки КБЖУ" tone="blue" icon={ChartSpline} />
+        </div>
       </section>
 
       {(snapshot.hiddenProducts > 0 || snapshot.ingredientsWithoutPrice > 0) ? (
         <section className="admin-overview-attention" aria-label="Требует внимания">
-          <AlertTriangle size={18} />
+          <span className="admin-overview-icon is-gold"><AlertCircle size={21} strokeWidth={1.8} aria-hidden="true" /></span>
           <div><strong>Требует внимания</strong><span>{snapshot.hiddenProducts} товаров в архиве · {snapshot.ingredientsWithoutPrice} ингредиентов без закупочной цены</span></div>
           <Link href="/admin/products">Проверить меню</Link>
         </section>
       ) : null}
 
       <section className="admin-overview-orders">
-        <header><div><p className="admin-eyebrow">Последние</p><h2>Заказы в работе</h2></div><span>{activeOrders.length}</span></header>
-        <div className="max-w-full overflow-x-auto">
+        <header><h2>Заказы в работе</h2></header>
+        <div className="admin-overview-table" role="region" aria-label="Таблица заказов в работе" tabIndex={0}>
           <table className="admin-table min-w-[680px]">
             <thead><tr><th>Заказ</th><th>Время</th><th>Гость</th><th>Состав</th><th>Статус</th></tr></thead>
             <tbody>{activeOrders.slice(0, 8).map((order) => <tr key={order.id}>
@@ -140,7 +178,7 @@ export default async function AdminPage() {
               <td>{order.customer_name || "Гость"}</td>
               <td className="max-w-sm">{order.items.map((item) => `${item.product_name} × ${item.quantity}`).join(", ")}</td>
               <td><span className={`admin-order-status admin-order-status-${order.kitchen_status}`}>{statusLabels[order.kitchen_status]}</span></td>
-            </tr>)}{!activeOrders.length ? <tr><td colSpan={5} className="text-karimoff-muted">Нет заказов в работе</td></tr> : null}</tbody>
+            </tr>)}{!activeOrders.length ? <tr><td colSpan={5} className="text-karimoff-muted">{ordersUnavailable ? "Данные о заказах недоступны" : "Нет заказов в работе"}</td></tr> : null}</tbody>
           </table>
         </div>
       </section>

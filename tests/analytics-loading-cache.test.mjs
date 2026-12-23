@@ -53,5 +53,6 @@ test("purchase planning accepts 30 days without changing the default or allowing
     "server-only": {}, "@/lib/postgres/server": {}, "./permissions": {}
   });
   assert.equal(parsePlanningOptions({ days: "30" }).horizon, 30);
+  for (const days of [4, 5, 6]) assert.equal(parsePlanningOptions({ days: String(days) }).horizon, days);
   for (const days of ["31", "-1", "30.5", "unknown"]) assert.equal(parsePlanningOptions({ days }).horizon, 7);
 });

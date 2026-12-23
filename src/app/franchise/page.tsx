@@ -1,3 +1,4 @@
+import { BRAND_NAME } from "@/lib/brand";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { LeadForm } from "@/components/LeadForm";
@@ -52,7 +53,7 @@ export default async function FranchisePage() {
       <PageHero
         eyebrow="Франшиза"
         title="Мы ищем единомышленников, а не инвесторов"
-        subtitle="KARIMOFF подходит тем, кто хочет лично участвовать в развитии бизнеса, соблюдать стандарты и строить сильную команду."
+        subtitle={`${BRAND_NAME} подходит тем, кто хочет лично участвовать в развитии бизнеса, соблюдать стандарты и строить сильную команду.`}
         ctaHref="#lead"
         ctaLabel="Оставить заявку на знакомство"
         imageUrl={settings.franchise_hero_image_url}
@@ -91,7 +92,7 @@ export default async function FranchisePage() {
       <TextBlock eyebrow="Стандарты" title="Мы верим в стандарты">
         <p>
           Гость приходит к нам не за сюрпризами. Он приходит за вкусом, который
-          ему уже понравился. Поэтому в основе KARIMOFF лежит единая система
+          ему уже понравился. Поэтому в основе {BRAND_NAME} лежит единая система
           работы.
         </p>
         <p>
@@ -148,7 +149,7 @@ export default async function FranchisePage() {
           </article>
 
           <article className="min-w-0 rounded-lg border border-karimoff-line bg-white p-4 shadow-card sm:p-7">
-            <p className="text-sm font-semibold text-karimoff-orange-contrast">Кому подойдет KARIMOFF</p>
+            <p className="text-sm font-semibold text-karimoff-orange-contrast">Кому подойдет {BRAND_NAME}</p>
             <h2 className="mt-3 max-w-xl text-2xl font-black leading-[1.15] sm:text-3xl">
               Предпринимателям, которые готовы быть внутри дела
             </h2>

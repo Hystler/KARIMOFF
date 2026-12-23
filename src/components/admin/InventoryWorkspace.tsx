@@ -1,10 +1,10 @@
 "use client";
 
-import { ArrowDownToLine, ArrowUpFromLine, ChevronDown, History, Plus, SlidersHorizontal } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, ChevronDown, History, Plus, Search, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { OperationsSubmitButton } from "./OperationsSubmitButton";
-import styles from "./OperationsWorkspace.module.css";
+import styles from "./InventoryWorkspace.module.css";
 
 type InventoryRow = {
   id: string;
@@ -26,7 +26,14 @@ const operations = [
   { id: "write-off", label: "Списание", submit: "Списать", icon: ArrowUpFromLine },
   { id: "correction", label: "Корректировка", submit: "Сохранить остаток", icon: SlidersHorizontal }
 ] as const;
-const statusLabels = { normal: "Норм", low: "Низкий остаток", empty: "Нет остатка", missing: "Нет карточки", deficit: "Дефицит" };
+const statusLabels = { normal: "В норме", low: "Низкий остаток", empty: "Нет остатка", missing: "Нет карточки", deficit: "Дефицит" };
+type StockFilter = "all" | "needs-stock" | "missing";
+const stockFilters: { id: StockFilter; label: string }[] = [
+  { id: "all", label: "Все позиции" },
+  { id: "needs-stock", label: "К пополнению" },
+  { id: "missing", label: "Без карточки" },
+];
+
 const writeOffReasons = ["Порча", "Истёк срок годности", "Брак", "Тестовая готовка", "Инвентаризация", "Другое"];
 
 export function InventoryWorkspace({ cards, receiptAction, writeOffAction, correctionAction, createAction }: {
@@ -37,8 +44,22 @@ export function InventoryWorkspace({ cards, receiptAction, writeOffAction, corre
   createAction: Action;
 }) {
   const [operation, setOperation] = useState<Operation>("receipt");
+  const [stockFilter, setStockFilter] = useState<StockFilter>("all");
+  const [query, setQuery] = useState("");
   const disclosure = useRef<HTMLDetailsElement>(null);
   const availableCards = cards.filter((card) => card.hasItem);
+  const stockCounts = {
+    all: cards.length,
+    "needs-stock": cards.filter((card) => card.status === "low" || card.status === "empty" || card.status === "deficit").length,
+    missing: cards.length - availableCards.length,
+  };
+  const searchTerms = query.trim().toLocaleLowerCase("ru").split(/\s+/);
+  const visibleCards = cards.filter((card) => {
+    if (stockFilter === "needs-stock" && (card.status === "normal" || card.status === "missing")) return false;
+    if (stockFilter === "missing" && card.hasItem) return false;
+    const searchable = [card.name, card.category, card.location].join(" ").toLocaleLowerCase("ru");
+    return searchTerms.every((term) => searchable.includes(term));
+  });
   const actions = { receipt: receiptAction, "write-off": writeOffAction, correction: correctionAction };
 
   function openOperation(next: Operation, id: string) {
@@ -54,7 +75,11 @@ export function InventoryWorkspace({ cards, receiptAction, writeOffAction, corre
   return (
     <>
       <details ref={disclosure} className={`${styles.disclosure} ${styles.section} group`}>
-        <summary><SlidersHorizontal size={16} />Складская операция<ChevronDown size={16} className="ml-auto transition-transform group-open:rotate-180" /></summary>
+        <summary>
+          <span className={styles.accentIcon}><SlidersHorizontal size={18} aria-hidden="true" /></span>
+          <span>Складская операция<span className={styles.subline}>Приход, списание или корректировка остатка</span></span>
+          <ChevronDown size={18} className={styles.chevron} aria-hidden="true" />
+        </summary>
         <div className={styles.disclosureBody}>
           <div className={styles.modeSwitch} role="group" aria-label="Тип складской операции">
             {operations.map((item) => <button key={item.id} type="button" aria-pressed={operation === item.id} aria-controls={item.id} onClick={() => setOperation(item.id)}>{item.label}</button>)}
@@ -79,7 +104,7 @@ export function InventoryWorkspace({ cards, receiptAction, writeOffAction, corre
                 {item.id === "receipt" ? <label className={`${styles.check} ${styles.spanTwo}`}><input name="update_cost_per_unit" type="checkbox" />Обновить себестоимость по закупке</label> : null}
               </div>
               <div className={styles.formFooter}>
-                <OperationsSubmitButton disabled={!availableCards.length}><item.icon size={15} />{item.submit}</OperationsSubmitButton>
+                <OperationsSubmitButton className={styles.primary} disabled={!availableCards.length}><item.icon size={15} />{item.submit}</OperationsSubmitButton>
                 {!availableCards.length ? <p className={styles.muted}>Сначала создайте складскую карточку ингредиента.</p> : null}
               </div>
             </form>
@@ -87,20 +112,39 @@ export function InventoryWorkspace({ cards, receiptAction, writeOffAction, corre
         </div>
       </details>
       <section className={styles.section} aria-labelledby="inventory-stock-heading">
-        <div className={styles.sectionHeading}><h2 id="inventory-stock-heading">Остатки ингредиентов</h2><span className={styles.muted}>{cards.length} позиций</span></div>
+        <div className={styles.sectionHeading}>
+          <h2 id="inventory-stock-heading">Остатки ингредиентов</h2>
+          <span className={styles.muted} role="status">Показано {visibleCards.length} из {cards.length}</span>
+        </div>
         {cards.length ? (
+          <div className={styles.stockToolbar}>
+            <label className={styles.search}>
+              <Search size={17} aria-hidden="true" />
+              <span className="sr-only">Поиск по ингредиентам, категориям и локациям</span>
+              <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Поиск по складу" />
+            </label>
+            <div className={styles.filters} role="group" aria-label="Статус остатка">
+              {stockFilters.map(({ id, label }) => (
+                <button key={id} type="button" aria-pressed={stockFilter === id} onClick={() => setStockFilter(id)}>
+                  {label}<span>{stockCounts[id]}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
+        {visibleCards.length ? (
           <div className={styles.tableScroll} role="region" aria-label="Остатки ингредиентов" tabIndex={0}>
-            <table className={styles.table}>
-              <thead><tr><th scope="col">Ингредиент / категория</th><th scope="col" className={styles.numeric}>Остаток</th><th scope="col" className={styles.numeric} title="Заказать, когда остаток равен порогу или ниже">Порог закупки</th><th scope="col">Статус</th><th scope="col" className={styles.numeric}>Себестоимость</th><th scope="col" className={styles.numeric}>Стоимость остатка</th><th scope="col">Действия</th></tr></thead>
-              <tbody>{cards.map((card) => (
-                <tr key={card.id}>
-                  <td><strong>{card.name}</strong><span className={styles.subline}>{card.category ?? "Без категории"} · {card.location ?? "Локация не задана"}</span></td>
-                  <td className={styles.numeric}><strong className={card.status === "deficit" ? styles.negative : undefined}>{card.quantity}</strong></td>
-                  <td className={styles.numeric}>{card.minimum}</td>
-                  <td><span className={styles.status} data-tone={card.status}>{statusLabels[card.status]}</span></td>
-                  <td className={styles.numeric}>{card.cost}</td>
-                  <td className={styles.numeric}><strong>{card.stockValue}</strong></td>
-                  <td><div className={styles.actions}>
+            <table className={styles.table} role="table">
+              <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Ингредиент</th><th role="columnheader" scope="col" className={styles.numeric}>Остаток</th><th role="columnheader" scope="col" className={styles.numeric} title="Заказать, когда остаток равен порогу или ниже">Порог закупки</th><th role="columnheader" scope="col">Статус</th><th role="columnheader" scope="col" className={styles.numeric}>Себестоимость</th><th role="columnheader" scope="col" className={styles.numeric}>Стоимость остатка</th><th role="columnheader" scope="col">Действия</th></tr></thead>
+              <tbody role="rowgroup">{visibleCards.map((card) => (
+                <tr role="row" key={card.id}>
+                  <td role="cell"><strong>{card.name}</strong><span className={styles.subline}>{card.category ?? "Без категории"} · {card.location ?? "Локация не задана"}</span></td>
+                  <td role="cell" className={styles.numeric}><span className={styles.mobileLabel} aria-hidden="true">Остаток</span><strong className={card.status === "deficit" ? styles.negative : undefined}>{card.quantity}</strong></td>
+                  <td role="cell" className={styles.numeric}><span className={styles.mobileLabel} aria-hidden="true">Порог закупки</span>{card.minimum}</td>
+                  <td role="cell"><span className={styles.status} data-tone={card.status}>{statusLabels[card.status]}</span></td>
+                  <td role="cell" className={styles.numeric}><span className={styles.mobileLabel} aria-hidden="true">Себестоимость</span>{card.cost}</td>
+                  <td role="cell" className={styles.numeric}><span className={styles.mobileLabel} aria-hidden="true">Стоимость остатка</span><strong>{card.stockValue}</strong></td>
+                  <td role="cell"><div className={styles.actions}>
                     {card.hasItem ? operations.map(({ id, label, icon: Icon }) => (
                       <button key={id} type="button" className={styles.iconButton} title={label} aria-label={`${label}: ${card.name}`} onClick={() => openOperation(id, card.id)}><Icon size={15} /></button>
                     )) : (
@@ -116,7 +160,7 @@ export function InventoryWorkspace({ cards, receiptAction, writeOffAction, corre
               ))}</tbody>
             </table>
           </div>
-        ) : <p className={styles.empty}>Ингредиентов пока нет.</p>}
+        ) : <p className={styles.empty}>{cards.length ? "По выбранным условиям ничего не найдено." : "Ингредиентов пока нет."}</p>}
       </section>
     </>
   );

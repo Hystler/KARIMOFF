@@ -1,5 +1,6 @@
 "use client";
 
+import { BRAND_NAME } from "@/lib/brand";
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
 import { useActionState, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -781,7 +782,7 @@ export function CartDrawer() {
                 </p>
                 {!marketingChoiceMade ? <details className="group">
                   <summary className="flex min-h-8 cursor-pointer items-center gap-2 font-bold text-karimoff-muted">
-                    Получать акции KARIMOFF
+                    Получать акции {BRAND_NAME}
                     <ChevronDown size={15} className="transition-transform group-open:rotate-180" />
                   </summary>
                   <label className="flex items-start gap-2.5 pb-1 pl-1">

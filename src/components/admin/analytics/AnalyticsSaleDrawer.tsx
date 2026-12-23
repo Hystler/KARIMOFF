@@ -110,7 +110,7 @@ export function AnalyticsSaleDrawer({ detail, closeHref }: { detail: AnalyticsSa
               <div><dt>Статус доставки</dt><dd>{sale.deliveryStatus ?? "Не указан"}</dd></div>
             </> : null}
             <div><dt>Канал</dt><dd>{getChannelLabel(sale.channel)}</dd></div>
-            <div><dt>Провайдер</dt><dd>{sale.paymentProvider === "yookassa" ? "YooKassa" : sale.paymentProvider === "evotor" ? "Evotor" : sale.paymentProvider}</dd></div>
+            <div><dt>Провайдер</dt><dd>{sale.paymentProvider === "yookassa" ? "YooKassa" : sale.paymentProvider === "evotor" ? "Кассовый терминал" : sale.paymentProvider}</dd></div>
             <div><dt>Точка</dt><dd>{sale.location}</dd></div>
             <div><dt>Касса</dt><dd>{sale.terminal ?? "Не указана"}</dd></div>
             <div><dt>{sale.channel === "web" ? "Клиент" : "Сотрудник"}</dt><dd>{sale.customer ?? sale.employee ?? "Не определён"}</dd></div>

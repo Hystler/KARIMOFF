@@ -32,11 +32,12 @@ function harness(query = "") {
 }
 
 const hrefs = (html) => [...html.matchAll(/href="([^"]+)"/g)].map((match) => match[1].replaceAll("&amp;", "&"));
-const paths = ["/admin/analytics", "/admin/analytics/sales", "/admin/analytics/audience", "/admin/analytics/planning"];
+const reports = ["overview", "sales", "profit", "menu", "audience", "hall", "losses", "forecast", "scenarios"];
+const paths = reports.map(key => key === "overview" ? "/admin/analytics" : "/admin/analytics/" + key);
 
-test("all four pages show only real page links and exactly one current page", () => {
+test("all analytics reports show only real page links and exactly one current page", () => {
   const subject = harness();
-  for (const [index, active] of ["overview", "sales", "audience", "planning"].entries()) {
+  for (const [index, active] of reports.entries()) {
     const html = subject.render(active);
     assert.deepEqual(hrefs(html), paths);
     assert.equal((html.match(/aria-current="page"/g) ?? []).length, 1);
@@ -50,19 +51,22 @@ test("report navigation retains repeated filters but drops journal and display s
   const journal = "&sale=s1&page=8&pageSize=100&sort=net&direction=asc&search=заказ&metric=items&ranking=growth&days=14&history=84&buffer=3";
   const subject = harness(shared + journal);
   const links = hrefs(subject.render("sales"));
-  for (const index of [0, 2]) {
+  for (const index of [0, 4]) {
     assert.deepEqual([...new URL(links[index], "https://example.test").searchParams], [...new URLSearchParams(shared)]);
   }
+  assert.equal(links[7], "/admin/analytics/forecast");
+  for (const index of [2, 3, 5, 6, 8]) {
+    const to = new URL(links[index], "https://example.test");
+    assert.deepEqual([...to.searchParams.keys()], ["period", "from", "to", "location"]);
+  }
   assert.equal(new URL(links[1], "https://example.test").search, `?${new URLSearchParams(shared + journal)}`);
-  assert.equal(links[3], paths[3]);
   subject.navigate("period=7d&location=l2&category=Десерты");
   assert.equal(new URL(hrefs(subject.render("overview"))[1], "https://example.test").searchParams.get("location"), "l2");
 });
 
-test("planning options stay on planning and do not become report filters", () => {
-  const links = hrefs(harness("days=14&history=84&buffer=3").render("planning"));
-  assert.deepEqual(links.slice(0, 3), paths.slice(0, 3));
-  assert.equal(links[3], `${paths[3]}?days=14&history=84&buffer=3`);
+test("purchase planning has no report navigation", () => {
+  const page = readFileSync("src/app/admin/analytics/planning/page.tsx", "utf8");
+  assert.doesNotMatch(page, /AnalyticsSubnav|["\x27]\/admin\/analytics/);
 });
 
 test("overview contents use existing fragment targets without losing the current query", () => {

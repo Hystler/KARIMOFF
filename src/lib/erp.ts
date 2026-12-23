@@ -50,7 +50,7 @@ export async function getErpDashboard(periodValue: string) {
     getAdminOrders(),
     sql<ReceiptRow[]>`
       select r.id, r.receipt_type, r.closed_at, r.total, r.payment_types,
-        coalesce(d.name, d.device_model, s.name, 'Касса Эвотор') as register_name
+        coalesce(d.name, d.device_model, s.name, 'Кассовый терминал') as register_name
       from public.evotor_receipts r
       join public.evotor_stores s on s.id = r.store_id
       left join public.evotor_devices d on d.id = r.device_id

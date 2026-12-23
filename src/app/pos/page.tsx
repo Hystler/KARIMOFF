@@ -63,6 +63,7 @@ export default async function PosPage() {
       initialLocationId={location.id}
       initialIdempotencyKey={randomUUID()}
       staffName={staff.name}
+      showOverview={staff.role !== "cashier"}
       testMode={process.env.TEST_ORDER_MODE === "true"}
       paymentsEnabled={paymentsEnabled}
       initialPayment={initialPayment ? {

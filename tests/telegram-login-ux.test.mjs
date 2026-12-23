@@ -30,7 +30,7 @@ test("social redirects preserve safe checkout returns and reject external redire
   assert.deepEqual(JSON.parse(output), ["/checkout?step=delivery", "/profile", "/profile"]);
 });
 
-test("Telegram is the primary human-readable login option and remains on the KARIMOFF page", () => {
+test("Telegram is the primary human-readable login option and remains on the ACORE page", () => {
   const social = read("src/components/auth/SocialAuthButtons.tsx");
   const telegram = read("src/components/auth/TelegramLoginButton.tsx");
   const authForm = read("src/components/auth/AuthForm.tsx");

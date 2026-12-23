@@ -171,7 +171,7 @@ async function sendOneSmokeTest(chatId, orderUrl) {
     chat_id: chatId,
     disable_web_page_preview: true,
     reply_markup: { inline_keyboard: [[{ text: "Открыть личный кабинет", url: orderUrl }]] },
-    text: `ТЕСТ KARIMOFF. Заказ ${testOrderNumber} готов к выдаче. Реального заказа нет.`
+    text: `ТЕСТ ACORE. Заказ ${testOrderNumber} готов к выдаче. Реального заказа нет.`
   });
   if (!result.ok) return { accepted: false, reason: result.reason };
 

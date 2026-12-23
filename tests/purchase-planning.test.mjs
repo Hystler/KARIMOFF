@@ -42,8 +42,8 @@ test("weekday rates include zero-sale days and use the exact future weekday sequ
   approx(plan.rows[0].daysLeft, 5.4);
 });
 
-test("1, 2, 3, 7, 14 and 30 day horizons and safety stock share one calculation", () => {
-  for (const horizon of [1, 2, 3, 7, 14, 30]) {
+test("1–7, 14 and 30 day horizons and safety stock share one calculation", () => {
+  for (const horizon of [1, 2, 3, 4, 5, 6, 7, 14, 30]) {
     const plan = buildPurchasePlan(input({ horizon, ingredients: [ingredient({ minimum: 25 })] }));
     assert.equal(plan.rows[0].demand, horizon * 100);
     assert.equal(plan.rows[0].target, (horizon + 1) * 100 + 25);
@@ -53,7 +53,7 @@ test("1, 2, 3, 7, 14 and 30 day horizons and safety stock share one calculation"
 test("30 days plus the maximum buffer requires 37 future days and rejects unsupported horizons", () => {
   assert.equal(buildPurchasePlan(input({ horizon: 30, bufferDays: 7 })).rows[0].target, 3700);
   assert.throws(() => buildPurchasePlan(input({ horizon: 30, bufferDays: 7, futureWeekdays: Array(36).fill(1) })));
-  for (const horizon of [0, 4, 15, 29, 31, 30.5, NaN, Infinity]) assert.throws(() => buildPurchasePlan(input({ horizon })));
+  for (const horizon of [0, 8, 15, 29, 31, 30.5, NaN, Infinity]) assert.throws(() => buildPurchasePlan(input({ horizon })));
 });
 
 test("negative recorded stock is known debt, not missing inventory or a free zero", () => {

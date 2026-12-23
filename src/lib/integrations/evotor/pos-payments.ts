@@ -70,7 +70,7 @@ function asStatus(value: string): EvotorPosPaymentStatus {
 
 export async function createEvotorPosPayment(input: NewPosPayment) {
   if (!evotorPosPaymentsEnabled()) throw paymentError("Оплата через физический терминал пока отключена.");
-  if (!terminalBridgeReady()) throw paymentError("Связь с кассой Эвотор ещё не включена.");
+  if (!terminalBridgeReady()) throw paymentError("Связь с кассовым терминалом ещё не включена.");
   if (process.env.TEST_ORDER_MODE === "true") {
     throw paymentError("Оплата картой через терминал отключена в тестовом режиме.");
   }
@@ -130,7 +130,7 @@ export async function createEvotorPosPayment(input: NewPosPayment) {
     `;
     if (!device) throw paymentError("Выбранная касса не на связи. Выберите доступную кассу заново.");
     if (!device.evotor_cloud_device_id || !device.evotor_cloud_store_id) {
-      throw paymentError("Касса не сопоставлена с облачным устройством Эвотор. Настройте её в админке.");
+      throw paymentError("Касса не сопоставлена с облачным устройством. Настройте привязку в админке.");
     }
 
     const [busy] = await sql<{ id: string }[]>`

@@ -4,11 +4,12 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 
 const links = [
-  ["/admin/analytics", "Обзор"],
-  ["/admin/analytics/sales", "Продажи"],
-  ["/admin/analytics/audience", "Аудитория"],
-  ["/admin/analytics/planning", "План закупок"]
+  ["overview", "Обзор"], ["sales", "Продажи"], ["profit", "Прибыль"],
+  ["menu", "Меню"], ["audience", "Гости"], ["hall", "Зал"],
+  ["losses", "Потери"], ["forecast", "Прогноз"], ["scenarios", "Сценарии"]
 ] as const;
+
+export type ReportKey = (typeof links)[number][0];
 
 const overviewSections = [
   ["category-intelligence", "Категории"],
@@ -20,34 +21,30 @@ const overviewSections = [
 ] as const;
 
 const sharedFilterKeys = [
-  "period", "from", "to", "compare", "channel", "location", "terminal", "employee",
+  "period", "from", "to", "cost", "compare", "channel", "fulfillment", "location", "terminal", "employee",
   "payment", "provider", "category", "categories", "product", "weekday", "hourFrom", "hourTo"
 ] as const;
 
-export function AnalyticsSubnav({ active }: { active: "overview" | "sales" | "audience" | "planning" }) {
+export function AnalyticsSubnav({ active, restricted = false }: { active: ReportKey; restricted?: boolean }) {
   const searchParams = useSearchParams();
-  const sharedParams = new URLSearchParams();
-  for (const key of sharedFilterKeys) {
-    for (const value of searchParams.getAll(key)) sharedParams.append(key, value);
-  }
-  const activeHref = active === "sales"
-    ? "/admin/analytics/sales"
-    : active === "planning"
-      ? "/admin/analytics/planning"
-    : active === "audience"
-      ? "/admin/analytics/audience"
-      : "/admin/analytics";
   return (
     <nav className="analytics-subnav" aria-label="Разделы аналитики">
-      {links.map(([href, label]) => {
-        const isActive = href === activeHref;
-        // Planning uses its own history/horizon, not the reports' date and sales filters.
-        const query = isActive ? searchParams.toString()
-          : active === "planning" || href === "/admin/analytics/planning" ? "" : sharedParams.toString();
+      {links.map(([key, label]) => {
+        if (restricted && key === "forecast") return null;
+        const isActive = active === key;
+        const href = key === "overview" ? "/admin/analytics" : "/admin/analytics/" + key;
+        const shared = new URLSearchParams();
+        const keys = key === "forecast" ? [] : ["overview", "sales", "audience"].includes(key)
+          ? sharedFilterKeys : ["period", "from", "to", "location", "cost"];
+        for (const field of keys) {
+          for (const value of searchParams.getAll(field)) shared.append(field, value);
+        }
+        const query = isActive ? searchParams.toString() : shared.toString();
         return (
           <Link
-            key={href}
+            key={key}
             href={query ? `${href}?${query}` : href}
+            prefetch={false}
             className={isActive ? "is-active" : ""}
             aria-current={isActive ? "page" : undefined}
           >{label}</Link>

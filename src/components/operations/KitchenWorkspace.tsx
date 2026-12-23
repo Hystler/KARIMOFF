@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useRef, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import { BrandWordmark } from "@/components/Logo";
+import { BRAND_NAME } from "@/lib/brand";
 import styles from "./KitchenWorkspace.module.css";
 import {
   AlertTriangle,
@@ -14,6 +15,7 @@ import {
   MapPin,
   PackageCheck,
   PanelRightClose,
+  ReceiptText,
   RefreshCw,
   TimerReset,
   Wifi,
@@ -423,17 +425,29 @@ export function KitchenWorkspace({
     { label: "Просрочено", value: overdue, icon: AlertTriangle },
     { label: "Самый долгий", value: longest === null ? "—" : formatElapsed(longest), icon: TimerReset },
     { label: "Средняя готовка", value: metrics.averageCookingSeconds === null ? "—" : formatElapsed(metrics.averageCookingSeconds), icon: ChefHat },
-    { label: "За час", value: metrics.throughputLastHour, icon: CheckCircle2 }
+    { label: "За час", value: metrics.throughputLastHour, icon: ReceiptText }
   ];
 
   return (
-    <div ref={workspaceRef} className={`${styles.workspace} ${embedded ? "min-w-0" : "min-h-dvh bg-[#f0f2f3] text-[#121214]"}`}>
+    <div ref={workspaceRef} className={`${styles.workspace} ${embedded ? styles.embedded : "min-h-dvh bg-[#f0f2f3] text-[#121214]"}`}>
       <header className={embedded ? "mb-3" : "border-b border-black/10 bg-[#121214] text-white"}>
         <div className={embedded ? "" : "mx-auto max-w-[2200px] px-3 py-3 sm:px-4"}>
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
-              <p className={`flex items-center gap-1.5 text-xs font-black uppercase ${embedded ? "text-[#C94F05]" : "text-[#FF9A5C]"}`}><BrandWordmark inverse={!embedded} size="sm" /><span>KDS · {location.name}</span></p>
-              <h1 className={`mt-1 text-xl font-black leading-tight ${embedded ? "" : "text-white"}`}>Кухня <span className="text-sm font-normal opacity-65">· {staffName}</span></h1>
+              {embedded ? (
+                <div className={styles.title}>
+                  <h1>Кухня</h1>
+                  <p>{location.name} · {staffName}</p>
+                </div>
+              ) : (
+                <>
+                  <p className="flex items-center gap-1.5 text-xs font-black uppercase text-[#FF9A5C]">
+                    <BrandWordmark inverse size="sm" />
+                    <span>{location.name.toLocaleUpperCase("ru-RU") === BRAND_NAME ? "KDS" : `KDS · ${location.name}`}</span>
+                  </p>
+                  <h1 className="mt-1 text-xl font-black leading-tight text-white">Кухня <span className="text-sm font-normal opacity-65">· {staffName}</span></h1>
+                </>
+              )}
             </div>
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               {locations.length > 1 ? (
@@ -459,7 +473,7 @@ export function KitchenWorkspace({
           <div className={styles.stats}>
             {stats.map(({ label, value, icon: Icon }) => (
               <div key={label} className={styles.stat}>
-                <Icon size={15} className={label === "Просрочено" && overdue ? "text-red-500" : "text-[#FB670A]"} />
+                <Icon size={embedded ? 18 : 15} strokeWidth={1.8} className={label === "Просрочено" && overdue ? "text-red-500" : "text-[#FB670A]"} />
                 <span className="text-xs opacity-65">{label}</span><strong className="text-sm tabular-nums">{value}</strong>
               </div>
             ))}
@@ -475,11 +489,11 @@ export function KitchenWorkspace({
           >{label}<span>{orders.filter((order) => stationItems(order, key).length > 0).length}</span></button>)}
         </div>
         <div id="kitchen-queue" role="tabpanel" aria-labelledby={`station-tab-${view}`} className={styles.board}
-          style={{ "--kitchen-columns": queueColumns.map((column) => column.orders.length ? "minmax(0, 1fr)" : "140px").join(" ") } as CSSProperties}>
+          style={{ "--kitchen-columns": queueColumns.map((column) => column.orders.length || !visibleOrders.length ? "minmax(0, 1fr)" : "155px").join(" ") } as CSSProperties}>
           {queueColumns.map((column) => {
             const items = column.orders;
             return (
-              <section key={column.status} aria-labelledby={`column-${column.status}`} className={styles.column}>
+              <section key={column.status} aria-labelledby={`column-${column.status}`} className={styles.column} data-status={column.status}>
                 <div className="mb-2 flex items-center justify-between gap-3 px-1">
                   <h2 id={`column-${column.status}`} className="text-base font-black">{column.title}</h2>
                   <span className="grid h-8 min-w-8 place-items-center rounded-full bg-[#121214] px-2 text-xs font-black text-white">{items.length}</span>
@@ -488,7 +502,7 @@ export function KitchenWorkspace({
                   {items.length ? items.map((order) => (
                     <OrderTicket key={`${order.id}:${view}`} order={order} view={view} role={role} sla={sla} now={now} onRecipe={setSelectedItem} />
                   )) : (
-                    <p className="py-2 text-sm text-black/45">{column.empty}</p>
+                    <p className={embedded ? styles.empty : "py-2 text-sm text-black/45"}>{column.empty}</p>
                   )}
                 </div>
               </section>

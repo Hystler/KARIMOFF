@@ -338,7 +338,7 @@ function SalesTreemap({ dashboard }: { dashboard: AnalyticsDashboard }) {
             style={{ ...categoryStyle(row.category ?? "Без категории"), flexBasis: `${Math.max(12, Math.min(42, row.metricShare * 2.1))}%` }}
             scroll={false}
           >
-            <span>{row.category}</span><strong>{row.name}</strong><b>{metric === "items" ? formatNumber(row.metricValue, 2) : formatRub(row.metricValue)}</b><small>{formatPercent(row.metricShare)}{row.mappingStatus === "unmapped" ? " · Не сопоставлено" : ""}</small>
+            <span>{row.category}</span><strong>{row.name}</strong><b>{metric === "items" ? formatNumber(row.metricValue, 2) : formatRub(row.metricValue)}</b><small>{formatPercent(row.metricShare)}{metric === "gross_profit" && row.foodCostEstimated ? " · Оценка" : ""}{row.mappingStatus === "unmapped" ? " · Не сопоставлено" : ""}</small>
           </Link>
         ))}
       </div>

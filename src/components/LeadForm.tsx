@@ -1,5 +1,6 @@
 "use client";
 
+import { BRAND_NAME } from "@/lib/brand";
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
 import { useActionState, useEffect, useRef, useState } from "react";
@@ -61,7 +62,7 @@ export function LeadForm({ defaultComment = "", defaultInterest = "b2b" }: LeadF
         <div className="min-w-0">
           <p className="text-sm font-semibold text-karimoff-orange-contrast">Заявка</p>
           <h2 className="mt-3 text-balance text-3xl font-black leading-[1.12] text-karimoff-black sm:text-4xl">
-            Связаться с KARIMOFF
+            Связаться с {BRAND_NAME}
           </h2>
           <p className="mt-4 max-w-md text-base leading-7 text-karimoff-muted">
             Оставьте контакт, и мы вернёмся с ответом по сотрудничеству,
@@ -143,7 +144,7 @@ export function LeadForm({ defaultComment = "", defaultInterest = "b2b" }: LeadF
             )}
             <details className="group">
               <summary className="flex min-h-8 cursor-pointer items-center gap-2 font-bold text-karimoff-muted">
-                Получать акции KARIMOFF
+                Получать акции {BRAND_NAME}
                 <ChevronDown size={15} className="transition-transform group-open:rotate-180" />
               </summary>
               <label className="flex items-start gap-2.5 pb-1 pl-1">

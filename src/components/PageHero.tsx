@@ -15,7 +15,7 @@ export function PageHero({
   ctaHref,
   ctaLabel,
   eyebrow,
-  fallbackImageUrl = "/assets/hero/rustam-package.webp?v=09b580ad0927",
+  fallbackImageUrl = "/assets/hero/acore-kitchen.webp?v=92aa72c85c34",
   imageUrl,
   objectPosition = "center",
   subtitle,
@@ -30,13 +30,13 @@ export function PageHero({
         src={src}
         alt=""
         aria-hidden="true"
-        width={2400}
-        height={1200}
+        width={1774}
+        height={887}
         loading="eager"
         fetchPriority="high"
         decoding="async"
         className="absolute inset-0 -z-20 h-full w-full object-cover"
-        style={{ objectPosition }}
+        style={{ objectPosition: imageUrl ? objectPosition : "center 60%" }}
       />
       <div className="absolute inset-0 -z-10 bg-[linear-gradient(90deg,rgba(18,18,20,0.82)_0%,rgba(18,18,20,0.58)_48%,rgba(18,18,20,0.30)_100%),linear-gradient(180deg,rgba(18,18,20,0.15)_0%,rgba(18,18,20,0.50)_100%)]" />
       <div className="container-page flex min-h-[300px] items-center py-9 sm:min-h-[370px] sm:py-14">

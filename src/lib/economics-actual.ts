@@ -2,6 +2,8 @@ import "server-only";
 
 import { getPostgresSql } from "@/lib/postgres/server";
 import { buildSalesWhere } from "@/lib/analytics/query";
+import { getSaleFoodCostSql, type FoodCostBasis } from "@/lib/analytics/sale-food-cost";
+import { foodCostCoveragePercent } from "@/lib/analytics/metrics";
 import type { AnalyticsFilters, AnalyticsRange, AnalyticsScope } from "@/lib/analytics/types";
 
 type RevenueRow = {
@@ -13,6 +15,9 @@ type RevenueRow = {
 
 type CostRow = {
   covered_revenue: string | number;
+  covered_absolute_revenue: string | number;
+  historical_absolute_revenue: string | number;
+  estimated_absolute_revenue: string | number;
   pos_covered_revenue: string | number;
   web_covered_revenue: string | number;
   food_cost: string | number;
@@ -22,7 +27,10 @@ type CostRow = {
 export type ActualManagementResult = {
   coveredRevenue: number;
   foodCost: number;
+  foodCostBasis: FoodCostBasis;
   foodCostCoveragePercent: number;
+  historicalCostCoveragePercent: number;
+  estimatedCostCoveragePercent: number;
   grossProfit: number;
   otherCoveredRevenue: number;
   posCoveredRevenue: number;
@@ -50,6 +58,8 @@ export async function getActualManagementResult(params: {
     includeItemFilters: false
   });
   const sql = getPostgresSql();
+  const foodCostBasis = params.filters.foodCostBasis ?? "historical";
+  const valuation = getSaleFoodCostSql(foodCostBasis);
   const [revenueRows, costRows] = await Promise.all([
     sql.unsafe<RevenueRow[]>(`
       select
@@ -61,42 +71,35 @@ export async function getActualManagementResult(params: {
       where ${where.text}
     `, where.values as never[]),
     sql.unsafe<CostRow[]>(`
-      with product_food_costs as (
-        select
-          recipe.product_id,
-          count(*) > 0 and bool_and(
-            ingredient.cost_per_unit > 0 and recipe.unit = ingredient.unit
-          ) as is_complete,
-          sum(
-            recipe.quantity
-            / (1 - least(95, greatest(0, coalesce(ingredient.waste_percent, 0))) / 100)
-            * ingredient.cost_per_unit
-          )::numeric as unit_food_cost
-        from public.product_ingredients recipe
-        join public.ingredients ingredient on ingredient.id = recipe.ingredient_id
-        group by recipe.product_id
-      )
+      with ${valuation.cte}
       select
         coalesce(sum(i.net_revenue) filter (
-          where i.product_id is not null and coalesce(product_cost.is_complete, false)
+          where coalesce(product_cost.is_complete, false)
         ), 0)::numeric as covered_revenue,
+        coalesce(sum(abs(i.net_revenue)) filter (
+          where coalesce(product_cost.is_complete, false)
+        ), 0)::numeric as covered_absolute_revenue,
+        coalesce(sum(abs(i.net_revenue)) filter (
+          where product_cost.cost_basis = 'historical'
+        ), 0)::numeric as historical_absolute_revenue,
+        coalesce(sum(abs(i.net_revenue)) filter (
+          where product_cost.cost_basis = 'estimate'
+        ), 0)::numeric as estimated_absolute_revenue,
         coalesce(sum(i.net_revenue) filter (
           where s.source = 'pos_evotor'
-            and i.product_id is not null
             and coalesce(product_cost.is_complete, false)
         ), 0)::numeric as pos_covered_revenue,
         coalesce(sum(i.net_revenue) filter (
           where s.source = 'web'
-            and i.product_id is not null
             and coalesce(product_cost.is_complete, false)
         ), 0)::numeric as web_covered_revenue,
         coalesce(sum(i.net_quantity * product_cost.unit_food_cost) filter (
-          where i.product_id is not null and coalesce(product_cost.is_complete, false)
+          where coalesce(product_cost.is_complete, false)
         ), 0)::numeric as food_cost,
         coalesce(sum(abs(i.net_revenue)), 0)::numeric as total_item_revenue
       from public.analytics_sale_items i
       join public.canonical_analytics_sales s on s.sale_id = i.sale_id
-      left join product_food_costs product_cost on product_cost.product_id = i.product_id
+      ${valuation.join}
       where ${where.text}
     `, where.values as never[])
   ]);
@@ -105,21 +108,23 @@ export async function getActualManagementResult(params: {
   const posCoveredRevenue = number(costRows[0]?.pos_covered_revenue);
   const webCoveredRevenue = number(costRows[0]?.web_covered_revenue);
   const totalItemRevenue = number(costRows[0]?.total_item_revenue);
+  const coveredAbsoluteRevenue = number(costRows[0]?.covered_absolute_revenue);
   const foodCost = number(costRows[0]?.food_cost);
 
   return {
     coveredRevenue,
     foodCost,
-    foodCostCoveragePercent: totalItemRevenue > 0
-      ? Math.min(100, Math.abs(coveredRevenue) / totalItemRevenue * 100)
-      : 0,
+    foodCostBasis,
+    foodCostCoveragePercent: foodCostCoveragePercent(coveredAbsoluteRevenue, totalItemRevenue),
+    historicalCostCoveragePercent: foodCostCoveragePercent(number(costRows[0]?.historical_absolute_revenue), totalItemRevenue),
+    estimatedCostCoveragePercent: foodCostCoveragePercent(number(costRows[0]?.estimated_absolute_revenue), totalItemRevenue),
     grossProfit: coveredRevenue - foodCost,
-    otherCoveredRevenue: Math.max(0, coveredRevenue - posCoveredRevenue - webCoveredRevenue),
+    otherCoveredRevenue: coveredRevenue - posCoveredRevenue - webCoveredRevenue,
     posCoveredRevenue,
     posRevenue: number(revenueRows[0]?.pos_revenue),
     revenue,
     sales: number(revenueRows[0]?.sales),
-    uncoveredRevenue: Math.max(0, revenue - coveredRevenue),
+    uncoveredRevenue: Math.max(0, totalItemRevenue - coveredAbsoluteRevenue),
     webCoveredRevenue,
     webRevenue: number(revenueRows[0]?.web_revenue)
   };

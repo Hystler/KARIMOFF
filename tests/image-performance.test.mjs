@@ -16,12 +16,12 @@ test("LCP heroes are eager, high priority, and do not load the old placeholder",
   for (const source of [hero, pageHero]) {
     assert.match(source, /loading="eager"/);
     assert.match(source, /fetchPriority="high"/);
-    assert.match(source, /width=\{2400\}/);
-    assert.match(source, /height=\{1200\}/);
+    assert.match(source, /width=\{1774\}/);
+    assert.match(source, /height=\{887\}/);
   }
 
   assert.doesNotMatch(hero, /karimoff-hero-placeholder/);
-  assert.match(hero, /rustam-package\.webp\?v=[a-f0-9]{12}/);
+  assert.match(hero, /acore-kitchen\.webp\?v=[a-f0-9]{12}/);
 });
 
 test("product images remain lazy and use bounded responsive sizes", () => {

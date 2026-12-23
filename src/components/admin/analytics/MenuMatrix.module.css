@@ -1,0 +1,175 @@
+.matrix {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.matrix button {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  text-align: left;
+  gap: 4px;
+  padding: 16px 18px;
+  border: 1px solid var(--admin-border);
+  border-radius: 12px;
+  background: var(--admin-surface-raised);
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
+.matrix button:hover {
+  border-color: var(--admin-muted);
+}
+.matrix button[aria-pressed="true"] {
+  background: var(--admin-accent-bg);
+  border-color: var(--admin-accent-text);
+}
+.matrix button > div {
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.matrix strong {
+  font-size: 16px;
+  letter-spacing: -0.01em;
+}
+.matrix b {
+  font-size: 20px;
+  font-weight: 750;
+  line-height: 1;
+}
+.matrix button[data-group="star"] b {
+  color: var(--admin-success-text);
+}
+.matrix button[data-group="review"] b {
+  color: var(--admin-warning-text);
+}
+.matrix small,
+.matrix span {
+  font-size: 13px;
+}
+.matrix small {
+  margin-top: 5px;
+}
+.search {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+.search svg {
+  position: absolute;
+  left: 12px;
+  top: calc(50% - 8px);
+  color: var(--admin-muted);
+}
+.search input[type="search"] {
+  padding-left: 36px !important;
+  width: 192px;
+}
+.heading,
+.item summary {
+  display: grid;
+  grid-template-columns: minmax(0, 2.2fr) 0.64fr 1fr 1fr 1fr 18px;
+  align-items: center;
+  gap: 12px;
+  text-align: right;
+  padding: 12px 8px;
+}
+.heading,
+.item {
+  border-bottom: 1px solid var(--admin-border);
+}
+.heading {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--admin-muted);
+}
+.item:last-child {
+  border: 0;
+}
+.item summary {
+  list-style: none;
+  transition: background 0.15s;
+}
+.item summary:hover,
+.item[open] summary {
+  background: var(--admin-surface-raised);
+}
+.item summary::-webkit-details-marker {
+  display: none;
+}
+.item summary > span:first-child,
+.heading > span:first-child {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.item small {
+  display: block;
+  font-weight: 500;
+}
+.item[open] summary svg {
+  transform: rotate(180deg);
+}
+.item small.mobile {
+  display: none;
+}
+.body {
+  padding: 0 12px 22px;
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+}
+@media (max-width: 760px) {
+  .matrix button {
+    padding: 12px;
+  }
+  .matrix strong {
+    font-size: 14px;
+  }
+  .matrix b {
+    font-size: 16px;
+  }
+  .matrix button > div {
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+  .matrix small {
+    display: none;
+  }
+  .matrix button > span {
+    font-size: 12px;
+    color: var(--admin-muted);
+  }
+  .heading,
+  .item summary {
+    grid-template-columns: minmax(0, 1fr) 46px auto 16px;
+    gap: 8px;
+    padding: 12px 0;
+  }
+  .heading span:nth-child(3),
+  .heading span:nth-child(4),
+  .item .desktop {
+    display: none;
+  }
+  .item small.mobile {
+    display: block;
+  }
+  .item summary span,
+  .item summary strong {
+    font-size: 13px;
+  }
+  .body {
+    padding: 0 0 16px;
+  }
+  .search,
+  .search input[type="search"] {
+    width: 100%;
+  }
+}
+@media (max-width: 380px) {
+  .matrix {
+    grid-template-columns: 1fr;
+  }
+}

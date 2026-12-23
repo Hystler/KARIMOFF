@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import test from "node:test";
+import { loadTypeScript } from "./helpers/load-typescript.mjs";
 
 const root = process.cwd();
 const read = (path) => readFileSync(join(root, path), "utf8");
@@ -189,7 +190,12 @@ test("journal pagination, sorting, filtering, and CSV export stay server-side", 
   assert.match(sales, /const expressions: Record<AnalyticsFilters\["sort"\], string>/);
   assert.match(query, /analytics_at >=/);
   assert.match(query, /source =/);
-  assert.match(query, /location_id = any/);
+  const { buildScopeWhere } = loadTypeScript("src/lib/analytics/query.ts");
+  const scoped = buildScopeWhere({ locationIds: ["order:location:test-branch"] });
+  assert.match(scoped.text, /location_id = any/);
+  assert.match(scoped.text, /public\.evotor_stores mapped/);
+  assert.deepEqual(scoped.values, [["order:location:test-branch"]]);
+  assert.equal(buildScopeWhere({ locationIds: [] }).text, "false");
   assert.match(query, /exists \([\s\S]+analytics_sale_items/);
   assert.match(exportRoute, /getAnalyticsSalesExportBatch/);
   assert.match(exportRoute, /limit: 500/);

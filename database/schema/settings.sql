@@ -1,7 +1,7 @@
 create table if not exists public.site_settings (
   id text primary key default 'main',
   updated_at timestamptz default now(),
-  site_name text default 'KARIMOFF',
+  site_name text default 'ACORE',
   phone text,
   address text,
   working_hours text,
@@ -24,7 +24,7 @@ create table if not exists public.site_settings (
 );
 
 alter table public.site_settings add column if not exists updated_at timestamptz default now();
-alter table public.site_settings add column if not exists site_name text default 'KARIMOFF';
+alter table public.site_settings add column if not exists site_name text default 'ACORE';
 alter table public.site_settings add column if not exists phone text;
 alter table public.site_settings add column if not exists address text;
 alter table public.site_settings add column if not exists working_hours text;
@@ -46,7 +46,7 @@ alter table public.site_settings add column if not exists instagram_url text;
 alter table public.site_settings add column if not exists tiktok_url text;
 
 insert into public.site_settings (id, site_name, theme, loyalty_enabled, loyalty_percent)
-values ('main', 'KARIMOFF', 'light', true, 5)
+values ('main', 'ACORE', 'light', true, 5)
 on conflict (id) do nothing;
 
 create or replace function public.set_updated_at()

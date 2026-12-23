@@ -1,5 +1,6 @@
 "use client";
 
+import { BRAND_NAME } from "@/lib/brand";
 import { useActionState } from "react";
 import { Link2, Send, Smartphone } from "lucide-react";
 import type { TerminalBridgeDevice } from "@/lib/integrations/evotor/terminal-bridge";
@@ -37,10 +38,10 @@ export function TerminalBridgePanel({
       <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
         <div className="max-w-2xl">
           <p className="admin-eyebrow">Смарт-терминал</p>
-          <h2 id="terminal-bridge-title" className="mt-2 text-xl font-black">KARIMOFF Terminal Bridge</h2>
+          <h2 id="terminal-bridge-title" className="mt-2 text-xl font-black">{BRAND_NAME} Terminal Bridge</h2>
           <p className="mt-2 text-sm leading-6 text-karimoff-muted">
             Привязка приложения Bridge к точке и проверка связи. Кнопка «Отправить тестовый заказ»
-            только показывает состав и сумму: чек и эквайринг не запускаются. Оплата из KARIMOFF POS
+            только показывает состав и сумму: чек и эквайринг не запускаются. Оплата из {BRAND_NAME} POS
             доступна после сопоставления Bridge с облачной кассой ниже.
           </p>
         </div>
@@ -56,7 +57,7 @@ export function TerminalBridgePanel({
           <input type="hidden" name="location_id" value={locationId} />
           <h3 className="flex items-center gap-2 font-black"><Link2 size={18} /> Привязка кассы</h3>
           <p className="mt-2 text-sm leading-6 text-karimoff-muted">
-            Код одноразовый и действует 10 минут. Введите его только в приложении на Эвоторе.
+            Код одноразовый и действует 10 минут. Введите его только в приложении Bridge на кассовом терминале.
           </p>
           {pairing.pairingCode ? (
             <output className="mt-4 block rounded-md bg-karimoff-soft px-4 py-4 text-center font-mono text-3xl font-black tracking-widest">

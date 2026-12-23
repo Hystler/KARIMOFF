@@ -1,4 +1,4 @@
-export const extrasGroupName = "Допы KARIMOFF";
+export const extrasGroupName = "Допы ACORE";
 
 export const extrasCatalog = [
   { key: "fries", name: "Картофель фри", label: "Картофель фри · 50 г", quantity: 50, unit: "g", price: 40 },

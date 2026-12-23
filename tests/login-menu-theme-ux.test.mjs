@@ -75,10 +75,16 @@ test("catalog copy migration is one-time, slug-based, and leaves business values
   const runtime = read("scripts/apply-runtime-schema-migrations.mjs");
   const dockerfile = read("Dockerfile");
 
+  const rebrand = read("database/migrations/20261216000100_acore_display_names.sql");
   for (const entry of Object.values(copy)) {
     assert.match(migration, new RegExp(entry.aliases[0].replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
     assert.ok(migration.includes(entry.name));
-    assert.ok(migration.includes(entry.description));
+    const original = entry.description.replaceAll("ACORE", "KARIMOFF");
+    assert.ok(migration.includes(original));
+    if (original !== entry.description) {
+      assert.ok(rebrand.includes(original));
+      assert.ok(rebrand.includes(entry.description));
+    }
   }
 
   assert.match(migration, /product\.slug = any\(public_copy\.aliases\)/);

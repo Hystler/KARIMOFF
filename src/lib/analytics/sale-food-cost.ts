@@ -24,7 +24,7 @@ export const PRODUCT_FOOD_COST_CTE = `
 `;
 
 // Item source stays "web" for native POS/kiosk orders even when the sale channel is "pos_evotor".
-// Snapshot quantities already include waste; only the current ingredient price is applied here.
+// Snapshot quantities already include waste. This join values them at today's ingredient price.
 export const SALE_FOOD_COST_JOIN = `
   left join public.evotor_receipt_items cost_receipt_item
     on i.source = 'pos_evotor' and cost_receipt_item.id = i.source_record_id
@@ -136,7 +136,9 @@ export const SALE_FOOD_COST_JOIN = `
   ) snapshot_cost on true
   left join lateral (
     select resolved.unit_food_cost, resolved.unit_food_cost is not null as is_complete,
-      (i.mapping_status in ('native', 'confirmed') or identity_proof.is_valid) as is_mapped
+      (i.mapping_status in ('native', 'confirmed') or identity_proof.is_valid) as is_mapped,
+      case when resolved.unit_food_cost is not null then 'current' else 'unavailable' end as cost_basis,
+      case when resolved.unit_food_cost is null then 'current_cost_incomplete' end as unavailable_reason
     from (
       select case
         when i.source = 'web' then
@@ -159,3 +161,64 @@ export const SALE_FOOD_COST_JOIN = `
     ) resolved
   ) product_cost on true
 `;
+
+export type FoodCostBasis = "historical" | "current";
+
+// Catalog revisions establish the actual prices and recipe at the sale event. The
+// immutable line snapshot survives subsequent catalog changes and receipt reimports.
+// Before the history activation date, the original current-price calculation is still
+// useful as an estimate, with explicit provenance and separate coverage in the reports.
+const HISTORICAL_SALE_FOOD_COST_JOIN = `
+  ${SALE_FOOD_COST_JOIN.replace("  ) product_cost on true", "  ) current_product_cost on true")}
+  left join public.order_items cost_native_item
+    on i.source = 'web' and cost_native_item.id = i.source_record_id
+  left join public.orders cost_native_order on cost_native_order.id = cost_native_item.order_id
+  cross join public.analytics_cost_history_start cost_history_start
+  left join public.analytics_sale_food_costs frozen_cost
+    on frozen_cost.source = i.source
+   and frozen_cost.source_parent_key = case when i.source = 'web' then cost_native_order.id::text
+     when i.source = 'pos_evotor' then cost_receipt.connection_id::text || ':' || cost_receipt.external_receipt_id end
+   and frozen_cost.source_item_key = case when i.source = 'web' then i.source_record_id::text
+     when i.source = 'pos_evotor' then cost_receipt_item.source_key end
+  left join lateral (
+    select
+      frozen_cost.source is not null and (
+        i.source = 'web' or (
+          frozen_cost.cost_at is not distinct from cost_receipt.closed_at
+          and frozen_cost.source_fingerprint = public.analytics_evotor_food_cost_fingerprint(cost_receipt, cost_receipt_item)
+        )
+      ) as snapshot_matches,
+      frozen_cost.source is null and coalesce(cost_native_order.created_at, cost_receipt.closed_at)
+        < cost_history_start.installed_at as is_legacy
+  ) cost_proof on true
+  left join lateral (
+    select resolved.unit_food_cost,
+      resolved.unit_food_cost is not null as is_complete,
+      case when cost_proof.snapshot_matches then frozen_cost.is_mapped else current_product_cost.is_mapped end as is_mapped,
+      case
+        when resolved.unit_food_cost is null then 'unavailable'
+        when cost_proof.snapshot_matches then frozen_cost.cost_basis
+        else 'estimate'
+      end as cost_basis,
+      case
+        when cost_proof.snapshot_matches then frozen_cost.unavailable_reason
+        when frozen_cost.source is not null then 'source_evidence_changed'
+        when cost_proof.is_legacy then 'before_history'
+        else 'snapshot_missing'
+      end as unavailable_reason
+    from (
+      select case
+        when cost_proof.snapshot_matches then frozen_cost.unit_food_cost
+        when cost_proof.is_legacy then current_product_cost.unit_food_cost
+      end::numeric as unit_food_cost
+    ) resolved
+  ) product_cost on true
+`;
+
+/** Canonical line joins for valuation at the event date or at today's catalog prices. */
+export function getSaleFoodCostSql(basis: FoodCostBasis = "historical") {
+  return {
+    cte: PRODUCT_FOOD_COST_CTE,
+    join: basis === "current" ? SALE_FOOD_COST_JOIN : HISTORICAL_SALE_FOOD_COST_JOIN
+  };
+}

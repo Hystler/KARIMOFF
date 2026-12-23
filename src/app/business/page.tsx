@@ -1,3 +1,4 @@
+import { BRAND_NAME } from "@/lib/brand";
 import { LeadForm } from "@/components/LeadForm";
 import { PageHero } from "@/components/PageHero";
 import { getSiteSettings } from "@/lib/settings";
@@ -9,7 +10,7 @@ export default async function BusinessPage() {
     <main>
       <PageHero
         eyebrow="Для бизнеса"
-        title="KARIMOFF для бизнеса"
+        title={`${BRAND_NAME} для бизнеса`}
         subtitle="Готовим форматы для корпоративных заказов, мероприятий, pop-up точек и партнёрских проектов. Подберём решение под площадку, поток гостей и задачу."
         ctaHref="#lead"
         ctaLabel="Обсудить сотрудничество"

@@ -5,7 +5,7 @@ export function getProductImageUrl(imageUrl: string | null | undefined) {
     return imageUrl ?? null;
   }
 
-  const url = new URL(imageUrl, "https://karimoff.site");
+  const url = new URL(imageUrl, "https://local.invalid");
   url.searchParams.set("v", PRODUCT_IMAGE_REVISION);
   return `${url.pathname}${url.search}`;
 }

@@ -1,3 +1,4 @@
+import { BRAND_NAME } from "@/lib/brand";
 import type { AvatarConfig } from "@/lib/avatar-schema";
 
 type AvatarPreviewProps = {
@@ -145,7 +146,7 @@ export function AvatarPreview({ avatar, size = "md" }: AvatarPreviewProps) {
       </svg>
       {!isSmall ? (
         <div className="absolute bottom-3 left-3 right-3 rounded-full border border-white/35 bg-[#121214]/90 px-3 py-1 text-center text-xs font-black uppercase text-white">
-          KARIMOFF
+          {BRAND_NAME}
         </div>
       ) : null}
     </div>

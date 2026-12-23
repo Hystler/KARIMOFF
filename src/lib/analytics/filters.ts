@@ -27,7 +27,9 @@ function limited(value: string, max = 200) {
 }
 
 function date(value: string) {
-  return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null;
+  if (!/^(?:19|20)\d{2}-\d{2}-\d{2}$/.test(value)) return null;
+  const stamp = Date.parse(value + "T00:00:00Z");
+  return Number.isFinite(stamp) && new Date(stamp).toISOString().slice(0, 10) === value ? value : null;
 }
 
 function integer(value: string, minimum: number, maximum: number) {
@@ -70,6 +72,7 @@ export function parseAnalyticsFilters(params: RawParams): AnalyticsFilters {
     : null;
 
   return {
+    foodCostBasis: read(params, "cost") === "current" ? "current" : "historical",
     period: ANALYTICS_PERIODS.includes(periodValue as never) ? (periodValue as AnalyticsFilters["period"]) : "30d",
     dateFrom: date(read(params, "from")),
     dateTo: date(read(params, "to")),
@@ -127,6 +130,7 @@ export function parseAnalyticsFilters(params: RawParams): AnalyticsFilters {
 export function analyticsFiltersToParams(filters: AnalyticsFilters) {
   const params = new URLSearchParams();
   params.set("period", filters.period);
+  if (filters.foodCostBasis === "current") params.set("cost", "current");
   params.set("compare", filters.comparison);
   params.set("channel", filters.channel);
   params.set("fulfillment", filters.fulfillment);

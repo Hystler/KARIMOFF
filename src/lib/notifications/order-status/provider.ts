@@ -1,5 +1,6 @@
 import "server-only";
 
+import { BRAND_NAME } from "../../brand";
 import { z } from "zod";
 import { getNotificationConfiguration, getOrderNotificationReturnUrl } from "./configuration";
 import { isOrderNotificationAllowed, type NotificationDeliveryContext } from "./policy";
@@ -44,7 +45,7 @@ function retryAfterSeconds(value: string | null) {
 
 function notificationText(orderNumber: string, event: OrderNotificationEvent) {
   return event === "ready"
-    ? `Заказ ${orderNumber} готов к выдаче. Ждём вас в KARIMOFF.`
+    ? `Заказ ${orderNumber} готов к выдаче. Ждём вас в ${BRAND_NAME}.`
     : `Заказ ${orderNumber} отменён. Подробности доступны в личном кабинете.`;
 }
 

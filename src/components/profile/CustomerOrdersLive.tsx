@@ -1,5 +1,6 @@
 "use client";
 
+import { BRAND_NAME } from "@/lib/brand";
 import { Check, Circle, Clock3, RefreshCw, Wifi } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -79,7 +80,7 @@ function presentation(order: CustomerOrder): OrderPresentation {
       : { label: "Выдан", description: "Заказ передан вам. Спасибо!", tone: "emerald" };
   }
   if (order.kitchen_status === "ready") {
-    return { label: "Готов к выдаче", description: "Можно забирать заказ в KARIMOFF.", tone: "emerald" };
+    return { label: "Готов к выдаче", description: `Можно забирать заказ в ${BRAND_NAME}.`, tone: "emerald" };
   }
   if (order.kitchen_status === "cooking") {
     return { label: "Готовим", description: "Кухня уже готовит ваш заказ.", tone: "orange" };
@@ -255,7 +256,7 @@ export function CustomerOrdersLive({
 
                 {order.fiscal_status === "failed" ? (
                   <p className="mt-4 rounded-md bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">
-                    Оплата подтверждена. Регистрацию электронного чека проверяет команда KARIMOFF.
+                    Оплата подтверждена. Регистрацию электронного чека проверяет команда {BRAND_NAME}.
                   </p>
                 ) : null}
               </article>

@@ -1,5 +1,6 @@
 "use client";
 
+import { BRAND_NAME } from "@/lib/brand";
 import { Check, CircleAlert, LoaderCircle, Phone, ShieldCheck } from "lucide-react";
 import Script from "next/script";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -46,7 +47,7 @@ function challengeFromInitData(initData: string) {
 function userMessage(code: string) {
   if (code === "contact_phone_invalid") return "Не удалось подтвердить номер. Попробуйте ещё раз.";
   if (code === "rate_limit") return "Слишком много попыток. Подождите немного и попробуйте снова.";
-  return "Не удалось подтвердить вход. Вернитесь в KARIMOFF и попробуйте ещё раз.";
+  return `Не удалось подтвердить вход. Вернитесь в ${BRAND_NAME} и попробуйте ещё раз.`;
 }
 
 async function reportMiniAppEvent(
@@ -82,7 +83,7 @@ export function MaxMiniApp({ configured }: { configured: boolean }) {
     const initData = window.WebApp?.initData ?? "";
     const challenge = challengeFromInitData(initData);
     if (!initData || !challenge) {
-      setState({ kind: "technical_error", message: "Откройте этот экран через кнопку входа в KARIMOFF." });
+      setState({ kind: "technical_error", message: `Откройте этот экран через кнопку входа в ${BRAND_NAME}.` });
       return;
     }
     setState(options?.contact ? { kind: "requesting_contact" } : { kind: "validating" });
@@ -161,7 +162,7 @@ export function MaxMiniApp({ configured }: { configured: boolean }) {
     }
   }
 
-  function returnToKarimoff(url: string) {
+  function returnToSite(url: string) {
     if (window.WebApp?.openLink) {
       window.WebApp.openLink(url);
       return;
@@ -192,7 +193,7 @@ export function MaxMiniApp({ configured }: { configured: boolean }) {
           {busy ? (
             <>
               <LoaderCircle className="animate-spin text-[#471AFF]" size={34} aria-hidden="true" />
-              <h1 className="mt-5 text-3xl font-black leading-tight">Вход в KARIMOFF</h1>
+              <h1 className="mt-5 text-3xl font-black leading-tight">Вход в {BRAND_NAME}</h1>
               <p className="mt-3 text-base leading-7 text-black/60">
                 {state.kind === "requesting_contact" ? "Подтверждаем ваш номер…" : "Подтверждаем ваш аккаунт…"}
               </p>
@@ -201,13 +202,13 @@ export function MaxMiniApp({ configured }: { configured: boolean }) {
             <>
               <ShieldCheck className="text-[#471AFF]" size={36} aria-hidden="true" />
               <h1 className="mt-5 text-3xl font-black leading-tight">MAX подтверждён</h1>
-              <p className="mt-3 text-base leading-7 text-black/60">Проверяем, нужен ли номер для связи с профилем KARIMOFF…</p>
+              <p className="mt-3 text-base leading-7 text-black/60">Проверяем, нужен ли номер для связи с профилем {BRAND_NAME}…</p>
             </>
           ) : state.kind === "needs_phone" ? (
             <>
               <ShieldCheck className="text-[#471AFF]" size={36} aria-hidden="true" />
               <h1 className="mt-5 text-3xl font-black leading-tight">MAX подтверждён</h1>
-              <p className="mt-3 text-base leading-7 text-black/60">Осталось подтвердить номер телефона, чтобы связать аккаунт KARIMOFF.</p>
+              <p className="mt-3 text-base leading-7 text-black/60">Осталось подтвердить номер телефона, чтобы связать аккаунт {BRAND_NAME}.</p>
               <button
                 type="button"
                 onClick={() => void requestPhone()}
@@ -216,7 +217,7 @@ export function MaxMiniApp({ configured }: { configured: boolean }) {
                 <Phone size={18} />
                 Подтвердить номер
               </button>
-              <p className="mt-4 text-center text-xs leading-5 text-black/50">MAX покажет системное окно. Номер используется только для вашего аккаунта KARIMOFF.</p>
+              <p className="mt-4 text-center text-xs leading-5 text-black/50">MAX покажет системное окно. Номер используется только для вашего аккаунта {BRAND_NAME}.</p>
             </>
           ) : state.kind === "phone_denied" ? (
             <>
@@ -233,7 +234,7 @@ export function MaxMiniApp({ configured }: { configured: boolean }) {
                 </button>
                 <button
                   type="button"
-                  onClick={() => returnToKarimoff(new URL("/login", window.location.origin).toString())}
+                  onClick={() => returnToSite(new URL("/login", window.location.origin).toString())}
                   className="min-h-12 w-full rounded-lg border border-black/15 px-5 py-3 text-sm font-black text-[#0D001A] transition hover:bg-black/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#471AFF]"
                 >
                   Вернуться ко входу
@@ -246,20 +247,20 @@ export function MaxMiniApp({ configured }: { configured: boolean }) {
                 <Check size={26} aria-hidden="true" />
               </span>
               <h1 className="mt-5 text-3xl font-black leading-tight">Готово</h1>
-              <p className="mt-3 text-base leading-7 text-black/60">Вы подтвердили вход в KARIMOFF. Исходная страница завершит вход автоматически.</p>
+              <p className="mt-3 text-base leading-7 text-black/60">Вы подтвердили вход в {BRAND_NAME}. Исходная страница завершит вход автоматически.</p>
               <button
                 type="button"
-                onClick={() => returnToKarimoff(state.returnUrl)}
+                onClick={() => returnToSite(state.returnUrl)}
                 className="mt-7 min-h-12 w-full rounded-lg bg-[#0D001A] px-5 py-3 text-sm font-black text-white transition hover:bg-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#471AFF]"
               >
-                Вернуться в KARIMOFF
+                Вернуться в {BRAND_NAME}
               </button>
             </>
           ) : state.kind === "expired" ? (
             <>
               <CircleAlert className="text-amber-600" size={36} aria-hidden="true" />
               <h1 className="mt-5 text-3xl font-black leading-tight">Время входа истекло</h1>
-              <p className="mt-3 text-base leading-7 text-black/60">Вернитесь в KARIMOFF и начните вход через MAX заново.</p>
+              <p className="mt-3 text-base leading-7 text-black/60">Вернитесь в {BRAND_NAME} и начните вход через MAX заново.</p>
             </>
           ) : state.kind === "technical_error" ? (
             <>

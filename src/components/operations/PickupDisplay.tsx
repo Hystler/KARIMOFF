@@ -1,5 +1,6 @@
 "use client";
 
+import { BRAND_NAME } from "@/lib/brand";
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "framer-motion";
 import { BellRing, Clock3, Volume2, VolumeX, Wifi, WifiOff } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -113,7 +114,7 @@ export function PickupDisplay({
         <div className="min-w-0">
           <div className="flex items-center gap-3">
             <span className="h-3 w-3 rounded-full bg-[#FB670A]" aria-hidden="true" />
-            <p className="flex items-center gap-1.5 truncate text-xs font-black uppercase text-white/55"><BrandWordmark inverse size="sm" /><span>{location.name.toLocaleUpperCase("ru-RU") === "KARIMOFF" ? "Табло" : `· ${location.name}`}</span></p>
+            <p className="flex items-center gap-1.5 truncate text-xs font-black uppercase text-white/55"><BrandWordmark inverse size="sm" /><span>{location.name.toLocaleUpperCase("ru-RU") === BRAND_NAME ? "Табло" : `· ${location.name}`}</span></p>
           </div>
           <h1 className="mt-1 truncate text-2xl font-black sm:text-3xl">Ваш заказ</h1>
         </div>

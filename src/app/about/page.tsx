@@ -1,3 +1,4 @@
+import { BRAND_NAME } from "@/lib/brand";
 import { PageHero } from "@/components/PageHero";
 import { getSiteSettings } from "@/lib/settings";
 
@@ -23,7 +24,7 @@ export default async function AboutPage() {
     <main className="bg-karimoff-cream text-karimoff-black">
       <PageHero
         eyebrow="О нас"
-        title="Почему люди возвращаются в KARIMOFF?"
+        title={`Почему люди возвращаются в ${BRAND_NAME}?`}
         subtitle="Мы строим бургерную на простом принципе: хороший продукт, стабильный вкус и уважение к каждому гостю."
         imageUrl={settings.about_hero_image_url}
         objectPosition="center"
@@ -60,7 +61,7 @@ export default async function AboutPage() {
         <div className="mb-7 max-w-3xl">
           <p className="text-sm font-semibold text-karimoff-orange-contrast">Три принципа</p>
           <h2 className="mt-3 text-balance text-2xl font-black leading-[1.15] sm:text-3xl">
-            На этом построен KARIMOFF
+            На этом построен {BRAND_NAME}
           </h2>
         </div>
         <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
@@ -95,7 +96,7 @@ export default async function AboutPage() {
               приготовления, чистоте, сервису и стабильности качества.
             </p>
             <p>
-              Когда человек выбирает KARIMOFF второй раз, мы понимаем, что
+              Когда человек выбирает {BRAND_NAME} второй раз, мы понимаем, что
               движемся в правильном направлении.
             </p>
           </div>
@@ -106,7 +107,7 @@ export default async function AboutPage() {
         <div className="rounded-lg bg-karimoff-black p-5 text-white shadow-[0_20px_56px_rgba(18,18,20,0.16)] sm:p-8">
           <div className="mb-5 h-1.5 w-14 rounded-full bg-karimoff-orange" />
           <p className="max-w-4xl text-balance text-xl font-black leading-[1.28] sm:text-3xl">
-            KARIMOFF — сеть бургерных, построенная на простом принципе:
+            {BRAND_NAME} — сеть бургерных, построенная на простом принципе:
             хорошая еда, нормальная цена и уважение к каждому гостю.
           </p>
         </div>

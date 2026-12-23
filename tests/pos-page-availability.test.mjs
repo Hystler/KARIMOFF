@@ -119,6 +119,7 @@ test("PG17 terminal listing resolves joined timestamp columns under runtime SELE
       "server-only": {},
       "node:crypto": { createHmac, randomBytes, randomInt },
       "@/lib/staging-ui-mode": { isStagingUiMode: () => false },
+      "@/lib/brand": { BRAND_NAME: "ACORE" },
       "@/lib/postgres/server": { getPostgresSql: () => sql }
     }, { env: { EVOTOR_TERMINAL_BRIDGE_ENABLED: "true", EVOTOR_TERMINAL_BRIDGE_SECRET: "synthetic-test-key-not-a-real-secret" } });
     await assert.rejects(sql`select device.id from evotor_terminal_devices device

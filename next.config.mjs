@@ -58,6 +58,7 @@ const maxMiniAppContentSecurityPolicy = buildContentSecurityPolicy({ maxMiniApp:
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  devIndicators: false,
   output: process.env.VERCEL ? undefined : "standalone",
   experimental: {
     serverActions: {

@@ -17,16 +17,16 @@ export function Hero({ imageUrl, title, subtitle }: HeroProps) {
     <section className="relative mt-[68px] w-full overflow-hidden bg-karimoff-black sm:mt-[74px]">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
-        src={imageUrl || "/assets/hero/rustam-package.webp?v=09b580ad0927"}
-        alt="KARIMOFF на кухне"
-        width={2400}
-        height={1200}
+        src={imageUrl || "/assets/hero/acore-kitchen.webp?v=92aa72c85c34"}
+        alt=""
+        width={1774}
+        height={887}
         loading="eager"
         fetchPriority="high"
         decoding="async"
-        className="absolute inset-0 h-full w-full object-cover object-[58%_center] sm:object-[55%_center] lg:object-center"
+        className={`absolute inset-0 h-full w-full object-cover object-[58%_center] sm:object-[55%_center] ${imageUrl ? "lg:object-center" : "lg:object-[center_60%]"}`}
       />
-      <div className="hero-overlay absolute inset-0 bg-[linear-gradient(90deg,rgba(18,18,20,0.78)_0%,rgba(18,18,20,0.56)_42%,rgba(18,18,20,0.24)_100%),linear-gradient(180deg,rgba(18,18,20,0.16)_0%,rgba(18,18,20,0.42)_100%)]" />
+      <div className="hero-overlay absolute inset-0 bg-[linear-gradient(90deg,rgba(18,18,20,0.78)_0%,rgba(18,18,20,0.56)_42%,rgba(18,18,20,0.12)_76%),linear-gradient(180deg,rgba(18,18,20,0.16)_0%,rgba(18,18,20,0.25)_100%)]" />
       <div className="absolute inset-x-0 bottom-0 h-1 bg-karimoff-orange" />
 
       <div className="container-page relative flex min-h-[340px] items-center py-7 sm:min-h-[370px] sm:py-9 lg:min-h-[390px]">

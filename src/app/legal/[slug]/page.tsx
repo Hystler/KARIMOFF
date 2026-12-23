@@ -1,3 +1,4 @@
+import { BRAND_NAME } from "@/lib/brand";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { LegalPage } from "@/components/legal/LegalPage";
@@ -16,7 +17,7 @@ export async function generateMetadata({
   const document = legalDocuments[slug];
 
   return document
-    ? { title: `${document.title} | KARIMOFF`, description: document.subtitle }
+    ? { title: `${document.title} | ${BRAND_NAME}`, description: document.subtitle }
     : {};
 }
 

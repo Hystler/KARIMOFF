@@ -4,7 +4,7 @@ import { dirname, resolve } from "node:path";
 import { hash } from "bcryptjs";
 
 const outputArgument = process.argv.find((argument) => argument.startsWith("--output="));
-const outputPath = resolve(outputArgument?.slice("--output=".length) || "KARIMOFF-admin-reset.env");
+const outputPath = resolve(outputArgument?.slice("--output=".length) || "ACORE-admin-reset.env");
 
 try {
   await stat(outputPath);

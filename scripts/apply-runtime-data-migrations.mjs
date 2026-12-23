@@ -90,7 +90,7 @@ async function applyLogicalExtras(transaction) {
   if (missing.length) throw new Error(`Ingredients for logical extras are missing: ${[...new Set(missing)].join(", ")}`);
 
   await transaction`update public.product_modifier_groups set is_active=false,updated_at=now()
-    where name='Допы KARIMOFF' and product_id=any(${configuredProducts.map(product => product.id)}::uuid[])`;
+    where name='Допы ACORE' and product_id=any(${configuredProducts.map(product => product.id)}::uuid[])`;
   await transaction`update public.product_ingredients set is_extra_available=false
     where product_id=any(${configuredProducts.map(product => product.id)}::uuid[]) and is_extra_available`;
 

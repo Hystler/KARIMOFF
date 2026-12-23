@@ -863,6 +863,20 @@ migrations.push({
   }
 });
 migrations.push({
+  name: "20261216000100_acore_display_names",
+  applied: async (sql) => {
+    // The column default is set in the same transaction as the content updates.
+    // An owner may change the actual site name at any time.
+    const [row] = await sql`
+      select pg_get_expr(d.adbin, d.adrelid) = quote_literal('ACORE') || '::text' as applied
+      from pg_attrdef d
+      join pg_attribute a on a.attrelid = d.adrelid and a.attnum = d.adnum
+      where d.adrelid = to_regclass('public.site_settings') and a.attname = 'site_name'
+    `;
+    return Boolean(row?.applied);
+  }
+});
+migrations.push({
   name: "20261217000100_add_production_recipe_portions",
   applied: async (sql) => {
     const [row] = await sql`
@@ -876,6 +890,85 @@ migrations.push({
       ) as portions_check
     `;
     return Boolean(row?.save_recipe && row?.portions_check);
+  }
+});
+migrations.push({
+  name: "20261222000100_add_dining_reservations",
+  applied: async (sql) => {
+    const [row] = await sql`
+      select to_regclass('public.dining_rooms') is not null
+         and to_regclass('public.dining_tables') is not null
+         and to_regclass('public.dining_reservations') is not null
+         and exists (
+           select 1 from pg_constraint
+           where conrelid = to_regclass('public.dining_assignments')
+             and conname = 'dining_no_double_booking'
+         ) as ready
+    `;
+    return Boolean(row?.ready);
+  }
+});
+migrations.push({
+  name: "20261223000100_freeze_analytics_cost",
+  applied: async (sql) => {
+    const [objects] = await sql`
+      select
+        to_regclass('public.analytics_cost_history_start') is not null as history_start,
+        to_regclass('public.analytics_food_cost_catalog_history') is not null as catalog_history,
+        to_regclass('public.analytics_sale_food_costs') is not null as sale_snapshots,
+        to_regprocedure('public.analytics_ingredient_cost_at(uuid,timestamptz)') is not null as ingredient_history,
+        exists (select 1 from pg_trigger where tgrelid = to_regclass('public.order_items')
+          and tgname = 'analytics_freeze_native_food_cost' and tgenabled = 'O') as native_trigger,
+        exists (select 1 from pg_trigger where tgrelid = to_regclass('public.evotor_receipt_items')
+          and tgname = 'analytics_freeze_evotor_food_cost' and tgenabled = 'O') as receipt_trigger
+    `;
+    if (!(objects?.history_start && objects?.catalog_history && objects?.sale_snapshots
+      && objects?.ingredient_history && objects?.native_trigger && objects?.receipt_trigger)) return false;
+    // The optional public-only staging role cannot read sales/cost evidence.
+    if (process.env.STAGING_UI_MODE === "true") return true;
+    const [state] = await sql`
+      select exists(select 1 from public.analytics_cost_history_start) as activated,
+        (select count(distinct (parent_key, entity_key)) >= 41
+          from public.analytics_food_cost_catalog_history where kind = 'evotor_identity') as rules
+    `;
+    return Boolean(state?.activated && state?.rules);
+  }
+});
+migrations.push({
+  name: "20261223000200_visit_receipts",
+  applied: async (sql) => {
+    const [row] = await sql`
+      select to_regclass('public.dining_visit_receipts') is not null
+         and to_regclass('public.dining_visit_sales') is not null
+         and to_regclass('public.dining_paid_sales') is not null
+         and to_regclass('public.dining_linked_receipts') is not null
+         and exists (select 1 from pg_trigger where tgrelid = to_regclass('public.dining_visit_receipts')
+           and tgname = 'dining_visit_receipt_validate' and tgenabled = 'O') as ready
+    `;
+    return Boolean(row?.ready);
+  }
+});
+migrations.push({
+  name: "20261223000300_forecast_goals",
+  applied: async (sql) => {
+    const [row] = await sql`
+      select count(*) = 3 as ready from pg_attribute
+      where attrelid = to_regclass('public.analytics_profit_goals') and not attisdropped
+        and attname in ('month_start','target_profit','updated_at')
+    `;
+    return Boolean(row?.ready);
+  }
+});
+migrations.push({
+  name: "20261223000400_menu_availability_history",
+  applied: async (sql) => {
+    const [row] = await sql`
+      select to_regclass('public.analytics_menu_pauses') is not null
+         and to_regclass('public.analytics_menu_pauses_open') is not null
+         and exists (select 1 from pg_trigger where tgrelid = to_regclass('public.products')
+           and tgname = 'analytics_record_menu_pause' and tgenabled = 'O') as ready
+    `;
+    return Boolean(row?.ready);
   }
 });
 const readOnly = process.env.RUNTIME_MIGRATIONS_READ_ONLY === "true";

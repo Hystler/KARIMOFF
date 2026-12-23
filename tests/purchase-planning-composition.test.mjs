@@ -237,7 +237,7 @@ test("PostgreSQL: composition join matches canonical quantity/revenue, snapshots
       union all select 'excluded', false, true, '2026-09-18T12:00:00Z'
       union all select 'outside', true, true, '2026-09-17T20:59:59Z'
     ), fixture_analytics_sale_items as (
-      select sale_id, null::uuid product_id, 'synthetic'::text product_name, 2::numeric quantity, 100::numeric net_revenue,
+      select sale_id, null::uuid product_id, 'synthetic'::text product_name, 2::numeric quantity, 100::numeric net_revenue, 100::numeric gross_amount,
         case when sale_id='web' then 'web' else 'pos_evotor' end source, 'unmapped'::text mapping_status,
         case when sale_id='return' then 'refund' else 'sale' end operation_type, '00000000-0000-4000-8000-000000000001'::uuid source_record_id
       from fixture_canonical_analytics_sales

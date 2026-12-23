@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { BRAND_SLUG } from "@/lib/brand";
 import { getDefaultDeliveryLocationId } from "@/lib/delivery/address-whitelist";
 import { getPostgresSql } from "@/lib/postgres/server";
 import { isStagingFixtureMode } from "@/lib/staging-ui-mode";
@@ -43,7 +44,7 @@ export async function GET() {
     }, {
       headers: {
         "Cache-Control": "public, max-age=300, s-maxage=300",
-        "Content-Disposition": "attachment; filename=karimoff-openstreetmap-delivery-addresses.json"
+        "Content-Disposition": `attachment; filename=${BRAND_SLUG}-openstreetmap-delivery-addresses.json`
       }
     });
   } catch {

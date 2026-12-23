@@ -1,3 +1,4 @@
+import { BRAND_NAME, BRAND_SLUG } from "@/lib/brand";
 import { Download, QrCode, RotateCcw, ShieldCheck, WalletCards } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -26,7 +27,7 @@ export default async function LoyaltyCardPage() {
       <main className="min-h-dvh bg-karimoff-cream pt-24 text-karimoff-black sm:pt-28">
         <section className="container-page pb-16">
           <div className="mx-auto max-w-2xl rounded-lg border border-karimoff-line bg-white p-7 shadow-card sm:p-10">
-            <p className="text-sm font-bold text-karimoff-orange-contrast">KARIMOFF Bonus</p>
+            <p className="text-sm font-bold text-karimoff-orange-contrast">{BRAND_NAME} Bonus</p>
             <h1 className="mt-3 text-3xl font-black">Присоединиться к программе лояльности</h1>
             <p className="mt-4 text-sm leading-6 text-karimoff-muted">Участие добровольное. Нажимая кнопку, вы принимаете действующую версию <Link href="/legal/loyalty" className="font-bold text-karimoff-orange-contrast">правил программы</Link>. Выбор сохранится в профиле и не будет повторно запрашиваться для каждого заказа.</p>
             <form action={joinLoyaltyAction} className="mt-6"><button className="public-button-primary px-6">Присоединиться и принять правила</button></form>
@@ -69,7 +70,7 @@ export default async function LoyaltyCardPage() {
                 </div>
               </div>
               <div data-loyalty-qr className="order-1 mx-auto w-full max-w-[256px] rounded-lg p-3 sm:order-2" style={{ backgroundColor: "#FFFFFF" }}>
-                <Image src="/api/loyalty/card/qr" width={520} height={520} unoptimized alt="QR-код карты гостя KARIMOFF" className="aspect-square h-auto w-full" />
+                <Image src="/api/loyalty/card/qr" width={520} height={520} unoptimized alt={`QR-код карты гостя ${BRAND_NAME}`} className="aspect-square h-auto w-full" />
               </div>
             </div>
             <p className="px-4 pb-4 text-sm leading-5 text-white/70 sm:px-6 sm:pb-6">Покажите QR кассиру до оплаты.</p>
@@ -78,7 +79,7 @@ export default async function LoyaltyCardPage() {
           <aside className="space-y-5">
             <section className="rounded-lg border border-karimoff-line bg-white p-5 shadow-card">
               <div className="flex items-start gap-3"><span className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-karimoff-soft text-karimoff-orange-contrast"><QrCode size={22} /></span><div><h2 className="text-xl font-black">Всегда под рукой</h2><p className="mt-2 text-sm leading-6 text-karimoff-muted">Откройте карту на телефоне или сохраните QR. На кассе достаточно показать код.</p></div></div>
-              <a href="/api/loyalty/card/qr?download=1" download={`karimoff-${card.publicCode}.svg`} className="public-button-secondary mt-5 w-full px-5"><Download size={18} />Скачать QR</a>
+              <a href="/api/loyalty/card/qr?download=1" download={`${BRAND_SLUG}-${card.publicCode}.svg`} className="public-button-secondary mt-5 w-full px-5"><Download size={18} />Скачать QR</a>
             </section>
 
             {wallet.apple || wallet.google ? (

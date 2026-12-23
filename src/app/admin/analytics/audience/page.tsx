@@ -32,20 +32,18 @@ export default async function AudiencePage({ searchParams }: PageProps) {
     <main className="admin-content admin-content-wide analytics-page">
       <header className="admin-heading analytics-heading">
         <div>
-          <p className="admin-eyebrow">CRM-аналитика</p>
-          <h1>Целевая аудитория</h1>
-          <p>Кто возвращается, что выбирает и с кем KARIMOFF уже может поддерживать связь.</p>
+          <h1>Гости и повторные визиты</h1>
         </div>
-        <div className="analytics-heading-actions"><span><UsersRound size={16} />Период активности: {dashboard.rangeLabel}</span></div>
+        <div className="analytics-heading-actions"><span><UsersRound size={16} />{dashboard.rangeLabel}</span></div>
       </header>
 
-      <AnalyticsSubnav active="audience" />
+      <AnalyticsSubnav restricted={scope.role === "manager"} active="audience" />
       <AnalyticsFilterBar filters={filters} options={options} />
 
-      <div className="analytics-scope-note">
+      {scope.role === "manager" && <div className="analytics-scope-note">
         <ShieldCheck size={16} />
-        <span>{scope.role === "manager" ? "Аудитория ограничена разрешёнными точками" : "Доступна аудитория всей сети"}</span>
-      </div>
+        <span>Показаны только назначенные точки</span>
+      </div>}
 
       <AudienceAnalytics dashboard={dashboard} />
     </main>

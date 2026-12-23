@@ -1,3 +1,4 @@
+import { BRAND_NAME } from "@/lib/brand";
 import { ArrowLeft, Link2, ShieldCheck, Unlink2 } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -44,7 +45,7 @@ export default async function EvotorReconciliationPage({
       <header className="admin-heading">
         <div className="max-w-3xl">
           <Link href="/admin/integrations/evotor" className="mb-4 inline-flex items-center gap-2 text-sm font-bold text-karimoff-muted hover:text-karimoff-orange">
-            <ArrowLeft size={16} /> Эвотор
+            <ArrowLeft size={16} /> Кассовые терминалы
           </Link>
           <p className="admin-eyebrow">Защита от дублей</p>
           <h1>Сопоставление продаж</h1>
@@ -67,7 +68,7 @@ export default async function EvotorReconciliationPage({
           </div>
           <div className="mt-6 grid gap-4">
             <label className="admin-field">
-              Заказ KARIMOFF
+              Заказ {BRAND_NAME}
               <select name="order_id" required defaultValue="">
                 <option value="" disabled>Выберите заказ</option>
                 {workspace.orders.map((order) => (
@@ -78,7 +79,7 @@ export default async function EvotorReconciliationPage({
               </select>
             </label>
             <label className="admin-field">
-              Чек Эвотор
+              Кассовый чек
               <select name="receipt_id" required defaultValue="">
                 <option value="" disabled>Выберите чек</option>
                 {workspace.receipts.map((receipt) => (
@@ -99,7 +100,7 @@ export default async function EvotorReconciliationPage({
           <h2 className="mt-4 text-lg font-black">Что изменится</h2>
           <ul className="mt-3 grid gap-2 text-sm leading-6 text-karimoff-muted">
             <li>Продажа будет учитываться в аналитике один раз.</li>
-            <li>Чек Эвотор и заказ останутся без изменений.</li>
+            <li>Кассовый чек и заказ останутся без изменений.</li>
             <li>Склад повторно списан не будет.</li>
           </ul>
         </aside>

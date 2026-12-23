@@ -1,3 +1,5 @@
+import { BRAND_NAME } from "@/lib/brand";
+import { PUBLIC_ORIGIN } from "@/lib/public-origin";
 import type { Metadata } from "next";
 import { Manrope, Rubik } from "next/font/google";
 import { SiteChrome } from "@/components/SiteChrome";
@@ -5,10 +7,10 @@ import { getSiteSettings } from "@/lib/settings";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "KARIMOFF | Бургерная",
+  title: `${BRAND_NAME} | Меню и заказ`,
   description:
-    "KARIMOFF — бургерная с ресторанным вкусом по цене обычного перекуса.",
-  metadataBase: new URL("https://karimoff.site"),
+    `Меню ${BRAND_NAME}, состав блюд, цены и оформление заказа.`,
+  metadataBase: new URL(PUBLIC_ORIGIN),
   alternates: { canonical: "/" }
 };
 

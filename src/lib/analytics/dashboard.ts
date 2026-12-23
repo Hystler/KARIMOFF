@@ -13,8 +13,8 @@ import {
   getAnalyticsGranularity,
   getComparisonRange
 } from "./periods";
-import { buildItemWhere, buildSalesWhere, buildScopeWhere, offsetPlaceholders } from "./query";
-import { PRODUCT_FOOD_COST_CTE, SALE_FOOD_COST_JOIN } from "./sale-food-cost";
+import { buildItemWhere, buildSalesWhere, buildScopeWhere, locationProjection, offsetPlaceholders } from "./query";
+import { getSaleFoodCostSql } from "./sale-food-cost";
 import type {
   AnalyticsBreakdownRow,
   AnalyticsChannel,
@@ -49,6 +49,7 @@ type MetricRow = {
 type TimelineRow = MetricRow & { bucket: string; source: AnalyticsChannel };
 
 type FoodCostMetricRow = {
+  estimated_turnover?: string | number;
   covered_item_rows: string | number;
   covered_revenue: string | number;
   covered_absolute_revenue: string | number;
@@ -103,7 +104,7 @@ async function getMetricRow(
         coalesce(sum(i.quantity) filter (where s.sale_count_eligible and i.operation_type = 'sale'), 0)::numeric as items,
         coalesce(sum(i.refund_amount), 0)::numeric as refund_amount,
         count(distinct s.sale_id) filter (where i.refund_amount > 0)::integer as refund_count,
-        coalesce(sum(i.discount_amount), 0)::numeric as discounts,
+        coalesce(sum(i.discount_amount) filter (where s.sale_count_eligible and s.discount_data_available and i.operation_type = 'sale'), 0)::numeric as discounts,
         count(distinct s.customer_id) filter (where s.sale_count_eligible and s.customer_id is not null)::integer as customers,
         coalesce(bool_or(s.customer_id is not null), false) as customers_available,
         coalesce(bool_or(s.discount_data_available), false) as discounts_available
@@ -123,7 +124,7 @@ async function getMetricRow(
       coalesce(sum(s.items_count) filter (where s.sale_count_eligible), 0)::numeric as items,
       coalesce(sum(s.refund_amount), 0)::numeric as refund_amount,
       count(*) filter (where s.refund_amount > 0)::integer as refund_count,
-      coalesce(sum(s.discount_amount), 0)::numeric as discounts,
+      coalesce(sum(s.discount_amount) filter (where s.sale_count_eligible and s.discount_data_available), 0)::numeric as discounts,
       count(distinct s.customer_id) filter (where s.sale_count_eligible and s.customer_id is not null)::integer as customers,
       bool_or(s.customer_id is not null) as customers_available,
       bool_or(s.discount_data_available) as discounts_available
@@ -152,11 +153,14 @@ async function getFoodCostMetricRow(
 ) {
   const where = itemFilteredWhere(filters, range, scope);
   const rows = await query<FoodCostMetricRow>(`
-    with ${PRODUCT_FOOD_COST_CTE}
+    with ${getSaleFoodCostSql(filters.foodCostBasis).cte}
     select
       count(*) filter (
         where coalesce(product_cost.is_complete, false)
       )::integer as covered_item_rows,
+      coalesce(sum(abs(i.net_revenue)) filter (
+        where product_cost.cost_basis = 'estimate'
+      ), 0)::numeric as estimated_turnover,
       coalesce(sum(i.net_revenue) filter (
         where coalesce(product_cost.is_complete, false)
       ), 0)::numeric as covered_revenue,
@@ -169,7 +173,7 @@ async function getFoodCostMetricRow(
       coalesce(sum(abs(i.net_revenue)), 0)::numeric as total_revenue
     from public.analytics_sale_items i
     join public.canonical_analytics_sales s on s.sale_id = i.sale_id
-    ${SALE_FOOD_COST_JOIN}
+    ${getSaleFoodCostSql(filters.foodCostBasis).join}
     where ${where.text}
   `, where.values);
   return rows[0] ?? {
@@ -214,7 +218,7 @@ async function getTimelineRows(
         coalesce(sum(i.quantity) filter (where s.sale_count_eligible and i.operation_type = 'sale'), 0)::numeric as items,
         coalesce(sum(i.refund_amount), 0)::numeric as refund_amount,
         count(distinct s.sale_id) filter (where i.refund_amount > 0)::integer as refund_count,
-        coalesce(sum(i.discount_amount), 0)::numeric as discounts,
+        coalesce(sum(i.discount_amount) filter (where s.sale_count_eligible and s.discount_data_available and i.operation_type = 'sale'), 0)::numeric as discounts,
         count(distinct s.customer_id) filter (where s.customer_id is not null)::integer as customers,
         coalesce(bool_or(s.customer_id is not null), false) as customers_available,
         coalesce(bool_or(s.discount_data_available), false) as discounts_available
@@ -238,7 +242,7 @@ async function getTimelineRows(
       coalesce(sum(s.items_count) filter (where s.sale_count_eligible), 0)::numeric as items,
       coalesce(sum(s.refund_amount), 0)::numeric as refund_amount,
       count(*) filter (where s.refund_amount > 0)::integer as refund_count,
-      coalesce(sum(s.discount_amount), 0)::numeric as discounts,
+      coalesce(sum(s.discount_amount) filter (where s.sale_count_eligible and s.discount_data_available), 0)::numeric as discounts,
       count(distinct s.customer_id) filter (where s.customer_id is not null)::integer as customers,
       bool_or(s.customer_id is not null) as customers_available,
       bool_or(s.discount_data_available) as discounts_available
@@ -306,7 +310,8 @@ async function loadAnalyticsFilterOptions(scope: AnalyticsScope): Promise<Analyt
       payment_method: string;
       payment_provider: string;
     }>(`
-      select distinct source, location_id, location_name, terminal_id, terminal_name,
+      select distinct source, ${locationProjection("s").id} as location_id,
+        ${locationProjection("s").name} as location_name, terminal_id, terminal_name,
         employee_id, employee_name, payment_method, payment_provider
       from public.canonical_analytics_sales s
       where ${scopeWhere.text}
@@ -377,6 +382,7 @@ type ProductAggregate = {
   covered_revenue: string | number;
   food_cost: string | number;
   food_cost_complete: boolean;
+  food_cost_estimated: boolean;
 };
 
 async function getProductRows(
@@ -387,14 +393,14 @@ async function getProductRows(
   const where = itemFilteredWhere(filters, range, scope);
   const itemCategory = analyticsCategorySql("i");
   return query<ProductAggregate>(`
-    with ${PRODUCT_FOOD_COST_CTE}
+    with ${getSaleFoodCostSql(filters.foodCostBasis).cte}
     select
       coalesce(i.product_id::text, i.source || ':' || coalesce(i.source_product_id, i.external_source_id)) as product_key,
       i.product_name,
       max(${itemCategory}) as category,
       case when bool_and(product_cost.is_mapped) then 'mapped' else 'unmapped' end as mapping_status,
-      count(distinct i.source)::integer as channel_count,
-      min(i.source) as single_channel,
+      count(distinct s.source)::integer as channel_count,
+      min(s.source) as single_channel,
       coalesce(sum(i.net_quantity), 0)::numeric as quantity,
       coalesce(sum(i.net_revenue), 0)::numeric as revenue,
       count(distinct s.sale_id) filter (where s.sale_count_eligible)::integer as receipts,
@@ -406,10 +412,11 @@ async function getProductRows(
       ), 0)::numeric as food_cost,
       bool_and(
         coalesce(product_cost.is_complete, false)
-      ) as food_cost_complete
+      ) as food_cost_complete,
+      bool_or(product_cost.cost_basis = 'estimate') as food_cost_estimated
     from public.analytics_sale_items i
     join public.canonical_analytics_sales s on s.sale_id = i.sale_id
-    ${SALE_FOOD_COST_JOIN}
+    ${getSaleFoodCostSql(filters.foodCostBasis).join}
     where ${where.text}
     group by 1, 2
   `, where.values);
@@ -448,6 +455,7 @@ async function getProducts(
       grossProfit,
       grossMarginPercent: grossProfit !== null && revenue > 0 ? (grossProfit / revenue) * 100 : null,
       foodCostComplete,
+      foodCostEstimated: Boolean(row.food_cost_estimated),
       averagePrice: safeAverage(revenue, quantity),
       share: totalRevenue > 0 ? (revenue / totalRevenue) * 100 : 0,
       previousRevenue,
@@ -490,7 +498,7 @@ async function getSaleBreakdownRows(
   if (hasItemFilters(filters)) {
     const where = itemFilteredWhere(filters, range, scope);
     const columns = {
-      location: { id: "s.location_id", name: "s.location_name", extra: "true" },
+      location: { ...locationProjection("s"), extra: "true" },
       terminal: { id: "s.terminal_id", name: "s.terminal_name", extra: "s.terminal_id is not null" },
       employee: { id: "s.employee_id", name: "s.employee_name", extra: "s.employee_id is not null" }
     }[field];
@@ -510,7 +518,7 @@ async function getSaleBreakdownRows(
   }
   const where = buildSalesWhere(filters, range, scope, { alias: "s", includedOnly: true });
   const columns = {
-    location: { id: "s.location_id", name: "s.location_name", extra: "true" },
+    location: { ...locationProjection("s"), extra: "true" },
     terminal: { id: "s.terminal_id", name: "s.terminal_name", extra: "s.terminal_id is not null" },
     employee: { id: "s.employee_id", name: "s.employee_name", extra: "s.employee_id is not null" }
   }[field];
@@ -993,10 +1001,12 @@ async function loadAnalyticsDashboard(params: {
         [previousGrossProfit, currentGrossProfit]
       ),
       grossProfitAvailable: number(currentFoodCostMetric.covered_item_rows) > 0,
+      previousProfitAvailable: number(previousFoodCostMetric.covered_item_rows) > 0,
       grossMarginPercent: currentCoveredRevenue > 0
         ? (currentGrossProfit / currentCoveredRevenue) * 100
         : null,
       foodCostCoveragePercent: currentFoodCostCoveragePercent,
+      estimatedCostTurnover: number(currentFoodCostMetric.estimated_turnover),
       sales: metricValue(current.sales, previous.sales, spark("sales")),
       averageOrdersPerDay: metricValue(currentOrdersPerDay, previousOrdersPerDay, spark("sales")),
       averageReceiptsPerDay: metricValue(

@@ -3,7 +3,7 @@ import "server-only";
 import { getPostgresSql } from "@/lib/postgres/server";
 import { analyticsCategorySql } from "./categories";
 import { getAnalyticsFilterOptions } from "./dashboard";
-import { buildSalesWhere } from "./query";
+import { buildSalesWhere, buildScopeWhere, offsetPlaceholders } from "./query";
 import type {
   AnalyticsFilters,
   AnalyticsRange,
@@ -98,18 +98,14 @@ export async function getAnalyticsSaleDetail(params: {
   scope: AnalyticsScope;
 }): Promise<AnalyticsSaleDetail | null> {
   const { saleId, scope } = params;
-  const locationCondition = scope.locationIds === null
-    ? { text: "true", values: [] as unknown[] }
-    : scope.locationIds.length
-      ? { text: "s.location_id = any($2::text[])", values: [scope.locationIds] as unknown[] }
-      : { text: "false", values: [] as unknown[] };
+  const locationCondition = buildScopeWhere(scope);
   const values = [saleId, ...locationCondition.values];
   const sql = getPostgresSql();
   const sales = await sql.unsafe<SaleDatabaseRow[]>(`
     select s.*, o.delivery_type, o.delivery_status, o.delivery_fee
     from public.canonical_analytics_sales s
     left join public.orders o on s.sale_id = 'web:' || o.id::text
-    where s.sale_id = $1 and ${locationCondition.text}
+    where s.sale_id = $1 and ${offsetPlaceholders(locationCondition.text, 1)}
     limit 1
   `, values as never[]);
   const row = sales[0];

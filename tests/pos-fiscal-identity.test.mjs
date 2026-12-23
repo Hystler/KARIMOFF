@@ -288,7 +288,7 @@ test('selected online device is required; no last-seen fallback or parallel task
   assert.match(payments, /where bridge\.id = \$\{input\.terminalDeviceId\}::uuid/);
   assert.doesNotMatch(payments, /order by last_seen_at desc/);
   assert.match(payments, /Касса занята/);
-  assert.match(payments, /Касса не сопоставлена с облачным устройством Эвотор/);
+  assert.match(payments, /Касса не сопоставлена с облачным устройством\. Настройте привязку в админке\./);
   assert.match(payments, /where device_id = \$\{deviceId\}::uuid and status = 'queued'/);
   const ui = read('src/components/operations/PosWorkspace.tsx');
   assert.match(ui, /availableTerminals\.length === 1/);

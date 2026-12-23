@@ -36,6 +36,7 @@ export type TreemapMetric = "revenue" | "items" | "gross_profit";
 export type CalendarMetric = "revenue" | "sales" | "average_check";
 
 export type AnalyticsFilters = {
+  foodCostBasis?: "historical" | "current";
   period: AnalyticsPeriodKey;
   dateFrom: string | null;
   dateTo: string | null;
@@ -101,8 +102,10 @@ export type AnalyticsKpis = {
   foodCost: KpiValue;
   grossProfit: KpiValue;
   grossProfitAvailable: boolean;
+  previousProfitAvailable?: boolean;
   grossMarginPercent: number | null;
   foodCostCoveragePercent: number;
+  estimatedCostTurnover?: number;
   sales: KpiValue;
   averageOrdersPerDay: KpiValue;
   averageReceiptsPerDay: KpiValue;
@@ -148,6 +151,7 @@ export type AnalyticsProductRow = {
   grossProfit: number | null;
   grossMarginPercent: number | null;
   foodCostComplete: boolean;
+  foodCostEstimated?: boolean;
   averagePrice: number;
   share: number;
   previousRevenue: number;
@@ -233,6 +237,7 @@ export type AnalyticsTreemapItem = {
   quantity: number;
   grossProfit: number | null;
   foodCostComplete: boolean;
+  foodCostEstimated?: boolean;
   share: number;
   mappingStatus: "mapped" | "unmapped";
 };

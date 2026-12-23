@@ -1,3 +1,4 @@
+import { BRAND_SLUG } from "@/lib/brand";
 import { getCurrentCustomer } from "@/lib/customer-auth";
 import { ensureLoyaltyAccount } from "@/lib/loyalty";
 import { ensureLoyaltyCard } from "@/lib/loyalty-card";
@@ -27,7 +28,7 @@ export async function GET() {
   return new Response(new Uint8Array(pass), {
     headers: {
       "Cache-Control": "private, no-store",
-      "Content-Disposition": `attachment; filename="karimoff-${card.publicCode}.pkpass"`,
+      "Content-Disposition": `attachment; filename="${BRAND_SLUG}-${card.publicCode}.pkpass"`,
       "Content-Type": "application/vnd.apple.pkpass",
       "X-Content-Type-Options": "nosniff"
     }

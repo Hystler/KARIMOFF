@@ -1,3 +1,4 @@
+import { BRAND_NAME } from "@/lib/brand";
 import { LeadForm } from "@/components/LeadForm";
 import { MenuCategoryRail } from "@/components/MenuCategoryRail";
 import { PageHero } from "@/components/PageHero";
@@ -34,9 +35,9 @@ export default async function MenuPage({ searchParams }: MenuPageProps) {
   return (
     <main>
       <PageHero
-        eyebrow="Меню KARIMOFF"
+        eyebrow={`Меню ${BRAND_NAME}`}
         title="Попробуй реально вкусный фастфуд"
-        subtitle="Регистрируйтесь, делайте заказ и получайте бонусы от Karimoff"
+        subtitle={`Оформляйте заказы и получайте бонусы от ${BRAND_NAME}`}
         imageUrl={settings.menu_hero_image_url}
         objectPosition="center"
       />

@@ -1,14 +1,17 @@
 "use client";
 
+import { BRAND_NAME } from "@/lib/brand";
 import { useActionState, useCallback, useEffect, useMemo, useState } from "react";
 import { BrandWordmark } from "@/components/Logo";
 import styles from "./PosWorkspace.module.css";
 import {
+  Armchair,
   CheckCircle2,
   ChevronDown,
   ChefHat,
   CirclePlus,
   CreditCard,
+  LayoutGrid,
   Minus,
   Pencil,
   Plus,
@@ -91,6 +94,7 @@ export function PosWorkspace({
   initialLocationId,
   initialIdempotencyKey,
   staffName,
+  showOverview,
   testMode,
   paymentsEnabled,
   initialPayment
@@ -101,6 +105,7 @@ export function PosWorkspace({
   initialLocationId: string;
   initialIdempotencyKey: string;
   staffName: string;
+  showOverview: boolean;
   testMode: boolean;
   paymentsEnabled: boolean;
   initialPayment: TerminalPaymentView | null;
@@ -304,7 +309,7 @@ export function PosWorkspace({
       <header className="sticky top-0 z-30 border-b border-white/10 bg-[#121214] text-white shadow-lg">
         <div className="mx-auto flex min-h-14 max-w-[1800px] items-center justify-between gap-3 px-4">
           <div className="flex min-w-0 items-center gap-3">
-            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-[#FB670A]">
+            <span className="hidden h-11 w-11 shrink-0 place-items-center rounded-lg bg-[#FB670A] sm:grid">
               <ShoppingBag size={23} aria-hidden="true" />
             </span>
             <div className="min-w-0">
@@ -315,10 +320,22 @@ export function PosWorkspace({
               <p className="truncate text-xs text-white/55">{staffName} · касса</p>
             </div>
           </div>
-          <div className="flex flex-wrap gap-2"><a href="/admin" className="inline-flex min-h-9 items-center rounded-md border border-white/15 px-3 text-sm font-bold">Обзор</a><a href="/kitchen" className="inline-flex min-h-9 items-center gap-2 rounded-md border border-white/15 px-3 text-sm font-bold transition hover:border-[#FB670A] hover:text-[#FF9A5C]">
-            <ChefHat size={19} />
-            <span className="hidden sm:inline">Открыть кухню</span>
-          </a></div>
+          <nav className="flex shrink-0 gap-2" aria-label="Рабочие разделы">
+            {showOverview && <a href="/admin" aria-label="Обзор" title="Обзор" className="inline-flex min-h-10 items-center rounded-lg border border-white/15 px-3 text-sm font-bold hover:border-[#FB670A]">
+              <LayoutGrid size={19} className="sm:hidden" />
+              <span className="hidden sm:inline">Обзор</span>
+            </a>}
+            <a href={`/admin/reservations?point=${encodeURIComponent(locationId)}`} target="_blank" rel="noopener noreferrer"
+              aria-label="Зал и брони, новая вкладка" title="Зал и брони, новая вкладка"
+              className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-white/15 px-3 text-sm font-bold hover:border-[#FB670A] hover:text-[#FF9A5C]">
+              <Armchair size={19} />
+              <span className="hidden sm:inline">Зал и брони</span>
+            </a>
+            <a href="/kitchen" aria-label="Открыть кухню" className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-white/15 px-3 text-sm font-bold transition hover:border-[#FB670A] hover:text-[#FF9A5C]">
+              <ChefHat size={19} />
+              <span className="hidden sm:inline">Открыть кухню</span>
+            </a>
+          </nav>
         </div>
       </header>
 
@@ -438,7 +455,7 @@ export function PosWorkspace({
               {availableTerminals.length > 1 || (terminalId && !selectedTerminalId && availableTerminals.length > 0) ? <label className="block"><span className="mb-1.5 block text-xs font-black text-black/60">Касса для оплаты</span><select value={selectedTerminalId} onChange={(event) => setTerminalId(event.target.value)} className="min-h-12 w-full rounded-lg border border-black/10 bg-white px-4 text-base font-bold"><option value="">Выберите кассу</option>{availableTerminals.map((device) => <option key={device.id} value={device.id}>{device.label}</option>)}</select></label> : null}
               <input type="hidden" name="terminal_device_id" value={selectedTerminalId} />
               {recoveryPayment ? <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm font-bold text-amber-950"><p>Есть незавершённая операция {recoveryPayment.displayNumber || recoveryPayment.orderId}. Проверьте её результат до повторной оплаты этого заказа.</p><button type="button" onClick={() => setPayment(recoveryPayment)} className="mt-2 underline underline-offset-2">Открыть состояние операции</button></div> : null}
-              {!availableTerminals.length ? <p className="text-sm font-bold text-amber-800">{onlineTerminals.some((device) => device.isBusy) ? "Касса занята. Сначала завершите предыдущую операцию или выберите другую точку." : onlineTerminals.length ? "Касса не сопоставлена с облачным устройством Эвотор. Настройте привязку в админке." : "Нет кассы на связи. Откройте KARIMOFF Bridge на Эвоторе."}</p> : null}
+              {!availableTerminals.length ? <p className="text-sm font-bold text-amber-800">{onlineTerminals.some((device) => device.isBusy) ? "Касса занята. Сначала завершите предыдущую операцию или выберите другую точку." : onlineTerminals.length ? "Касса не сопоставлена с облачным устройством. Настройте привязку в админке." : `Нет кассы на связи. Откройте ${BRAND_NAME} Bridge на кассовом терминале.`}</p> : null}
               <div className="flex items-center justify-between text-lg font-black"><span>Итого</span><span className="text-2xl tabular-nums text-[#D95405]">{formatRub(total)} ₽</span></div>
               {terminalMessage || state.status !== "idle" ? <div role="status" aria-live="polite" className={`rounded-lg px-4 py-3 text-sm font-bold ${state.status === "error" || terminalMessage.startsWith("Оплата не прошла") ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-800"}`}>{state.status === "success" && !terminalMessage ? <CheckCircle2 className="mr-2 inline" size={18} /> : null}{terminalMessage || state.message}</div> : null}
               <button type="submit" disabled={!itemCount || pending || Boolean(payment) || testMode || !paymentsEnabled || !selectedTerminalId} className="inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-lg bg-[#FB670A] px-5 text-base font-black text-[#121214] shadow-[0_14px_32px_rgba(251,103,10,0.28)] transition active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40"><CreditCard size={21} />{pending ? "Отправляем на терминал…" : testMode ? "Оплата отключена в тестовом режиме" : !paymentsEnabled ? "Оплата через терминал пока отключена" : !selectedTerminalId ? onlineTerminals.length && !availableTerminals.length ? "Касса занята" : "Выберите свободную кассу" : "Перейти к оплате"}</button>
@@ -450,13 +467,13 @@ export function PosWorkspace({
       {payment ? (
         <div className="fixed inset-0 z-[70] grid place-items-center bg-black/60 p-4" role="presentation">
           <section role="dialog" aria-modal="true" aria-labelledby="terminal-payment-title" className="w-full max-w-lg rounded-2xl bg-white p-5 shadow-2xl sm:p-7">
-            <p className="text-xs font-black uppercase tracking-wide text-[#C94F05]">Оплата через Эвотор</p>
+            <p className="text-xs font-black uppercase tracking-wide text-[#C94F05]">Оплата через кассовый терминал</p>
             <h2 id="terminal-payment-title" className="mt-2 text-2xl font-black">
               {payment.status === "unknown" ? "Проверьте терминал" : payment.status === "fiscal_pending" ? "Оплата прошла, ожидаем подтверждение чека" : payment.status === "queued" ? "Отправляем заказ на кассу" : "Ожидаем оплату"}
             </h2>
             <p className="mt-2 text-sm font-semibold leading-6 text-black/65">
               Заказ {payment.displayNumber || "создан"} · {formatRub(payment.amount)} ₽.
-              {payment.status === "queued" ? " Приложение KARIMOFF Bridge должно быть открыто на терминале." : null}
+              {payment.status === "queued" ? ` Приложение ${BRAND_NAME} Bridge должно быть открыто на терминале.` : null}
               {payment.status === "processing" ? " Заказ будет передан на кухню после подтверждения оплаты и чека." : null}
               {payment.status === "fiscal_pending" ? " Повторно оплачивать нельзя. Кухня получит заказ после подтверждения фискальных реквизитов." : null}
               {payment.status === "unknown" ? " Результат оплаты не подтвердился. Не запускайте оплату повторно, пока не проверите состояние кассы." : null}
@@ -465,14 +482,14 @@ export function PosWorkspace({
               <div className="mt-5 space-y-3 rounded-xl border border-amber-300 bg-amber-50 p-4">
                 <p className="text-sm font-bold leading-5 text-amber-950">{String(payment.result.details || "Проверьте, прошла ли оплата и выдан ли фискальный чек.")}</p>
                 <label className="block text-sm font-bold text-black/70">
-                  ID импортированного документа Эвотор (после проверки оплаты и чека)
+                  ID импортированного кассового документа (после проверки оплаты и чека)
                   <input value={receiptReference} onChange={(event) => setReceiptReference(event.target.value.slice(0, 128))} maxLength={128} className="mt-2 min-h-12 w-full rounded-lg border border-black/15 bg-white px-3 text-base font-semibold outline-none focus:border-[#FB670A]" />
                 </label>
                 {([['storageNumber', 'ФН'], ['documentNumber', 'ФД'], ['sign', 'ФП']] as const).map(([key, label]) => <label key={key} className="block text-sm font-bold text-black/70">{label} из закрытого чека<input value={manualFiscal[key]} onChange={(event) => setManualFiscal((current) => ({ ...current, [key]: event.target.value.slice(0, 32) }))} maxLength={32} className="mt-2 min-h-12 w-full rounded-lg border border-black/15 bg-white px-3 text-base font-semibold outline-none focus:border-[#FB670A]" /></label>)}
                 <button type="button" disabled={resolutionPending || !receiptReference.trim() || !manualFiscal.storageNumber.trim() || !manualFiscal.documentNumber.trim() || !manualFiscal.sign.trim()} onClick={() => void resolveUnknownPayment("paid")} className="min-h-12 w-full rounded-lg bg-emerald-700 px-3 text-sm font-black text-white disabled:opacity-40">Подтвердить оплату и чек</button>
                 {payment.status === "unknown" ? <button type="button" disabled={resolutionPending} onClick={() => void resolveUnknownPayment("cancelled")} className="min-h-12 w-full rounded-lg border border-red-300 bg-white px-3 text-sm font-black text-red-700 disabled:opacity-40">Подтвердить, что оплата точно не прошла</button> : null}
                 {terminalMessage ? <p role="status" className="text-sm font-bold text-red-700">{terminalMessage}</p> : null}
-                <p className="text-xs font-semibold leading-5 text-amber-900">Для ручного подтверждения нужен уже импортированный чек Эвотор с ФН, ФД и ФП. Совпадение только суммы и времени не подходит. При подтверждённом отказе заказ останется вне кухни.</p>
+                <p className="text-xs font-semibold leading-5 text-amber-900">Для ручного подтверждения нужен уже импортированный кассовый чек с ФН, ФД и ФП. Совпадение только суммы и времени не подходит. При подтверждённом отказе заказ останется вне кухни.</p>
               </div>
             ) : (
               <div className="mt-5 flex items-center gap-3 rounded-xl bg-[#F5F5F5] p-4 text-sm font-bold text-black/60">

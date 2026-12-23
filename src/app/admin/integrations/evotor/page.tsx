@@ -90,7 +90,7 @@ export default async function EvotorIntegrationPage({ searchParams }: PageProps)
       <header className="admin-heading">
         <div className="max-w-3xl">
           <p className="admin-eyebrow">Интеграции</p>
-          <h1>Эвотор</h1>
+          <h1>Кассовый терминал</h1>
           <p>Подключения облака, магазины, кассы и безопасная синхронизация продаж.</p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -106,7 +106,7 @@ export default async function EvotorIntegrationPage({ searchParams }: PageProps)
           Задача поставлена в очередь. Результат появится после завершения синхронизации.
         </div>
       ) : null}
-      {params.mapped ? <div className="mt-5 rounded-lg border border-emerald-200 bg-emerald-50 px-5 py-4 text-sm font-bold text-emerald-800">Касса сопоставлена с устройством Эвотор.</div> : null}
+      {params.mapped ? <div className="mt-5 rounded-lg border border-emerald-200 bg-emerald-50 px-5 py-4 text-sm font-bold text-emerald-800">Касса привязана к облачному устройству.</div> : null}
       {params.error ? (
         <div className="mt-5 rounded-lg border border-red-200 bg-red-50 px-5 py-4 text-sm font-semibold text-red-700">
           Не удалось запустить операцию. Проверьте подключение или повторите позже.
@@ -129,7 +129,7 @@ export default async function EvotorIntegrationPage({ searchParams }: PageProps)
             <input type="hidden" name="bridge_device_id" value={device.id} />
             <p className="font-bold">{device.label} · {device.id}</p>
             <p className="mt-1 text-xs text-karimoff-muted">{device.cloudDeviceId ? `Привязано: ${device.cloudDeviceId} · магазин ${device.cloudStoreId}` : "Не сопоставлено: оплату запустить нельзя"}</p>
-            <div className="mt-3 flex flex-wrap items-end gap-3"><label className="min-w-60 flex-1 text-sm font-bold">Устройство Эвотор
+            <div className="mt-3 flex flex-wrap items-end gap-3"><label className="min-w-60 flex-1 text-sm font-bold">Облачное устройство (Эвотор)
               <select name="cloud_device_id" defaultValue={options.find((option) => option.evotor_device_id === device.cloudDeviceId)?.id ?? ""} required className="admin-field mt-1" disabled={!options.length}>
                 <option value="">Выберите кассу</option>
                 {options.map((option) => <option key={option.id} value={option.id}>{option.store_name} · {option.device_name || option.evotor_device_id} · {option.evotor_device_id}</option>)}
@@ -238,7 +238,7 @@ export default async function EvotorIntegrationPage({ searchParams }: PageProps)
                   <div className="mt-3 grid gap-2">
                     {devices.length ? devices.map((device) => (
                       <div key={device.id} className="flex items-center justify-between gap-3 rounded-md bg-karimoff-soft px-3 py-2.5 text-sm">
-                        <span className="font-bold">{device.name || device.device_model || "Касса Эвотор"}</span>
+                        <span className="font-bold">{device.name || device.device_model || "Кассовый терминал"}</span>
                         <span className="text-xs font-bold text-karimoff-muted">{device.status || "Статус не указан"}</span>
                       </div>
                     )) : <p className="text-sm text-karimoff-muted">Кассы ещё не синхронизированы.</p>}
@@ -251,9 +251,9 @@ export default async function EvotorIntegrationPage({ searchParams }: PageProps)
         {!data.connections.length ? (
           <section className="admin-card flex flex-col items-center px-6 py-12 text-center">
             <Clock3 className="text-karimoff-orange" size={30} />
-            <h2 className="mt-4 text-xl font-black">Ожидаем токен Эвотор</h2>
+            <h2 className="mt-4 text-xl font-black">Ожидаем подключения</h2>
             <p className="mt-2 max-w-xl text-sm leading-6 text-karimoff-muted">
-              После установки приложения Эвотор передаст токен на callback, и подключение появится здесь автоматически.
+              После привязки кассы здесь появятся сведения о подключении.
             </p>
           </section>
         ) : null}

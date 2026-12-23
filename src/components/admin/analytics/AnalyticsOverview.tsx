@@ -15,6 +15,7 @@ import { formatNumber, formatPercent, formatRub } from "@/lib/format";
 import { AnalyticsTrendChart } from "./AnalyticsTrendChart";
 import { AnalyticsIntelligenceHub } from "./AnalyticsIntelligenceHub";
 import { AnalyticsFullscreenButton } from "./AnalyticsFullscreenButton";
+import { delta, tone } from "./ReportUI";
 import { AnalyticsOverviewContents } from "./AnalyticsSubnav";
 
 const metricTabs: Array<[AnalyticsMetric, string]> = [
@@ -35,20 +36,6 @@ function analyticsHref(filters: AnalyticsFilters, patch: Record<string, string |
   return `/admin/analytics?${params.toString()}`;
 }
 
-function Sparkline({ values }: { values: number[] }) {
-  const min = Math.min(0, ...values);
-  const max = Math.max(0, ...values);
-  const span = Math.max(1, max - min);
-  const points = values.length
-    ? values.map((value, index) => `${(index / Math.max(1, values.length - 1)) * 100},${34 - ((value - min) / span) * 30}`).join(" ")
-    : "0,34 100,34";
-  return (
-    <svg className="analytics-sparkline" viewBox="0 0 100 38" preserveAspectRatio="none" aria-hidden="true">
-      <polyline points={points} />
-    </svg>
-  );
-}
-
 function formatDuration(seconds: number | null) {
   if (seconds === null) return "Недостаточно данных";
   if (seconds < 60) return `${formatNumber(seconds, 0)} сек`;
@@ -62,7 +49,7 @@ function Delta({ value, inverse = false }: { value: KpiValue; inverse?: boolean 
   const className = positive ? (inverse ? "is-negative" : "is-positive") : negative ? (inverse ? "is-positive" : "is-negative") : "is-neutral";
   const Icon = positive ? ArrowUpRight : negative ? ArrowDownRight : Minus;
   const text = value.delta.percent === null
-    ? value.delta.direction === "new" ? "Новый результат" : "Нет продаж в прошлом периоде"
+    ? value.delta.direction === "new" ? "Нет продаж в прошлом периоде" : "Без изменений"
     : `${value.delta.percent > 0 ? "+" : ""}${formatPercent(value.delta.percent)}`;
   return <span className={`analytics-kpi-delta ${className}`}><Icon size={14} />{text}</span>;
 }
@@ -73,7 +60,8 @@ function KpiCard({
   format,
   inverse = false,
   hint,
-  available = true
+  available = true,
+  comparison = true
 }: {
   label: string;
   value: KpiValue;
@@ -81,15 +69,16 @@ function KpiCard({
   inverse?: boolean;
   hint?: string;
   available?: boolean;
+  comparison?: boolean;
 }) {
   return (
     <article className="analytics-kpi-card">
       <div>
         <span>{label}</span>
-        <div className="analytics-kpi-value"><strong>{available ? format(value.current) : "Нет данных"}</strong>{available ? <Sparkline values={value.sparkline} /> : null}</div>
+        <div className="analytics-kpi-value"><strong>{available ? format(value.current) : "Нет данных"}</strong></div>
         {hint ? <small className="analytics-kpi-hint">{hint}</small> : null}
       </div>
-      {available ? (
+      {available && comparison ? (
         <div className="analytics-kpi-meta">
           <Delta value={value} inverse={inverse} />
           <span>было {format(value.previous)}</span>
@@ -107,36 +96,41 @@ export function AnalyticsOverview({ dashboard }: { dashboard: AnalyticsDashboard
       dashboard.filters.heatmapMetric === "sales" ? cell.sales : dashboard.filters.heatmapMetric === "items" ? cell.items : cell.revenue
     ))
   );
+  const kpis = dashboard.kpis;
+  const bridge = dashboard.intelligence.revenueBridge;
+  const drivers: [string, number][] = [
+    ["Число продаж", bridge.receiptEffect], ["Средний чек", bridge.ticketEffect], ["Возвраты", bridge.refundChange]
+  ];
+  const remainder = bridge.current - bridge.previous - drivers.reduce((sum, [, value]) => sum + value, 0);
+  if (Math.abs(remainder) >= 0.01) drivers.push(["Прочее", remainder]);
+  const costSource = dashboard.filters.foodCostBasis === "current"
+    ? "Текущие цены ингредиентов"
+    : kpis.estimatedCostTurnover
+      ? `Часть цен оценочная. Оборот по этим позициям — ${formatRub(kpis.estimatedCostTurnover, 2)}`
+      : "Цены зафиксированы на дату продажи";
   const maxWeekday = Math.max(1, ...dashboard.weekdays.map((row) => row.revenue));
 
   return (
     <div className="contents [&_[id]]:scroll-mt-64">
-      <AnalyticsOverviewContents />
       <section className="analytics-kpi-grid" aria-label="Основные показатели">
         <KpiCard label="Выручка" value={dashboard.kpis.revenue} format={(value) => formatRub(value)} />
-        <KpiCard
-          label="Валовая прибыль по food cost"
-          value={dashboard.kpis.grossProfit}
-          format={(value) => formatRub(value)}
-          available={dashboard.kpis.grossProfitAvailable}
-          hint={dashboard.kpis.grossProfitAvailable
-            ? `Выручка − ${formatRub(dashboard.kpis.foodCost.current)} food cost · маржа ${dashboard.kpis.grossMarginPercent === null ? "не рассчитана" : formatPercent(dashboard.kpis.grossMarginPercent)} · покрытие ${formatPercent(dashboard.kpis.foodCostCoveragePercent)}`
-            : "Нужны подтверждённые сопоставления товаров и полные цены ингредиентов"}
-        />
-        <KpiCard label="Завершённые продажи" value={dashboard.kpis.sales} format={(value) => formatNumber(value)} hint="Касса и оплаченные завершённые web-заказы" />
-        <KpiCard label="Среднее заказов в день" value={dashboard.kpis.averageOrdersPerDay} format={(value) => formatNumber(value, 1)} hint="Завершённые продажи / календарные дни" />
-        <KpiCard label="Среднее чеков в день" value={dashboard.kpis.averageReceiptsPerDay} format={(value) => formatNumber(value, 1)} hint="Только фискальные POS-чеки" />
-        <KpiCard label={dashboard.itemFiltered ? "Выручка выбора на чек" : "Средний чек"} value={dashboard.kpis.averageCheck} format={(value) => formatRub(value)} />
-        <KpiCard label="Продано товаров" value={dashboard.kpis.items} format={(value) => formatNumber(value, 2)} />
-        <KpiCard label="Возвраты" value={dashboard.kpis.refunds} format={(value) => formatRub(value)} inverse />
-        {dashboard.kpis.discountsAvailable ? <KpiCard label="Скидки" value={dashboard.kpis.discounts} format={(value) => formatRub(value)} inverse /> : null}
-        {dashboard.kpis.customersAvailable ? <KpiCard label="Известные клиенты" value={dashboard.kpis.customers} format={(value) => formatNumber(value)} /> : null}
+        <KpiCard label="Валовая прибыль блюд" value={kpis.grossProfit} format={formatRub}
+          available={kpis.grossProfitAvailable} comparison={kpis.previousProfitAvailable}
+          hint={kpis.grossProfitAvailable ? `Маржа ${formatPercent(kpis.grossMarginPercent)}` : "Проверьте техкарты и цены"} />
+        <KpiCard label="Завершённые продажи" value={kpis.sales} format={formatNumber} />
+        <KpiCard label={dashboard.itemFiltered ? "Выручка выбора на чек" : "Средний чек"} value={kpis.averageCheck} format={formatRub} />
       </section>
+      {kpis.sales.previous > 0 && kpis.sales.current > 0 && <section className="analytics-drivers" aria-label="Изменение выручки">
+        <strong>Выручка {delta(bridge.current - bridge.previous)}</strong>
+        {drivers.map(([label, amount]) => <span key={label}>{label} <b data-tone={tone(amount)}>{delta(amount)}</b></span>)}
+      </section>}
+      {kpis.grossProfitAvailable && <p className="analytics-cost-source">
+        Валовая прибыль по food cost · себестоимость {formatRub(kpis.foodCost.current)} · покрытие {formatPercent(kpis.foodCostCoveragePercent)}. {costSource}.
+      </p>}
 
       <section className="analytics-panel analytics-main-chart analytics-expanded-panel" id="main-analytics-chart">
         <header className="analytics-panel-heading">
           <div>
-            <p className="admin-eyebrow">Динамика</p>
             <h2>{metricLabel}</h2>
             <span>{dashboard.range.label} · Москва</span>
           </div>
@@ -166,6 +160,18 @@ export function AnalyticsOverview({ dashboard }: { dashboard: AnalyticsDashboard
         </div>
       </section>
 
+      <details className="analytics-overview-details">
+        <summary>Заказы в день, товары, возвраты, скидки и гости</summary>
+        <div className="analytics-kpi-grid">
+        <KpiCard label="Среднее заказов в день" value={dashboard.kpis.averageOrdersPerDay} format={(value) => formatNumber(value, 1)} hint="Завершённые продажи / календарные дни" />
+        <KpiCard label="Среднее чеков в день" value={dashboard.kpis.averageReceiptsPerDay} format={(value) => formatNumber(value, 1)} hint="Только фискальные чеки кассы" />
+        <KpiCard label="Продано товаров" value={dashboard.kpis.items} format={(value) => formatNumber(value, 2)} />
+        <KpiCard label="Возвраты" value={dashboard.kpis.refunds} format={(value) => formatRub(value)} inverse />
+        {dashboard.kpis.discountsAvailable ? <KpiCard label="Скидки" value={dashboard.kpis.discounts} format={(value) => formatRub(value)} inverse /> : null}
+        {dashboard.kpis.customersAvailable ? <KpiCard label="Известные клиенты" value={dashboard.kpis.customers} format={(value) => formatNumber(value)} /> : null}
+        </div>
+      </details>
+      <AnalyticsOverviewContents />
       <AnalyticsIntelligenceHub dashboard={dashboard} />
 
       <div className="analytics-two-column">
@@ -291,7 +297,7 @@ export function AnalyticsOverview({ dashboard }: { dashboard: AnalyticsDashboard
 
       <section className="analytics-panel" id="products">
         <header className="analytics-panel-heading">
-          <div><p className="admin-eyebrow">Ассортимент</p><h2>Товары</h2><span>Цена продажи — из чека; food cost — по подтверждённой техкарте</span></div>
+          <div><p className="admin-eyebrow">Ассортимент</p><h2>Товары</h2><span>Цена продажи из чека. {costSource}.</span></div>
           <nav className="analytics-mini-tabs" aria-label="Рейтинг товаров">
             {[["revenue", "По выручке"], ["quantity", "По количеству"], ["growth", "Рост"], ["decline", "Падение"]].map(([value, label]) => (
               <Link key={value} href={analyticsHref(dashboard.filters, { ranking: value === "revenue" ? null : value })} className={dashboard.filters.productRanking === value ? "is-active" : ""} scroll={false}>{label}</Link>
@@ -308,7 +314,7 @@ export function AnalyticsOverview({ dashboard }: { dashboard: AnalyticsDashboard
                   <td>{product.channel === "multiple" ? "Несколько" : getChannelLabel(product.channel)}</td>
                   <td>{formatNumber(product.quantity, 2)}</td>
                   <td><strong>{formatRub(product.revenue)}</strong></td>
-                  <td>{product.foodCost === null ? "Нет данных" : formatRub(product.foodCost)}</td>
+                  <td>{product.foodCost === null ? "Нет данных" : formatRub(product.foodCost)}{product.foodCostEstimated && <span>Оценка</span>}</td>
                   <td><strong>{product.grossProfit === null ? "Нет данных" : formatRub(product.grossProfit)}</strong></td>
                   <td>{product.grossMarginPercent === null ? "Нет данных" : formatPercent(product.grossMarginPercent)}</td>
                   <td>{formatRub(product.averagePrice)}</td>

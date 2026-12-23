@@ -39,7 +39,7 @@ function SortLink({ label, field, filters }: { label: string; field: AnalyticsFi
 
 function providerLabel(provider: string) {
   if (provider === "yookassa") return "YooKassa";
-  if (provider === "evotor") return "Evotor";
+  if (provider === "evotor") return "Кассовый терминал";
   if (provider === "mixed") return "Несколько";
   return "Не определён";
 }
@@ -64,9 +64,7 @@ export default async function AnalyticsSalesPage({ searchParams }: PageProps) {
     <main className="admin-content admin-content-wide analytics-page">
       <header className="admin-heading analytics-heading">
         <div>
-          <p className="admin-eyebrow">POS + online</p>
           <h1>Журнал продаж</h1>
-          <p>Полный серверный журнал операций с поиском, фильтрами и деталями источника.</p>
         </div>
         <a href={exportHref} className="admin-secondary-button">
           <Download size={17} />
@@ -74,7 +72,7 @@ export default async function AnalyticsSalesPage({ searchParams }: PageProps) {
         </a>
       </header>
 
-      <AnalyticsSubnav active="sales" />
+      <AnalyticsSubnav restricted={scope.role === "manager"} active="sales" />
       <AnalyticsFilterBar filters={filters} options={page.options} showSearch />
 
       <section className="analytics-sales-summary">

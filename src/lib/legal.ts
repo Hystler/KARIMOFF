@@ -1,4 +1,6 @@
-export const LEGAL_VERSION = "2026-10-04.delivery-whitelist-v1";
+import { BRAND_NAME } from "./brand";
+
+export const LEGAL_VERSION = "2026-12-16.acore-v1";
 
 export const LEGAL_CONTACTS = {
   operator: "Индивидуальный предприниматель Каримов Рустам Радикович",
@@ -14,7 +16,7 @@ export const LEGAL_CONTACTS = {
 
 export const CONSENT_LABELS = {
   personalData: "Я даю согласие на обработку персональных данных",
-  marketing: "Хочу получать акции и предложения KARIMOFF",
+  marketing: `Хочу получать акции и предложения ${BRAND_NAME}`,
   offer: "Я принимаю условия публичной оферты",
-  loyalty: "Хочу участвовать в KARIMOFF Bonus и принимаю правила программы"
+  loyalty: `Хочу участвовать в ${BRAND_NAME} Bonus и принимаю правила программы`
 } as const;

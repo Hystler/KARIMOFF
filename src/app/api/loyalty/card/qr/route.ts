@@ -1,3 +1,4 @@
+import { BRAND_SLUG } from "@/lib/brand";
 import QRCode from "qrcode";
 import type { NextRequest } from "next/server";
 import { getCurrentCustomer } from "@/lib/customer-auth";
@@ -26,7 +27,7 @@ export async function GET(request: NextRequest) {
   return new Response(svg, {
     headers: {
       "Cache-Control": "private, no-store",
-      "Content-Disposition": `${disposition}; filename="karimoff-${card.publicCode}.svg"`,
+      "Content-Disposition": `${disposition}; filename="${BRAND_SLUG}-${card.publicCode}.svg"`,
       "Content-Type": "image/svg+xml; charset=utf-8",
       "X-Content-Type-Options": "nosniff"
     }

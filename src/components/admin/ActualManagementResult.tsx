@@ -59,7 +59,8 @@ export function ActualManagementResultCalculator({ actual, calendarDays, initial
         <p className="admin-eyebrow">Фактические продажи · {rangeLabel}</p>
         <h2 className="mt-2 text-3xl font-black">Управленческий результат</h2>
         <p className="mt-3 max-w-3xl text-sm leading-6 text-karimoff-muted">
-          Выручка и food cost загружены из аналитики. Расходы ниже относятся только к выбранному периоду и не меняют бухгалтерские данные.
+          Выручка включает доставку. Валовую прибыль считаем только по блюдам с известной себестоимостью. Для {formatPercent(actual.historicalCostCoveragePercent)} оборота цены зафиксированы на дату продажи.
+          {actual.estimatedCostCoveragePercent > 0 && ` Для ${formatPercent(actual.estimatedCostCoveragePercent)} оборота использована оценка.`} Настройки расходов действуют только в этом расчёте.
         </p>
       </header>
 
@@ -74,7 +75,7 @@ export function ActualManagementResultCalculator({ actual, calendarDays, initial
         <div className="m-5 flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-900 sm:m-6">
           <AlertTriangle className="mt-0.5 shrink-0" size={19} />
           <span>
-            Food cost рассчитан для {formatPercent(actual.foodCostCoveragePercent)} выручки. Продажи на {formatRub(actual.uncoveredRevenue, 2)} не включены в валовую прибыль и операционный результат, поэтому итог пока предварительный.
+            Себестоимость известна для {formatPercent(actual.foodCostCoveragePercent)} оборота блюд. Продажи на {formatRub(actual.uncoveredRevenue, 2)} не включены в валовую прибыль и операционный результат, поэтому итог пока предварительный.
           </span>
         </div>
       ) : null}
@@ -104,7 +105,7 @@ export function ActualManagementResultCalculator({ actual, calendarDays, initial
           <h3 className="mt-2 text-2xl font-black">От выручки до результата</h3>
           <div className="mt-5 grid gap-3">
             <ResultLine label="Покрытая выручка" value={actual.coveredRevenue} strong />
-            <ResultLine label="Касса / Evotor" value={actual.posCoveredRevenue} />
+            <ResultLine label="Касса" value={actual.posCoveredRevenue} />
             <ResultLine label="Сайт" value={actual.webCoveredRevenue} />
             {actual.otherCoveredRevenue > 0 ? <ResultLine label="Другие каналы" value={actual.otherCoveredRevenue} /> : null}
             <ResultLine label="Food cost" value={-actual.foodCost} />
