@@ -108,7 +108,7 @@ export default async function EditIngredientPage({ params, searchParams }: EditI
                       <p className="mb-3 text-sm font-semibold text-karimoff-muted">
                         Сейчас: {inventoryItem ? formatInventoryQuantity(inventoryItem.current_quantity, inventoryItem.unit) : "карточка не создана"}
                       </p>
-                      <button type="submit" className="rounded-full border border-karimoff-orange bg-karimoff-orange px-6 py-3.5 text-sm font-bold text-white shadow-[0_14px_30px_rgba(251,103,10,0.18)] transition hover:bg-[#D95405]">
+                      <button type="submit" className="rounded-full border border-karimoff-orange bg-karimoff-orange px-6 py-3.5 text-sm font-bold text-white shadow-[0_14px_30px_rgba(112,66,211,0.18)] transition hover:bg-[#5d31b6]">
                         {inventoryItem ? "Сохранить складскую карточку" : "Создать складскую карточку"}
                       </button>
                     </div>

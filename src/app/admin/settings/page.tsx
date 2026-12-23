@@ -185,11 +185,11 @@ export default async function AdminSettingsPage({ searchParams }: AdminSettingsP
 
             <label className="grid gap-2 text-sm font-semibold">
               Заголовок главного экрана
-              <input name="hero_title" defaultValue={settings.hero_title ?? ""} className="rounded-lg border border-karimoff-line px-4 py-3 outline-none focus:border-karimoff-orange" placeholder="Первый фастфуд, приготовленный для вас с любовью" />
+              <input name="hero_title" defaultValue={settings.hero_title ?? ""} className="rounded-lg border border-karimoff-line px-4 py-3 outline-none focus:border-karimoff-orange" placeholder="Что сегодня на столе?" />
             </label>
             <label className="grid gap-2 text-sm font-semibold">
               Подзаголовок главного экрана
-              <textarea name="hero_subtitle" rows={3} defaultValue={settings.hero_subtitle ?? ""} className="resize-none rounded-lg border border-karimoff-line px-4 py-3 outline-none focus:border-karimoff-orange" placeholder="Ресторанный вкус по цене обычного перекуса" />
+              <textarea name="hero_subtitle" rows={3} defaultValue={settings.hero_subtitle ?? ""} className="resize-none rounded-lg border border-karimoff-line px-4 py-3 outline-none focus:border-karimoff-orange" placeholder="Выберите блюдо, размер порции и добавки." />
             </label>
 
             <section className="admin-inset-surface rounded-lg border border-karimoff-line p-4 sm:p-5">
@@ -239,7 +239,7 @@ export default async function AdminSettingsPage({ searchParams }: AdminSettingsP
 
             <button
               type="submit"
-              className="rounded-full border border-karimoff-orange bg-karimoff-orange px-6 py-4 text-sm font-bold text-white shadow-[0_16px_34px_rgba(251,103,10,0.2)] transition hover:-translate-y-0.5 hover:bg-[#D95405] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-karimoff-orange active:translate-y-0"
+              className="rounded-full border border-karimoff-orange bg-karimoff-orange px-6 py-4 text-sm font-bold text-white shadow-[0_16px_34px_rgba(112,66,211,0.2)] transition hover:-translate-y-0.5 hover:bg-[#5d31b6] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-karimoff-orange active:translate-y-0"
             >
               Сохранить
             </button>

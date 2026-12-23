@@ -1,3 +1,4 @@
+import { TableSort, SortHeader, SortBody, SortList, SortSelect } from "@/components/admin/TableSort";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ConfirmSubmitButton } from "@/components/admin/ConfirmSubmitButton";
@@ -97,6 +98,14 @@ function ProductNutritionSummary({ foodCost }: { foodCost?: ProductFoodCost }) {
       </small>
     </div>
   );
+}
+
+function sortProduct(product: Product, foodCost: ProductFoodCost | undefined) {
+  return {
+    key: product.id,
+    values: { name: product.name, price: product.price, cost: foodCost?.food_cost, profit: foodCost?.gross_profit, status: product.is_active ? "Активен" : "Скрыт" },
+    searchText: `${product.name} ${product.category} ${product.slug}`
+  };
 }
 
 function ProductWarnings({ foodCost, product }: { foodCost?: ProductFoodCost; product: Product }) {
@@ -207,7 +216,7 @@ export default async function AdminProductsPage({ searchParams }: AdminProductsP
           <div className="flex flex-col gap-3 sm:flex-row">
             <Link
               href="/admin/products/new"
-              className="rounded-full border border-karimoff-orange bg-karimoff-orange px-5 py-3 text-sm font-bold text-white shadow-[0_14px_30px_rgba(251,103,10,0.2)] transition hover:-translate-y-0.5 hover:bg-[#D95405] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-karimoff-orange active:translate-y-0"
+              className="rounded-full border border-karimoff-orange bg-karimoff-orange px-5 py-3 text-sm font-bold text-white shadow-[0_14px_30px_rgba(112,66,211,0.2)] transition hover:-translate-y-0.5 hover:bg-[#5d31b6] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-karimoff-orange active:translate-y-0"
             >
               Создать товар
             </Link>
@@ -249,14 +258,16 @@ export default async function AdminProductsPage({ searchParams }: AdminProductsP
                 </div>
               ) : null}
 
+              <TableSort searchLabel="Поиск по меню">
+              <div className="lg:hidden"><SortSelect columns={[["name", "Название"], ["price", "Цена"], ["cost", "Себестоимость"], ["profit", "Прибыль с единицы"], ["status", "Статус"]]} /></div>
               <div className="grid gap-3 p-3 lg:hidden">
-                {products.map((product) => {
+                <SortList empty={<p role="status" className="p-4 text-karimoff-muted">По вашему запросу ничего не найдено.</p>} rows={products.map((product) => {
                   const foodCost = foodCostsByProduct.get(product.id);
 
-                  return (
-                    <article key={product.id} className="min-w-0 overflow-hidden rounded-lg border border-karimoff-line bg-white p-4">
+                  return { ...sortProduct(product, foodCost), content: (
+                    <article className="min-w-0 overflow-hidden rounded-lg border border-karimoff-line bg-white p-4">
                       <div className="flex min-w-0 items-start gap-3">
-                        <div className="relative aspect-[4/3] w-20 shrink-0 overflow-hidden rounded-lg border border-karimoff-line bg-[#F8F2EA]">
+                        <div className="relative aspect-[4/3] w-20 shrink-0 overflow-hidden rounded-lg border border-karimoff-line bg-[#F4F5F6]">
                           {product.image_url ? (
                             // eslint-disable-next-line @next/next/no-img-element
                             <img src={getProductImageUrl(product.image_url) ?? undefined} alt={product.name} className="h-full w-full object-cover" />
@@ -315,8 +326,8 @@ export default async function AdminProductsPage({ searchParams }: AdminProductsP
                         <ProductActions product={product} />
                       </div>
                     </article>
-                  );
-                })}
+                  ) };
+                })} />
               </div>
 
               <div className="hidden overflow-x-auto lg:block">
@@ -324,23 +335,22 @@ export default async function AdminProductsPage({ searchParams }: AdminProductsP
                   <thead>
                     <tr>
                       <th className="w-[88px]">Фото</th>
-                      <th className="min-w-[310px]">Товар</th>
-                      <th className="w-[120px]">Цена</th>
-                      <th className="w-[165px]">Себестоимость</th>
-                      <th className="w-[165px]">Прибыль с единицы</th>
+                      <SortHeader className="min-w-[310px]" column="name">Товар</SortHeader>
+                      <SortHeader className="w-[120px]" column="price" defaultDirection="desc">Цена</SortHeader>
+                      <SortHeader className="w-[165px]" column="cost" defaultDirection="desc">Себестоимость</SortHeader>
+                      <SortHeader className="w-[165px]" column="profit" defaultDirection="desc">Прибыль с единицы</SortHeader>
                       <th className="w-[175px]">КБЖУ</th>
-                      <th className="w-[110px]">Статус</th>
+                      <SortHeader className="w-[110px]" column="status">Статус</SortHeader>
                       <th className="min-w-[250px]">Действия</th>
                     </tr>
                   </thead>
-                  <tbody>
-                    {products.map((product) => {
+                  <SortBody emptyColSpan={8} rows={products.map((product) => {
                       const foodCost = foodCostsByProduct.get(product.id);
 
-                      return (
-                        <tr key={product.id}>
+                      return { ...sortProduct(product, foodCost), content: (
+                        <tr>
                           <td>
-                            <div className="relative aspect-[4/3] w-[72px] overflow-hidden rounded-lg border border-karimoff-line bg-[#F8F2EA]">
+                            <div className="relative aspect-[4/3] w-[72px] overflow-hidden rounded-lg border border-karimoff-line bg-[#F4F5F6]">
                               {product.image_url ? (
                                 // eslint-disable-next-line @next/next/no-img-element
                                 <img src={getProductImageUrl(product.image_url) ?? undefined} alt={product.name} className="h-full w-full object-cover" />
@@ -393,11 +403,11 @@ export default async function AdminProductsPage({ searchParams }: AdminProductsP
                             <ProductActions product={product} />
                           </td>
                         </tr>
-                      );
-                    })}
-                  </tbody>
+                      ) };
+                    })} />
                 </table>
               </div>
+              </TableSort>
             </>
           )}
         </section>

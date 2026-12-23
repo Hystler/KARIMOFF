@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { getChannelLabel } from "@/lib/analytics/channels";
-import { getPaymentMethodLabel, getSaleStatusLabel } from "@/lib/analytics/metrics";
+import { getDeliveryStatusLabel, getPaymentMethodLabel, getSaleStatusLabel } from "@/lib/analytics/metrics";
 import type { AnalyticsSaleDetail } from "@/lib/analytics/types";
 import { formatNumber, formatRub } from "@/lib/format";
 
@@ -107,7 +107,7 @@ export function AnalyticsSaleDrawer({ detail, closeHref }: { detail: AnalyticsSa
             <div><dt>Получение</dt><dd>{sale.fulfillment === "delivery" ? "Доставка" : sale.fulfillment === "pickup" ? "Самовывоз" : "Неизвестно"}</dd></div>
             {sale.fulfillment === "delivery" ? <>
               <div><dt>Стоимость доставки</dt><dd>{formatRub(sale.deliveryFee, 2)}</dd></div>
-              <div><dt>Статус доставки</dt><dd>{sale.deliveryStatus ?? "Не указан"}</dd></div>
+              <div><dt>Статус доставки</dt><dd>{getDeliveryStatusLabel(sale.deliveryStatus)}</dd></div>
             </> : null}
             <div><dt>Канал</dt><dd>{getChannelLabel(sale.channel)}</dd></div>
             <div><dt>Провайдер</dt><dd>{sale.paymentProvider === "yookassa" ? "YooKassa" : sale.paymentProvider === "evotor" ? "Кассовый терминал" : sale.paymentProvider}</dd></div>

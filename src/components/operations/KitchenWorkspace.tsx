@@ -93,10 +93,10 @@ function RecipeDrawer({ item, onClose }: { item: OrderFlowItem; onClose: () => v
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/45 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="recipe-title">
       <button type="button" className="absolute inset-0 cursor-default" onClick={onClose} aria-label="Закрыть техкарту" />
-      <aside className="relative z-10 h-full w-full max-w-xl overflow-y-auto bg-[#F7F5F1] p-5 shadow-2xl sm:p-7">
+      <aside className={`${styles.recipeDrawer} relative z-10 h-full w-full max-w-xl overflow-y-auto p-5 shadow-2xl sm:p-7`}>
         <header className="flex items-start justify-between gap-4 border-b border-black/10 pb-5">
           <div>
-            <p className="text-xs font-black uppercase text-[#C94F05]">Технологическая карта · ×{item.quantity}</p>
+            <p className="text-xs font-black uppercase text-[var(--kitchen-accent)]">Технологическая карта · ×{item.quantity}</p>
             <h2 id="recipe-title" className="mt-2 text-3xl font-black leading-tight">{item.name}</h2>
           </div>
           <button type="button" onClick={onClose} className="grid h-12 w-12 shrink-0 place-items-center rounded-lg border border-black/10 bg-white" aria-label="Закрыть">
@@ -142,14 +142,14 @@ function RecipeDrawer({ item, onClose }: { item: OrderFlowItem; onClose: () => v
                 <li key={line.id} className={`rounded-lg border bg-white p-4 ${removed ? "border-amber-300 opacity-55" : "border-black/10"}`}>
                   {line.imageUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={getProductImageUrl(line.imageUrl) ?? undefined} alt="" loading="lazy" decoding="async" className="mb-4 aspect-[4/3] w-full rounded-md bg-[#F3F1ED] object-cover" />
+                    <img src={getProductImageUrl(line.imageUrl) ?? undefined} alt="" loading="lazy" decoding="async" className="mb-4 aspect-[4/3] w-full rounded-md bg-[#f4f5f6] object-cover" />
                   ) : null}
                   <div className="flex items-start gap-4">
                     <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#121214] text-sm font-black text-white">{index + 1}</span>
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-baseline justify-between gap-2">
                         <h3 className={`font-black ${removed ? "line-through" : ""}`}>{line.name}</h3>
-                        <strong className="tabular-nums text-[#C94F05]">
+                        <strong className="tabular-nums text-[var(--kitchen-accent)]">
                           {removed ? "НЕ ДОБАВЛЯТЬ" : `${line.quantity * item.quantity} ${line.unit}`}
                         </strong>
                       </div>
@@ -248,7 +248,7 @@ function OrderTicket({
           {order.fulfillmentType === "pickup" ? "Самовывоз" : "Доставка"}
         </span>
         {order.fulfillmentMode === "scheduled" && order.requestedAt ? (
-          <span className="inline-flex min-h-8 items-center gap-1.5 rounded-lg bg-[#FB670A]/10 px-2.5 text-[#B84704]">
+          <span className="inline-flex min-h-8 items-center gap-1.5 rounded-lg bg-[var(--kitchen-accent-bg)] px-2.5 text-[var(--kitchen-accent)]">
             <Clock3 size={15} /> К {formatRequested(order.requestedAt)}
           </span>
         ) : null}
@@ -264,7 +264,7 @@ function OrderTicket({
           <button key={item.id} type="button" onClick={() => onRecipe(item)} title={`Техкарта: ${item.name}`} className={styles.line}>
             <div className="flex items-start justify-between gap-3">
               <span className="font-bold leading-5">{item.kitchenStatus === "ready" ? <CheckCircle2 size={14} className="mr-1 inline text-emerald-700" aria-label="Готово" /> : null}{item.name}</span>
-              <strong className="shrink-0 text-lg tabular-nums text-[#D95405]">×{item.quantity}</strong>
+              <strong className="shrink-0 text-lg tabular-nums text-[var(--kitchen-accent)]">×{item.quantity}</strong>
             </div>
             {item.modifiers.map((modifier) => (
               <p key={modifier.id} className={`mt-1 rounded px-2 py-1 text-xs font-black uppercase leading-4 ${modifier.type === "remove" ? "bg-amber-100 text-amber-950" : modifier.type === "replace" ? "bg-sky-100 text-sky-900" : "bg-emerald-100 text-emerald-900"}`}>
@@ -441,7 +441,7 @@ export function KitchenWorkspace({
                 </div>
               ) : (
                 <>
-                  <p className="flex items-center gap-1.5 text-xs font-black uppercase text-[#FF9A5C]">
+                  <p className="flex items-center gap-1.5 text-xs font-black uppercase text-[#bb9aff]">
                     <BrandWordmark inverse size="sm" />
                     <span>{location.name.toLocaleUpperCase("ru-RU") === BRAND_NAME ? "KDS" : `KDS · ${location.name}`}</span>
                   </p>
@@ -467,13 +467,13 @@ export function KitchenWorkspace({
               <button type="button" onClick={() => router.refresh()} className={`grid h-11 w-11 place-items-center rounded-lg ${embedded ? "border border-black/10 bg-white" : "bg-white/10"}`} aria-label="Обновить очередь" title="Обновить очередь">
                 <RefreshCw size={19} />
               </button>
-              {!embedded && role !== "cook" ? <a href="/pos" className="inline-flex min-h-11 items-center rounded-lg bg-[#FB670A] px-4 text-sm font-black text-[#121214]">POS</a> : null}
+              {!embedded && role !== "cook" ? <a href="/pos" className="inline-flex min-h-11 items-center rounded-lg bg-[#bb9aff] px-4 text-sm font-black text-[#121214]">POS</a> : null}
             </div>
           </div>
           <div className={styles.stats}>
             {stats.map(({ label, value, icon: Icon }) => (
               <div key={label} className={styles.stat}>
-                <Icon size={embedded ? 18 : 15} strokeWidth={1.8} className={label === "Просрочено" && overdue ? "text-red-500" : "text-[#FB670A]"} />
+                <Icon size={embedded ? 18 : 15} strokeWidth={1.8} className={label === "Просрочено" && overdue ? "text-red-500" : embedded ? "text-[var(--kitchen-accent)]" : "text-[#bb9aff]"} />
                 <span className="text-xs opacity-65">{label}</span><strong className="text-sm tabular-nums">{value}</strong>
               </div>
             ))}

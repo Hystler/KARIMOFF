@@ -1,10 +1,25 @@
-.workspace { min-width: 0; letter-spacing: 0; }
+.workspace {
+  --kitchen-accent: #7042d3;
+  --kitchen-accent-bg: #f2ecff;
+  --kitchen-accent-on: #fff;
+  min-width: 0; letter-spacing: 0;
+}
+.embedded {
+  --kitchen-accent: var(--admin-accent-text, #7042d3);
+  --kitchen-accent-bg: var(--admin-accent-bg, #f2ecff);
+  --kitchen-accent-on: var(--admin-surface, #fff);
+}
+.recipeDrawer {
+  --kitchen-accent: var(--admin-accent-text, #7042d3);
+  background: var(--admin-bg, #f5f6f8);
+  color: var(--admin-text, #121214);
+}
 .workspace * { min-width: 0; }
 .stats { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 12px; }
 .stat { display: flex; align-items: center; gap: 6px; }
 .tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid #d1d5db; margin-bottom: 12px; }
 .tabs button { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 8px 12px; border-bottom: 3px solid transparent; font-size: 14px; font-weight: 700; }
-.tabs button[aria-selected="true"] { border-bottom-color: #d95405; color: #a63d00; }
+.tabs button[aria-selected="true"] { border-bottom-color: var(--kitchen-accent); color: var(--kitchen-accent); }
 .tabs button span { font-size: 12px; color: #50555b; font-variant-numeric: tabular-nums; }
 .board { display: grid; gap: 16px; }
 .column { min-width: 0; }
@@ -18,7 +33,7 @@
 .advance { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 44px; border-radius: 6px; padding: 7px 10px; font-size: 14px; font-weight: 800; line-height: 20px; }
 .advance svg { flex-shrink: 0; }
 .advance:disabled { opacity: .55; }
-.start { color: #fff; background: #b94405; }
+.start { color: var(--kitchen-accent-on); background: var(--kitchen-accent); }
 .ready { color: #fff; background: #087747; }
 .cancel { display: block; min-height: 36px; margin-left: auto; padding: 4px 8px; font-size: 12px; font-weight: 700; color: #b91c1c; }
 .cancel:disabled { opacity: .55; }
@@ -48,7 +63,7 @@
 .embedded .stat span { opacity: 1; color: var(--admin-muted); font-weight: 600; }
 .embedded .stat strong { grid-column: 1 / -1; font-size: 20px; line-height: 1.2; }
 .embedded .tabs { gap: 10px; border-color: var(--admin-border); margin-block: 18px; }
-.embedded .tabs button[aria-selected=true] { color: var(--admin-accent-text); border-color: #fb670a; }
+.embedded .tabs button[aria-selected=true] { color: var(--admin-accent-text); border-color: var(--kitchen-accent); }
 .embedded .tabs button span { color: var(--admin-muted); }
 .embedded .column {
   --station: var(--admin-info-text);

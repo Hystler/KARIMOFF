@@ -82,13 +82,18 @@ function sortExpression(filters: AnalyticsFilters) {
   const expressions: Record<AnalyticsFilters["sort"], string> = {
     date: "s.analytics_at",
     number: "s.order_number",
-    channel: "s.source",
+    channel: "case s.source when 'aggregator' then 1 when 'pos_evotor' then 2 when 'mobile' then 3 when 'web' then 4 else 5 end",
+    fulfillment: "case when o.delivery_type = 'delivery' then 1 else 2 end",
     location: "s.location_name",
+    person: "coalesce(s.customer_name, s.employee_name)",
+    items: "s.items_count",
     total: "s.gross_amount",
+    refund: "s.refund_amount",
     net: "s.net_revenue",
-    status: "s.status"
+    payment: "case s.payment_method when 'bank_card' then 1 when 'cash' then 2 when 'online_acquiring' then 4 when 'sbp' then 5 when 'mixed' then 6 else 3 end",
+    status: "case s.status when 'in_progress' then 1 when 'refunded' then 2 when 'completed' then 3 when 'corrected' then 4 when 'new' then 6 when 'cancelled' then 7 else 5 end"
   };
-  return `${expressions[filters.sort]} ${filters.direction === "asc" ? "asc" : "desc"}, s.sale_id ${
+  return `${expressions[filters.sort]} ${filters.direction === "asc" ? "asc" : "desc"} nulls last, s.sale_id ${
     filters.direction === "asc" ? "asc" : "desc"
   }`;
 }

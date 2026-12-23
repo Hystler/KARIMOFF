@@ -1,4 +1,5 @@
 "use client";
+import { TableSort, SortHeader, SortBody } from "../TableSort";
 import { useState } from "react";
 import { RotateCcw } from "lucide-react";
 import { formatNumber, formatPercent, formatRub } from "@/lib/format";
@@ -151,20 +152,19 @@ export function ProfitSheet({ data, current }: { data: FinancialInputs; current:
           <section className={s.panel}>
             <h2>Какие каналы приносят деньги</h2>
             <div className={s.scroll}>
-              <table className={s.table}>
+              <TableSort><table className={s.table}>
                 <thead>
                   <tr>
-                    <th>Канал</th>
-                    <th>Выручка</th>
-                    <th>Вклад</th>
-                    <th>
+                    <SortHeader column="channel">Канал</SortHeader>
+                    <SortHeader column="revenue" defaultDirection="desc">Выручка</SortHeader>
+                    <SortHeader column="contribution" defaultDirection="desc">Вклад</SortHeader>
+                    <SortHeader column="share" defaultDirection="desc">
                       Доля вклада
                       <br />в выручке
-                    </th>
+                    </SortHeader>
                   </tr>
                 </thead>
-                <tbody>
-                  {data.channels.map((row) => {
+                <SortBody rows={data.channels.map((row) => {
                     const fee =
                       row.channel === "web"
                         ? c.acquiringWebPercent
@@ -179,8 +179,8 @@ export function ProfitSheet({ data, current }: { data: FinancialInputs; current:
                       row.cost -
                       row.deliveries * (c.courier + c.packaging);
                     const hasCost = row.missing === 0 || row.costed > 0;
-                    return (
-                      <tr key={row.channel}>
+                    return { key: row.channel, values: { channel: getChannelLabel(row.channel), revenue: row.revenue, contribution: hasCost ? sum : null, share: hasCost && known > 0 ? 100 * sum / known : null }, content: (
+                      <tr>
                         <td>
                           {getChannelLabel(row.channel)}
                           <small>{formatNumber(row.sales)} продаж</small>
@@ -189,10 +189,9 @@ export function ProfitSheet({ data, current }: { data: FinancialInputs; current:
                         <td data-tone={hasCost ? tone(sum) : undefined}>{hasCost ? formatRub(sum) : "—"}</td>
                         <td>{hasCost && known > 0 ? formatPercent((100 * sum) / known) : "—"}</td>
                       </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                    ) };
+                  })} />
+              </table></TableSort>
             </div>
             <p className={s.muted}>
               Вклад — выручка с известной себестоимостью плюс доставка, за вычетом сырья, комиссий, налогов и

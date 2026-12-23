@@ -1,6 +1,8 @@
 "use client";
 
 import { Fragment, createContext, useContext, useRef, useState, type ReactNode } from "react";
+import { useOptionalTableSort } from "./TableSort";
+import { sortTableRows, type SortableRow } from "@/lib/table-sort";
 import { Search, X } from "lucide-react";
 
 const SearchQuery = createContext("");
@@ -54,12 +56,15 @@ type SearchRow = {
   name: string;
   category: string | null;
   content: ReactNode;
+  values?: SortableRow["values"];
 };
 
 export function IngredientSearchResults({ rows, columns }: { rows: SearchRow[]; columns?: number }) {
   const query = normalize(useContext(SearchQuery)).trim();
   const terms = query ? query.split(/\s+/) : [];
-  const results = rows.map(({ id, name, category, content }) => {
+  const sort = useOptionalTableSort()?.sort ?? null;
+  const ordered = sort ? sortTableRows(rows.map(row => ({ ...row, values: row.values ?? {} })), sort) : rows;
+  const results = ordered.map(({ id, name, category, content }) => {
     const searchableText = normalize(`${name} ${category ?? "Без категории"}`);
     return { id, content, matches: terms.every((term) => searchableText.includes(term)) };
   });

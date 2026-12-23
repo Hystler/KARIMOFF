@@ -1,3 +1,4 @@
+import { TableSort, SortHeader, SortBody } from "@/components/admin/TableSort";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import styles from "@/components/admin/InventoryWorkspace.module.css";
@@ -99,22 +100,22 @@ export default async function InventoryMovementsPage({ searchParams }: Movements
           <p className={styles.empty}>{params.ingredient_id || params.movement_type ? "По выбранным фильтрам движений нет." : "Движений пока нет."}</p>
         ) : (
           <div className={styles.tableScroll} role="region" aria-label="Таблица движений" tabIndex={0}>
-            <table className={styles.journalTable}>
+            <p className={styles.muted}>Последние 100 движений по фильтрам. Сортировка действует на этот список.</p>
+            <TableSort key={`${params.ingredient_id}:${params.movement_type}`} initialSort={{ column: "date", direction: "desc" }}><table className={styles.journalTable}>
               <thead>
                 <tr>
-                  <th scope="col">Дата</th>
-                  <th scope="col">Ингредиент</th>
-                  <th scope="col">Тип</th>
-                  <th scope="col">Количество</th>
-                  <th scope="col">Причина</th>
+                  <SortHeader column="date" defaultDirection="desc">Дата</SortHeader>
+                  <SortHeader column="name">Ингредиент</SortHeader>
+                  <SortHeader column="type">Тип</SortHeader>
+                  <SortHeader column="quantity" defaultDirection="desc">Количество</SortHeader>
+                  <SortHeader column="reason">Причина</SortHeader>
                   <th scope="col">Заказ</th>
                   <th scope="col">Связь</th>
                   <th scope="col">Комментарий</th>
-                  <th scope="col">Кем</th>
+                  <SortHeader column="creator">Кем</SortHeader>
                 </tr>
               </thead>
-              <tbody>
-                {movements.map((movement) => (
+              <SortBody rows={movements.map((movement) => ({ key: movement.id, values: { date: new Date(movement.created_at).getTime(), name: movement.ingredient_name, type: movementLabels[movement.movement_type] ?? movement.movement_type, quantity: movement.quantity, reason: movement.reason, creator: movement.created_by }, content: (
                   <tr key={movement.id}>
                     <td className={styles.muted}>{formatDate(movement.created_at)}</td>
                     <td className="font-semibold">{movement.ingredient_name ?? "Ингредиент удалён"}</td>
@@ -132,9 +133,8 @@ export default async function InventoryMovementsPage({ searchParams }: Movements
                     <td className={styles.muted}>{movement.comment ?? "—"}</td>
                     <td className={styles.muted}>{movement.created_by}</td>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                ) }))} />
+            </table></TableSort>
           </div>
         )}
       </section>

@@ -144,12 +144,12 @@
   }
   .heading,
   .item summary {
-    grid-template-columns: minmax(0, 1fr) 46px auto 16px;
+    grid-template-columns: minmax(0, 1fr) 68px auto 16px;
     gap: 8px;
     padding: 12px 0;
   }
-  .heading span:nth-child(3),
-  .heading span:nth-child(4),
+  .heading > span:nth-child(3),
+  .heading > span:nth-child(4),
   .item .desktop {
     display: none;
   }

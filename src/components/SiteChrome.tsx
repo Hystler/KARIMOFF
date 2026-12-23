@@ -1,25 +1,24 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { Footer } from "./Footer";
 import { Header } from "./Header";
 import { CookieConsentBanner } from "./CookieConsentBanner";
 import { CartDrawer } from "./cart/CartDrawer";
 import { CartProvider } from "./cart/CartProvider";
 import { MaintenanceBanner } from "./MaintenanceBanner";
 import { ThemeProvider } from "./theme/ThemeProvider";
-import type { SiteSettings, SiteTheme } from "@/lib/settings";
+import type { SiteTheme } from "@/lib/settings";
 
 export function SiteChrome({
   children,
   defaultTheme,
   maintenanceMode,
-  settings
+  footer
 }: {
   children: React.ReactNode;
   defaultTheme: SiteTheme;
   maintenanceMode: boolean;
-  settings: SiteSettings;
+  footer: React.ReactNode;
 }) {
   const pathname = usePathname();
   const isAdmin = pathname.startsWith("/admin");
@@ -42,7 +41,7 @@ export function SiteChrome({
         <div id="main-content" tabIndex={-1}>
           {children}
         </div>
-        <Footer settings={settings} />
+        {footer}
         <CartDrawer />
         <CookieConsentBanner />
         {maintenanceMode ? <MaintenanceBanner /> : null}

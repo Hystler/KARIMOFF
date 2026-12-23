@@ -30,13 +30,13 @@
   gap: 8px;
   padding-inline: 16px;
   border-radius: 12px;
-  background: #fb670a;
-  color: #15171a;
+  background: var(--acore-gradient);
+  color: white;
   font-size: 14px;
   font-weight: 700;
   cursor: pointer;
 }
-.calculate:hover { background: #ff8338; }
+.calculate:hover { background: #5e32bb; }
 .period, .note { margin: 0; color: var(--admin-muted); font-size: 13px; line-height: 1.65; }
 .period { flex: 1 0 100%; }
 .metrics {

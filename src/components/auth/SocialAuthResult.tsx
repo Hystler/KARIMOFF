@@ -83,7 +83,7 @@ export function SocialAuthResult({ status, provider, returnTo, reason, linked = 
               <LoaderCircle className="shrink-0 animate-spin text-karimoff-orange-contrast" size={19} />
               Переходим {seconds > 0 ? `через ${seconds} сек.` : "сейчас"}
             </div>
-            <a href={returnTo} className="mt-6 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-karimoff-orange px-5 py-3 text-sm font-black text-karimoff-black shadow-[0_14px_30px_rgba(251,103,10,0.22)] transition hover:bg-[#D95405] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-karimoff-orange-contrast">
+            <a href={returnTo} className="mt-6 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-karimoff-orange px-5 py-3 text-sm font-black text-white shadow-[0_14px_30px_rgba(112,66,211,0.22)] transition hover:bg-[#5e32bb] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-karimoff-orange-contrast">
               Вернуться в {BRAND_NAME}
             </a>
           </>
@@ -97,7 +97,7 @@ export function SocialAuthResult({ status, provider, returnTo, reason, linked = 
               Ваш профиль не изменился. {BRAND_NAME} не получил доступ к переписке и ничего не публикует от вашего имени.
             </div>
             <div className="mt-6 grid gap-3 sm:grid-cols-2">
-              <a href={retryHref} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg bg-karimoff-orange px-5 py-3 text-sm font-black text-karimoff-black transition hover:bg-[#D95405] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-karimoff-orange-contrast">
+              <a href={retryHref} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg bg-karimoff-orange px-5 py-3 text-sm font-black text-white transition hover:bg-[#5e32bb] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-karimoff-orange-contrast">
                 <RotateCcw size={18} />
                 Попробовать снова
               </a>

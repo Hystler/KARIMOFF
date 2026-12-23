@@ -10,7 +10,7 @@ import { ProductDetailPurchase } from "@/components/products/ProductDetailPurcha
 import { getProductImageUrl } from "@/lib/product-image-url";
 import type { Product } from "@/lib/product-types";
 import { getPortionGroup, getServingLabel } from "@/lib/product-serving";
-import { getActiveProductBySlug, getPublicProductComposition, getPublicModifierNutrition } from "@/lib/products";
+import { getActiveProductBySlug, getPublicProductComposition } from "@/lib/products";
 
 const getProduct = cache(getActiveProductBySlug);
 
@@ -94,8 +94,9 @@ export default async function ProductPage({ params }: ProductPageProps) {
     notFound();
   }
 
-  const composition = await getPublicProductComposition(product.id);
-  const nutritionIngredients = await getPublicModifierNutrition(product);
+  const details = (await getPublicProductComposition([product])).get(product.id);
+  const composition = details?.composition ?? [];
+  const nutritionIngredients = details?.nutritionIngredients ?? [];
   const canonicalUrl = `${PUBLIC_ORIGIN}/menu/${encodeURIComponent(product.slug)}`;
   const servingLabel = getServingLabel(product);
   const productImage = getProductImageUrl(product.image_url);

@@ -31,12 +31,12 @@ export default async function AvatarPage({ searchParams }: AvatarPageProps) {
           </AuthDocumentLink>
           <h1 className="mt-3 text-3xl font-black leading-tight sm:text-4xl">Выбрать аватар</h1>
           <p className="profile-muted mt-3 max-w-2xl text-base leading-6">
-            Десять панд, десять характеров. Выберите свою.
+            Инициалы и абстрактные образы для вашего профиля.
           </p>
         </div>
 
         <div className="container-page mt-6">
-          <AvatarBuilder initialAvatar={avatar} error={message} />
+          <AvatarBuilder initialAvatar={avatar} name={customer.name} error={message} />
         </div>
       </section>
     </main>

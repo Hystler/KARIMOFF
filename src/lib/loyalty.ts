@@ -161,3 +161,16 @@ export async function getAdminLoyalty() {
     error: null as string | null
   };
 }
+
+export async function getAdminLoyaltyTransactions(operation: LoyaltyTransaction["type"] | "all" = "all") {
+  const database = createDatabaseServerClient();
+  if (!database) return { transactions: [] as LoyaltyTransaction[], error: null };
+  let request = database.from("loyalty_transactions")
+    .select("id, created_at, customer_id, order_id, type, points, description");
+  if (operation !== "all") request = request.eq("type", operation);
+  const { data, error } = await request.order("created_at", { ascending: false }).limit(100);
+  return {
+    transactions: (data ?? []).map((transaction) => normalizeTransaction(transaction)),
+    error: formatMissingTableError(error?.message, "loyalty_transactions")
+  };
+}

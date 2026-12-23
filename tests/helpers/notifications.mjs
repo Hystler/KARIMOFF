@@ -71,9 +71,12 @@ export function notificationHarness(options = {}) {
     }).outputText;
     const importModule = (specifier) => {
       if (Object.hasOwn(mocks, specifier)) return mocks[specifier];
+      if (specifier.endsWith(".module.css")) return {};
+      if (specifier === "@/components/admin/TableSort") return load("src/components/admin/TableSort.tsx");
+      if (specifier === "@/lib/table-sort") return load("src/lib/table-sort.ts");
       if (specifier.startsWith("@/lib/notifications/")) return load(`src/${specifier.slice(2)}.ts`);
       if (specifier.startsWith(".")) return load(`${resolve(dirname(file), specifier)}.ts`);
-      if (["zod", "react/jsx-runtime", "lucide-react"].includes(specifier)) return require(specifier);
+      if (["zod", "react", "react/jsx-runtime", "lucide-react"].includes(specifier)) return require(specifier);
       throw new Error(`Unexpected import: ${specifier}`);
     };
     const setTimer = (callback) => { timers.push(callback); return { unref() {} }; };

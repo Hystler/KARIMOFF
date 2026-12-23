@@ -40,7 +40,7 @@ export type SiteSettings = {
 export const fallbackSiteSettings: SiteSettings = {
   id: "main",
   site_name: BRAND_NAME,
-  phone: LEGAL_CONTACTS.supportPhone,
+  phone: process.env.ACORE_DEMO === "1" ? null : LEGAL_CONTACTS.supportPhone,
   address: null,
   working_hours: null,
   delivery_enabled: true,
@@ -59,8 +59,8 @@ export const fallbackSiteSettings: SiteSettings = {
   careers_hero_image_url: null,
   franchise_hero_image_url: null,
   about_hero_image_url: null,
-  telegram_url: "https://t.me/juikaifui",
-  tiktok_url: "https://www.tiktok.com/@karimich_11.0"
+  telegram_url: process.env.ACORE_DEMO === "1" ? null : "https://t.me/juikaifui",
+  tiktok_url: process.env.ACORE_DEMO === "1" ? null : "https://www.tiktok.com/@karimich_11.0"
 };
 
 function optionalString(row: Record<string, unknown>, key: string) {
@@ -77,7 +77,7 @@ export function sanitizePublicContactPhone(value: string | null | undefined) {
   const adminDigits = phoneDigits(process.env.ADMIN_PHONE);
 
   if (!configuredDigits || (adminDigits && configuredDigits === adminDigits)) {
-    return LEGAL_CONTACTS.supportPhone;
+    return fallbackSiteSettings.phone;
   }
 
   return configured;

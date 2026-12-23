@@ -1,5 +1,17 @@
 import { BRAND_NAME } from "@/lib/brand";
-import { LEGAL_CONTACTS, LEGAL_VERSION } from "@/lib/legal";
+import { LEGAL_CONTACTS as venueContacts, LEGAL_VERSION } from "@/lib/legal";
+
+const LEGAL_CONTACTS = process.env.ACORE_DEMO === "1" ? {
+  operator: "ACORE · демонстрационный ресторан",
+  inn: "Не указан",
+  ogrnip: "Не указан",
+  legalAddress: "Демоверсия",
+  actualAddress: "Демо-квартал, 1",
+  locationAddress: "Демо-квартал, 1",
+  supportPhone: "Не подключён",
+  supportEmail: "demo@example.invalid",
+  legalEmail: "demo@example.invalid"
+} : venueContacts;
 
 export type LegalSection = {
   title: string;

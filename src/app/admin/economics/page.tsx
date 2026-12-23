@@ -1,3 +1,4 @@
+import { TableSort, SortHeader, SortBody } from "@/components/admin/TableSort";
 import { redirect } from "next/navigation";
 import { ActualManagementResultCalculator } from "@/components/admin/ActualManagementResult";
 import { EconomicsCalculator } from "@/components/admin/EconomicsCalculator";
@@ -190,20 +191,19 @@ export default async function AdminEconomicsPage({ searchParams }: PageProps) {
                 </article>
               </div>
               <div className="overflow-x-auto">
-                <table className="admin-table min-w-[980px]">
+                <TableSort searchLabel="Поиск по товару или категории"><table className="admin-table min-w-[980px]">
                   <thead className="border-b border-karimoff-line bg-karimoff-soft text-xs text-karimoff-muted">
                     <tr>
-                      <th className="px-4 py-4 font-bold">Товар</th>
-                      <th className="px-4 py-4 font-bold">Цена</th>
-                      <th className="px-4 py-4 font-bold">Себестоимость</th>
-                      <th className="px-4 py-4 font-bold">Food cost, %</th>
-                      <th className="px-4 py-4 font-bold">Прибыль с единицы</th>
-                      <th className="px-4 py-4 font-bold">Валовая маржа</th>
+                      <SortHeader className="px-4 py-4 font-bold" column="name">Товар</SortHeader>
+                      <SortHeader className="px-4 py-4 font-bold" column="price" defaultDirection="desc">Цена</SortHeader>
+                      <SortHeader className="px-4 py-4 font-bold" column="cost" defaultDirection="desc">Себестоимость</SortHeader>
+                      <SortHeader className="px-4 py-4 font-bold" column="costPercent" defaultDirection="desc">Food cost, %</SortHeader>
+                      <SortHeader className="px-4 py-4 font-bold" column="profit" defaultDirection="desc">Прибыль с единицы</SortHeader>
+                      <SortHeader className="px-4 py-4 font-bold" column="margin" defaultDirection="desc">Валовая маржа</SortHeader>
                       <th className="px-4 py-4 font-bold">Статус</th>
                     </tr>
                   </thead>
-                  <tbody>
-                    {sortedItems.map((item) => (
+                  <SortBody emptyColSpan={7} rows={sortedItems.map((item) => ({ key: item.product.id, values: { name: item.product.name, price: item.product.price, cost: item.food_cost, costPercent: item.food_cost_percent, profit: item.gross_profit, margin: item.gross_margin_percent }, searchText: `${item.product.name} ${item.product.category}`, content: (
                       <tr
                         key={item.product.id}
                         className={`border-b border-karimoff-line last:border-b-0 ${item.product.is_active ? "" : "bg-karimoff-soft/60 opacity-70"}`}
@@ -235,9 +235,8 @@ export default async function AdminEconomicsPage({ searchParams }: PageProps) {
                                   : "Норм"}
                         </td>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                      ) }))} />
+                </table></TableSort>
               </div>
             </>
           )}

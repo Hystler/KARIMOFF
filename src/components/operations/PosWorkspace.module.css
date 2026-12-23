@@ -8,7 +8,7 @@
   align-items: stretch;
 }
 .catalogCard {
-  border-top: 3px solid #fb670a;
+  border-top: 1px solid var(--admin-border, #dfe3e9);
   box-shadow: 0 5px 16px rgba(18, 18, 20, 0.07);
 }
 .catalogCard:hover { box-shadow: 0 12px 26px rgba(18, 18, 20, 0.13); }
@@ -33,4 +33,26 @@
 
 @media (pointer: coarse) {
   .catalog button { min-height: 44px; }
+}
+
+.jumpToOrder { display: none; }
+.catalogCard { container-type: inline-size; }
+@container (max-width: 158px) {
+  .addIcon { display: none; }
+}
+@media (max-width: 1023px) {
+  .jumpToOrder {
+    display: block;
+    position: sticky;
+    z-index: 5;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    padding-top: 12px;
+  }
+  .catalogCard button { scroll-margin-bottom: 84px; }
+}
+@media (max-width: 383px) {
+  .catalog { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .catalogBody { padding: 8px; }
+  .catalogBody h2 { font-size: 13px; }
+  .catalogBody button { word-break: normal; overflow-wrap: break-word; }
 }

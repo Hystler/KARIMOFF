@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { SortBody, SortHeader, TableSort } from "@/components/admin/TableSort";
 import { getAdminDailySales, getAdminOverviewSnapshot } from "@/lib/admin-overview";
 import { getAnalyticsScope } from "@/lib/analytics/permissions";
 import { getCurrentStaff } from "@/lib/admin-auth";
@@ -169,18 +170,27 @@ export default async function AdminPage() {
 
       <section className="admin-overview-orders">
         <header><h2>Заказы в работе</h2></header>
+        <TableSort searchLabel={activeOrders.length ? "Поиск по заказу, гостю или блюду" : undefined}>
         <div className="admin-overview-table" role="region" aria-label="Таблица заказов в работе" tabIndex={0}>
           <table className="admin-table min-w-[680px]">
-            <thead><tr><th>Заказ</th><th>Время</th><th>Гость</th><th>Состав</th><th>Статус</th></tr></thead>
-            <tbody>{activeOrders.slice(0, 8).map((order) => <tr key={order.id}>
+            <thead><tr><SortHeader column="number">Заказ</SortHeader><SortHeader column="time">Время</SortHeader><SortHeader column="guest">Гость</SortHeader><SortHeader column="items">Состав</SortHeader><SortHeader column="status">Статус</SortHeader></tr></thead>
+            {activeOrders.length ? <SortBody emptyColSpan={5} rows={activeOrders.map((order) => {
+              const items = order.items.map((item) => `${item.product_name} × ${item.quantity}`).join(", ");
+              return {
+                key: order.id,
+                values: { number: order.display_number, time: new Date(order.created_at).getTime(), guest: order.customer_name || "Гость", items, status: statusLabels[order.kitchen_status] },
+                content: <tr>
               <td className="font-bold">{order.display_number}{order.is_test ? <span className="ml-2 text-xs text-sky-700">Тест</span> : null}</td>
               <td className="tabular-nums">{new Intl.DateTimeFormat("ru-RU", { hour: "2-digit", minute: "2-digit", timeZone: ORDER_TIME_ZONE }).format(new Date(order.created_at))}</td>
               <td>{order.customer_name || "Гость"}</td>
-              <td className="max-w-sm">{order.items.map((item) => `${item.product_name} × ${item.quantity}`).join(", ")}</td>
+              <td className="max-w-sm">{items}</td>
               <td><span className={`admin-order-status admin-order-status-${order.kitchen_status}`}>{statusLabels[order.kitchen_status]}</span></td>
-            </tr>)}{!activeOrders.length ? <tr><td colSpan={5} className="text-karimoff-muted">{ordersUnavailable ? "Данные о заказах недоступны" : "Нет заказов в работе"}</td></tr> : null}</tbody>
+            </tr>
+              };
+            })}/> : <tbody><tr><td colSpan={5} className="text-karimoff-muted">{ordersUnavailable ? "Данные о заказах недоступны" : "Нет заказов в работе"}</td></tr></tbody>}
           </table>
         </div>
+        </TableSort>
       </section>
     </main>
   );

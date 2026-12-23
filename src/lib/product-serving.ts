@@ -20,10 +20,15 @@ export function formatServing(quantity: number, unit: "g" | "ml" | "pcs") {
 
 export function normalizeServing(value?: string | null): string | null {
   if (!value) return null;
-  const match = value.trim().match(/^(\d+(?:[.,]\d+)?)\s*(шт\.?|ед\.?|единиц[аы]?|г\.?|гр\.?|грамм(?:а|ов)?|мл\.?)$/i);
+  const pieces = value.trim().match(/^([1-9]\d*)\s*шт\.?\s*[·•]\s*([1-9]\d*)\s*г\.?$/i);
+  if (pieces && pieces.slice(1).every(n => Number.isSafeInteger(Number(n)))) {
+    return `${formatServing(Number(pieces[1]), "pcs")} · ${formatServing(Number(pieces[2]), "g")}`;
+  }
+  const match = value.trim().match(/^(\d+(?:[.,]\d+)?)\s*(шт\.?|ед\.?|единиц[аы]?|г\.?|гр\.?|грамм(?:а|ов)?|мл\.?|л\.?)$/i);
   if (!match) return null;
   const quantity = Number(match[1].replace(",", "."));
   if (!Number.isFinite(quantity) || quantity <= 0) return null;
+  if (/^л/i.test(match[2])) return formatServing(quantity * 1000, "ml");
   return formatServing(quantity, /^(шт|ед)/i.test(match[2]) ? "pcs" : /^мл/i.test(match[2]) ? "ml" : "g");
 }
 

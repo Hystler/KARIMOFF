@@ -13,6 +13,9 @@ export function LegalPage({ document }: { document: LegalDocument }) {
           <p className="mt-5 max-w-[720px] text-base leading-7 text-karimoff-muted sm:text-lg sm:leading-8">
             {document.subtitle}
           </p>
+          {process.env.ACORE_DEMO === "1" && <p className="mt-4 rounded-xl bg-karimoff-soft p-4 text-sm">
+            Образец для демонстрации. Реквизиты условные, отправка сообщений и оплата отключены.
+          </p>}
           <p className="mt-5 text-xs font-semibold text-karimoff-muted">Версия: {document.version}</p>
         </div>
       </header>

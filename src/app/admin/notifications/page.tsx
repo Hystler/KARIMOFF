@@ -1,16 +1,24 @@
-import { Activity, ArrowLeft, RefreshCw, RotateCcw, ShieldCheck } from "lucide-react";
+import { SortBody, SortHeader, TableSort } from "@/components/admin/TableSort";
+import { RefreshCw, RotateCcw } from "lucide-react";
 import Link from "next/link";
-import {
-  getNotificationWorkspace, notificationStatuses, notificationStatusLabels
-} from "@/lib/notifications/operations";
+import { getNotificationWorkspace, notificationStatuses, notificationStatusLabels, type NotificationStatus } from "@/lib/notifications/operations";
+import { notificationText } from "@/lib/notifications/order-status/provider";
 import { retryNotificationAction } from "./actions";
+import styles from "./Notifications.module.css";
 
 export const dynamic = "force-dynamic";
 
-const dateTime = new Intl.DateTimeFormat("ru-RU", {
-  dateStyle: "short", timeStyle: "short", timeZone: "Europe/Moscow"
-});
+const dateTime = new Intl.DateTimeFormat("ru-RU", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Moscow" });
 const dateLabel = (value: string | null) => value ? dateTime.format(new Date(value)) : "Нет данных";
+const channels = ["telegram", "max"] as const;
+const providerLabels = { telegram: "Telegram", max: "MAX" };
+
+function statusTone(status: NotificationStatus) {
+  if (status === "sent") return "good";
+  if (status === "permanent_failure") return "bad";
+  if (status === "retry" || status === "processing") return "warn";
+  return undefined;
+}
 
 export default async function NotificationsPage({ searchParams }: {
   searchParams: Promise<{ view?: string; result?: string }>;
@@ -19,114 +27,116 @@ export default async function NotificationsPage({ searchParams }: {
   const attentionOnly = params.view === "attention";
   const workspace = await getNotificationWorkspace(attentionOnly);
   const { configuration, counts, deliveries } = workspace;
+  const channelAvailable = {
+    telegram: configuration.telegramEnabled && configuration.telegramConfigured,
+    max: configuration.maxEnabled && configuration.maxConfigured
+  };
   const enabled = configuration.enabled && !configuration.maintenance && configuration.appOriginValid
-    && ((configuration.telegramEnabled && configuration.telegramConfigured)
-      || (configuration.maxEnabled && configuration.maxConfigured));
+    && channels.some((channel) => channelAvailable[channel]);
   const due = counts.reduce((sum, row) => sum + row.overdue, 0);
   const stale = counts.reduce((sum, row) => sum + row.stale, 0);
   const old = counts.reduce((sum, row) => sum + row.older_than_day, 0);
   const resultLabel = params.result === "queued" ? "Одна запись возвращена в очередь. Отправка выполняется фоновым обработчиком."
-    : params.result === "not_allowed" ? "Повтор недоступен: состояние или условия доставки изменились."
+    : params.result === "not_allowed" ? "Повтор недоступен. Состояние или условия доставки изменились."
       : params.result === "unavailable" ? "Не удалось подтвердить повтор. Обновите данные перед следующим действием." : null;
+  const currentHref = attentionOnly ? "/admin/notifications?view=attention" : "/admin/notifications";
+  const configFlags = [["Токен Telegram задан", configuration.telegramConfigured], ["Отправка Telegram разрешена", configuration.telegramEnabled],
+    ["Токен MAX задан", configuration.maxConfigured], ["Отправка MAX разрешена", configuration.maxEnabled],
+    ["HTTPS-адрес кабинета корректен", configuration.appOriginValid]] as const;
 
   return (
-    <main className="admin-content admin-content-wide min-w-0 notifications-page">
-      <header className="admin-heading flex-wrap gap-4">
-        <div className="min-w-0">
-          <Link href="/admin" className="mb-4 inline-flex items-center gap-2 text-sm font-bold text-karimoff-muted"><ArrowLeft size={16} /> Администрирование</Link>
-          <h1>Уведомления</h1>
-          <p>Статусы заказов: готов к выдаче и отменён</p>
-        </div>
-        <a href={attentionOnly ? "/admin/notifications?view=attention" : "/admin/notifications"}
-          title="Обновить состояние" aria-label="Обновить состояние" className="admin-secondary-button h-11 w-11 shrink-0 !p-0">
-          <RefreshCw size={18} />
-        </a>
+    <main className={`admin-content admin-content-wide min-w-0 ${styles.root}`}>
+      <header className={styles.heading}>
+        <div><h1>Уведомления</h1><p>Автоматические сообщения гостям о готовности или отмене заказа.</p></div>
+        <a href={currentHref} className={styles.button}><RefreshCw size={16} aria-hidden /> Обновить</a>
       </header>
-
-      {resultLabel ? <p role="status" className={`admin-alert ${params.result === "queued" ? "admin-alert-success" : "admin-alert-error"}`}>{resultLabel}</p> : null}
-      <section className="admin-toned-section" data-accent="orange">
-        <h2 className="flex items-center gap-2 text-lg font-bold"><Activity size={20} /> Состояние доставки</h2>
-        <dl className="mt-4 grid gap-x-6 gap-y-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
-          <div><dt className="text-karimoff-muted">Отправка</dt><dd className="mt-1 font-bold">{configuration.maintenance ? "Пауза обслуживания" : enabled ? "Включена" : "Выключена"}</dd></div>
-          <div><dt className="text-karimoff-muted">Срок отправки наступил</dt><dd className="mt-1 font-bold">{workspace.error ? "Нет данных" : due}</dd></div>
-          <div><dt className="text-karimoff-muted">Зависшие попытки</dt><dd className="mt-1 font-bold text-red-700">{workspace.error ? "Нет данных" : stale}</dd></div>
-          <div><dt className="text-karimoff-muted">Ожидают более суток</dt><dd className="mt-1 font-bold">{workspace.error ? "Нет данных" : old}</dd></div>
-        </dl>
-        <p className="mt-4 text-sm text-karimoff-muted">Срез: {dateLabel(workspace.checkedAt)} (Москва). Принято провайдером не означает прочитано.</p>
-        {!enabled ? <p className="mt-3 text-sm text-red-700">Доставка остановлена. Новые события заказов могут продолжать накапливаться в очереди.</p> : null}
-        {old > 0 ? <p className="mt-3 text-sm text-red-700">В очереди есть старые события. До включения доставки нужна проверка накопленных записей.</p> : null}
-      </section>
-
-      <section className="admin-toned-section" data-accent="emerald">
-        <h2 className="text-lg font-bold">Конфигурация</h2>
-        <dl className="mt-4 grid gap-4 text-sm sm:grid-cols-3">
-          {[["Telegram: токен задан", configuration.telegramConfigured], ["Telegram: отправка разрешена", configuration.telegramEnabled],
-            ["MAX: токен задан", configuration.maxConfigured], ["MAX: отправка разрешена", configuration.maxEnabled],
-            ["HTTPS-адрес кабинета корректен", configuration.appOriginValid]].map(([label, configured]) => (
-            <div key={String(label)}><dt className="text-karimoff-muted">{label}</dt><dd className={`mt-1 font-bold ${configured ? "text-emerald-700" : "text-red-700"}`}>{configured ? "Да" : "Нет"}</dd></div>
-          ))}
-        </dl>
-        <p className="mt-4 text-sm text-karimoff-muted">Доступность API, действительность токенов и разрешение получателя не проверены.</p>
-        <p className="mt-3 text-sm text-karimoff-muted">Telegram: для привязок без подтверждённого адресата Bot API нужен повторный обычный вход. До этого отправка заблокирована.</p>
-      </section>
-
-      {workspace.error ? (
-        <p role="alert" className="admin-alert admin-alert-error mt-5">{workspace.error === "schema_missing"
-          ? "Схема очереди недоступна. Требуется проверка установленной миграции."
-          : "Очередь недоступна. Счётчики и статусы не получены."}</p>
-      ) : (
-        <>
-          <section className="admin-toned-section" data-accent="blue">
-            <h2 className="text-lg font-bold">Очередь за всё время</h2>
-            <div className="mt-3 overflow-x-auto">
-              <table className="admin-table min-w-[640px]">
-                <thead><tr><th>Статус</th><th>Telegram</th><th>MAX</th></tr></thead>
-                <tbody>{notificationStatuses.map((status) => <tr key={status}>
-                  <th scope="row">{notificationStatusLabels[status]}</th>
-                  {["telegram", "max"].map((provider) => <td key={provider}>{counts.find((row) => row.provider === provider && row.status === status)?.count ?? 0}</td>)}
-                </tr>)}</tbody>
-              </table>
-            </div>
-            <div className="mt-3 flex flex-wrap gap-x-8 gap-y-2 text-sm text-karimoff-muted">
-              {["telegram", "max"].map((provider) => <p key={provider}>{provider === "telegram" ? "Telegram" : "MAX"}: последнее принятие {dateLabel(counts.find((row) => row.provider === provider && row.status === "sent")?.last_sent_at ?? null)}</p>)}
-            </div>
-          </section>
-          <section className="admin-toned-section" data-accent="violet">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <h2 className="text-lg font-bold">Последние 50 записей</h2>
-              <nav aria-label="Фильтр доставок" className="flex gap-4 text-sm">
-                <Link href="/admin/notifications" aria-current={!attentionOnly ? "page" : undefined} className={!attentionOnly ? "border-b-2 border-black font-bold" : "text-karimoff-muted"}>Все</Link>
-                <Link href="/admin/notifications?view=attention" aria-current={attentionOnly ? "page" : undefined} className={attentionOnly ? "border-b-2 border-black font-bold" : "text-karimoff-muted"}>Требуют внимания</Link>
-              </nav>
-            </div>
-            {deliveries.length ? <div className="mt-3 overflow-x-auto">
-              <table className="admin-table min-w-[900px]">
-                <thead><tr><th>Канал / событие</th><th>Состояние</th><th>Попытки</th><th>Обновлено / срок</th><th>Повтор</th></tr></thead>
-                <tbody>{deliveries.map((delivery) => <tr key={delivery.id}>
-                  <td><strong>{delivery.provider === "telegram" ? "Telegram" : "MAX"}</strong><p>{delivery.event_type === "ready" ? "Готов к выдаче" : "Отменён"}</p></td>
-                  <td><strong>{notificationStatusLabels[delivery.status]}</strong>{delivery.errorLabel ? <p className="mt-1 max-w-64 text-xs text-red-700">{delivery.errorLabel}</p> : null}</td>
-                  <td>{delivery.attempts} / 8</td>
-                  <td>{dateLabel(delivery.updated_at)}{["pending", "retry"].includes(delivery.status) ? <p className="mt-1 text-xs text-karimoff-muted">Не ранее {dateLabel(delivery.available_at)}</p> : null}</td>
-                  <td>{delivery.can_retry ? <form action={retryNotificationAction} className="flex max-w-64 items-center gap-3">
-                    <input type="hidden" name="delivery_id" value={delivery.id} />
-                    <label className="flex items-start gap-2 text-xs"><input type="checkbox" name="confirmed" value="yes" required className="mt-0.5" />Подтверждаю повтор одного уведомления</label>
-                    <button type="submit" title="Вернуть одно уведомление в очередь" aria-label="Вернуть одно уведомление в очередь" className="admin-secondary-button h-11 w-11 shrink-0 !p-0"><RotateCcw size={17} /></button>
-                  </form> : <span className="text-xs text-karimoff-muted">Недоступен</span>}</td>
-                </tr>)}</tbody>
-              </table>
-            </div> : <p className="py-8 text-sm text-karimoff-muted">{attentionOnly ? "Записей, требующих внимания, нет." : "Очередь пока пуста."}</p>}
-          </section>
-        </>
+      {resultLabel ? <p role="status" className={params.result === "queued" ? styles.success : styles.error}>{resultLabel}</p> : null}
+      <div className={styles.top}>
+        <section className={`${styles.panel} ${styles.health}`} aria-labelledby="notification-health">
+          <div className={styles.healthHeader}><h2 id="notification-health">Состояние отправки</h2><span className={styles.status} data-state={enabled ? "good" : "warn"}>{configuration.maintenance ? "Пауза обслуживания" : enabled ? "Включена" : "Выключена"}</span></div>
+          <dl className={styles.metrics}>
+            <div><dt>Готовы к отправке</dt><dd>{workspace.error ? "—" : due}</dd></div>
+            <div><dt>Зависшие попытки</dt><dd data-alert={stale > 0}>{workspace.error ? "—" : stale}</dd></div>
+            <div><dt>Ожидают более суток</dt><dd data-alert={old > 0}>{workspace.error ? "—" : old}</dd></div>
+          </dl>
+          <p className={styles.muted}>Обновлено {dateLabel(workspace.checkedAt)} (Москва).</p>
+          {!enabled ? <p className={styles.warning}>Новые события заказов могут накапливаться в очереди при выключенной отправке.</p> : null}
+          {old > 0 ? <p className={styles.warning}>Перед включением отправки проверьте накопившиеся записи.</p> : null}
+        </section>
+        <section className={`${styles.panel} ${styles.channelPanel}`} aria-labelledby="notification-channels">
+          <h2 id="notification-channels">Каналы</h2>
+          <div className={styles.channels}>{channels.map((provider) => <article className={styles.channel} key={provider}>
+            <strong>{providerLabels[provider]}</strong><span className={styles.status} data-state={channelAvailable[provider] && enabled ? "good" : "warn"}>{channelAvailable[provider] && enabled ? "Разрешён настройками" : "Недоступен"}</span>
+            <p>Последнее принятие: {dateLabel(counts.find((row) => row.provider === provider && row.status === "sent")?.last_sent_at ?? null)}</p>
+          </article>)}</div>
+          <p className={styles.muted}>Доступность API, действительность токенов и разрешение получателя не проверены. Принятие провайдером не подтверждает прочтение.</p>
+        </section>
+      </div>
+      {workspace.error ? <p role="alert" className={styles.error}>{workspace.error === "schema_missing" ? "Схема очереди недоступна. Требуется проверка установленной миграции." : "Очередь недоступна. Счётчики и статусы не получены."}</p> : (
+        <section className={styles.panel} aria-labelledby="notification-queue">
+          <div className={styles.sectionHeader}>
+            <div><h2 id="notification-queue">Очередь уведомлений</h2><p className={styles.muted}>Последние 50 записей по выбранному фильтру</p></div>
+            <nav className={styles.tabs} aria-label="Фильтр доставок"><Link href="/admin/notifications" className={styles.tab} aria-current={!attentionOnly ? "page" : undefined}>Все</Link><Link href="/admin/notifications?view=attention" className={styles.tab} aria-current={attentionOnly ? "page" : undefined}>Требуют внимания</Link></nav>
+          </div>
+          {deliveries.length ? <TableSort searchLabel="Поиск по каналу, событию или статусу"><div className={styles.tableWrap}>
+            <table className={styles.table}><thead><tr><SortHeader column="name">Канал и событие</SortHeader><SortHeader column="status">Состояние</SortHeader><SortHeader column="attempts" defaultDirection="desc">Попытки</SortHeader><SortHeader column="updated" defaultDirection="desc">Обновлено</SortHeader><SortHeader column="retry" defaultDirection="desc">Повтор</SortHeader></tr></thead>
+              <SortBody emptyColSpan={5} rows={deliveries.map((delivery) => {
+                const event = delivery.event_type === "ready" ? "Готов к выдаче" : "Отменён";
+                return {
+                  key: delivery.id,
+                  values: {
+                    name: `${providerLabels[delivery.provider]} ${event}`, status: notificationStatusLabels[delivery.status],
+                    attempts: delivery.attempts, updated: Date.parse(delivery.updated_at), retry: Number(delivery.can_retry)
+                  },
+                  content: <tr>
+                    <td><strong>{providerLabels[delivery.provider]}</strong><p>{event}</p></td>
+                    <td><span className={styles.status} data-state={statusTone(delivery.status)}>{notificationStatusLabels[delivery.status]}</span>{delivery.errorLabel ? <p className={styles.failure}>{delivery.errorLabel}</p> : null}</td>
+                    <td>{delivery.attempts} / 8</td>
+                    <td>{dateLabel(delivery.updated_at)}{["pending", "retry"].includes(delivery.status) ? <p>Не ранее {dateLabel(delivery.available_at)}</p> : null}</td>
+                    <td>{delivery.can_retry ? <form action={retryNotificationAction} className={styles.retry}>
+                      <input type="hidden" name="delivery_id" value={delivery.id} /><input type="hidden" name="view" value={attentionOnly ? "attention" : "all"} />
+                      <label><input type="checkbox" name="confirmed" value="yes" required /> Подтверждаю повтор одного уведомления</label>
+                      <button type="submit" className={styles.button}><RotateCcw size={14} aria-hidden /> Вернуть в очередь</button>
+                    </form> : <span className={styles.muted}>Недоступен</span>}</td>
+                  </tr>
+                };
+              })}/>
+            </table>
+          </div></TableSort> : <p className={styles.empty}>{attentionOnly ? "Записей, требующих внимания, нет." : "Очередь пока пуста."}</p>}
+        </section>
       )}
-
-      <section className="admin-toned-section" data-accent="amber">
-        <h2 className="flex items-center gap-2 text-lg font-bold"><ShieldCheck size={20} /> Предложения и рассылки</h2>
-        <p className="mt-3 text-sm font-bold">Не активированы</p>
-        <ul className="mt-3 grid gap-2 text-sm text-karimoff-muted">
-          <li>Персональные предложения: отдельное согласие на рекламу, канал и персонализацию; отзыв согласия.</li>
-          <li>Рассылки администратора: согласованная аудитория, предпросмотр, лимиты и явное подтверждение запуска.</li>
-          <li>Push сотрудникам: отдельные получатели, роли и подписки. SMS не используется.</li>
-        </ul>
+      <details className={`${styles.panel} ${styles.details}`}>
+        <summary>Предпросмотр сообщений</summary>
+        <div className={styles.detailsBody}>
+          <p className={styles.muted}>Пример для вымышленного заказа №1234. Сообщения показаны здесь без отправки.</p>
+          <div className={styles.preview}>
+            <article className={styles.message}><h3>Заказ готов</h3><p>{notificationText("№1234", "ready")}</p><span>Открыть заказ</span></article>
+            <article className={styles.message}><h3>Заказ отменён</h3><p>{notificationText("№1234", "cancelled")}</p><span>Открыть заказ</span></article>
+          </div>
+        </div>
+      </details>
+      <details className={`${styles.panel} ${styles.details}`}>
+        <summary>Конфигурация и статистика очереди</summary>
+        <div className={styles.detailsBody}>
+          <dl className={styles.config}>{configFlags.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value ? "Да" : "Нет"}</dd></div>)}</dl>
+          <p className={styles.muted}>Telegram: для привязок без подтверждённого адресата Bot API нужен повторный обычный вход. До этого отправка заблокирована.</p>
+          {!workspace.error ? <div className={`${styles.tableWrap} ${styles.countTable}`}>
+            <TableSort><table className={styles.table}><thead><tr><SortHeader column="status">Статусы за всё время</SortHeader><SortHeader column="telegram" defaultDirection="desc">Telegram</SortHeader><SortHeader column="max" defaultDirection="desc">MAX</SortHeader></tr></thead>
+              <SortBody rows={notificationStatuses.map((status) => {
+                const count = (provider: typeof channels[number]) => counts.find((item) => item.provider === provider && item.status === status)?.count ?? 0;
+                return {
+                  key: status,
+                  values: { status: notificationStatusLabels[status], telegram: count("telegram"), max: count("max") },
+                  content: <tr><th scope="row">{notificationStatusLabels[status]}</th>{channels.map((provider) => <td key={provider}>{count(provider)}</td>)}</tr>
+                };
+              })}/>
+            </table></TableSort>
+          </div> : null}
+        </div>
+      </details>
+      <section className={`${styles.panel} ${styles.unavailable}`}>
+        <div className={styles.healthHeader}><h2>Предложения и рассылки</h2><span className={styles.status}>Не активированы</span></div>
+        <p className={styles.muted}>Персональные предложения, массовые рассылки и push сотрудникам пока недоступны. Для предложений потребуется согласие на рекламу; для рассылок — согласованная аудитория и подтверждение запуска. SMS не используется.</p>
       </section>
     </main>
   );

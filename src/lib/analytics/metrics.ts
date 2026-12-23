@@ -61,6 +61,15 @@ export const saleStatusLabels: Record<string, string> = {
   cancelled: "Отменён"
 };
 
+const deliveryStatusLabels: Record<string, string> = {
+  awaiting_payment: "Ждёт оплаты", paid: "Оплачено", preparing: "Готовится", ready: "Готово",
+  courier_in_transit: "В пути", delivered: "Доставлено", cancelled: "Отменено"
+};
+
+export function getDeliveryStatusLabel(value: string | null) {
+  return value && Object.hasOwn(deliveryStatusLabels, value) ? deliveryStatusLabels[value] : "Статус не указан";
+}
+
 export function getSaleStatusLabel(value: string) {
   return saleStatusLabels[value] ?? "Не определён";
 }

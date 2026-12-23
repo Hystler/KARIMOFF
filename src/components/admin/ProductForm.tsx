@@ -163,7 +163,7 @@ export function ProductForm({ action, product, submitLabel, compositionEditor }:
       <div className="flex flex-col gap-3 sm:flex-row">
         <button
           type="submit"
-          className="min-h-12 w-full rounded-full border border-karimoff-orange bg-karimoff-orange px-6 py-3 text-sm font-bold text-white shadow-[0_14px_30px_rgba(251,103,10,0.2)] transition hover:-translate-y-0.5 hover:bg-[#D95405] active:translate-y-0 sm:w-auto"
+          className="min-h-12 w-full rounded-full border border-karimoff-orange bg-karimoff-orange px-6 py-3 text-sm font-bold text-white shadow-[0_14px_30px_rgba(112,66,211,0.2)] transition hover:-translate-y-0.5 hover:bg-[#5d31b6] active:translate-y-0 sm:w-auto"
         >
           {submitLabel}
         </button>

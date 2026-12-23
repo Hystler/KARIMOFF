@@ -37,7 +37,7 @@ export function DeliveryZoneMap({ settings }: { settings: DeliveryLocationSettin
           style: { color: "#b92336", fillColor: "#de3c3c", fillOpacity: .3, weight: 2 }
         }).bindTooltip(label).addTo(map);
       }
-      L.circleMarker(center, { radius: 7, color: "#fff", fillColor: "#e85c06", fillOpacity: 1, weight: 2 })
+      L.circleMarker(center, { radius: 7, color: "#fff", fillColor: "#7042d3", fillOpacity: 1, weight: 2 })
         .bindTooltip(BRAND_NAME, { permanent: true, direction: "top" }).addTo(map);
       const resize = new ResizeObserver(() => map.invalidateSize({ pan: false }));
       resize.observe(container.current);

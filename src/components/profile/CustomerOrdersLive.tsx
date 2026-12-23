@@ -18,7 +18,7 @@ const toneClasses = {
   amber: "border-amber-200 bg-amber-50 text-amber-800",
   emerald: "border-emerald-200 bg-emerald-50 text-emerald-700",
   muted: "border-karimoff-line bg-karimoff-soft text-karimoff-muted",
-  orange: "border-orange-200 bg-orange-50 text-karimoff-orange-contrast",
+  orange: "border-violet-200 bg-violet-50 text-karimoff-orange-contrast",
   red: "border-red-200 bg-red-50 text-red-700"
 } as const;
 
@@ -116,7 +116,7 @@ function OrderProgress({ order }: { order: CustomerOrder }) {
         const done = index <= active;
         return (
           <li key={step} className="min-w-0 text-center">
-            <span className={`mx-auto flex h-7 w-7 items-center justify-center rounded-full border ${done ? "border-karimoff-orange bg-karimoff-orange text-karimoff-black" : "border-karimoff-line bg-white text-karimoff-muted"}`}>
+            <span className={`mx-auto flex h-7 w-7 items-center justify-center rounded-full border ${done ? "border-karimoff-orange bg-karimoff-orange text-white" : "border-karimoff-line bg-white text-karimoff-muted"}`}>
               {done ? <Check size={15} aria-hidden="true" /> : <Circle size={11} aria-hidden="true" />}
             </span>
             <span className={`mt-2 block text-[10px] font-bold sm:text-xs ${done ? "text-karimoff-black" : "text-karimoff-muted"}`}>{step}</span>

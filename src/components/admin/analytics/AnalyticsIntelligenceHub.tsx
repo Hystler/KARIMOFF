@@ -1,4 +1,4 @@
-import { ArrowRight, Download, Info, Layers3, PackageSearch, ReceiptText, ShoppingBasket, Sparkles } from "lucide-react";
+import { ArrowRight, Download, Info, PackageSearch, ReceiptText, Sparkles } from "lucide-react";
 import Link from "next/link";
 import type { CSSProperties } from "react";
 import { analyticsFiltersToParams } from "@/lib/analytics/filters";
@@ -13,6 +13,8 @@ import { rankTreemapItems } from "@/lib/analytics/intelligence-math";
 import { getAnalyticsCategoryPalette } from "@/lib/analytics/palette";
 import { formatNumber, formatPercent, formatRub } from "@/lib/format";
 import { AnalyticsFullscreenButton } from "./AnalyticsFullscreenButton";
+import { SortBody, SortHeader, TableSort } from "@/components/admin/TableSort";
+import styles from "./AnalyticsOverview.module.css";
 
 const weekdayLabels = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
 
@@ -42,7 +44,7 @@ function MiniSparkline({ values }: { values: number[] }) {
 }
 
 function DeltaText({ value }: { value: { percent: number | null; direction: string } }) {
-  if (value.percent === null) return <span className="is-neutral">нет продаж в прошлом периоде</span>;
+  if (value.percent === null) return <span className="is-neutral">{value.direction === "new" ? "нет продаж в прошлом периоде" : value.direction === "unavailable" ? "нет данных" : "без изменений"}</span>;
   return (
     <span className={value.direction === "up" ? "is-positive" : value.direction === "down" ? "is-negative" : "is-neutral"}>
       {value.percent > 0 ? "+" : ""}{formatPercent(value.percent)}
@@ -58,7 +60,7 @@ export function AnalyticsIntelligenceHub({ dashboard }: { dashboard: AnalyticsDa
         <section className="analytics-insight-strip" aria-labelledby="analytics-insights-heading">
           <header>
             <Sparkles size={18} />
-            <div><p className="admin-eyebrow">Без догадок</p><h2 id="analytics-insights-heading">Что изменилось</h2></div>
+            <div><h2 id="analytics-insights-heading">Что изменилось</h2></div>
           </header>
           <div>
             {intelligence.insights.map((insight) => (
@@ -72,38 +74,94 @@ export function AnalyticsIntelligenceHub({ dashboard }: { dashboard: AnalyticsDa
 
       <section className="analytics-panel" id="category-intelligence">
         <header className="analytics-panel-heading">
-          <div><p className="admin-eyebrow">Структура продаж</p><h2>Категории</h2><span>Нажатие применяет категорию ко всему отчёту</span></div>
+          <div><h2>Категории</h2><span>Всего {intelligence.categoryCards.length} · Нажатие применяет категорию ко всему отчёту</span></div>
           <div className="analytics-heading-tools">
             {dashboard.itemFiltered ? <span className="analytics-context-badge">Позиционный срез</span> : null}
             <Link className="analytics-export-link" href={`/api/admin/analytics/report/export?report=categories&${analyticsFiltersToParams(dashboard.filters).toString()}`}><Download size={15} />CSV</Link>
           </div>
         </header>
         {intelligence.categoryCards.length ? (
-          <div className="analytics-category-grid">
-            {intelligence.categoryCards.slice(0, 10).map((category) => (
-              <Link
-                key={category.id}
-                href={analyticsHref(dashboard.filters, { category: category.id === "__unknown__" ? null : category.id })}
-                className={dashboard.filters.categories.includes(category.id) ? "is-active" : ""}
-                style={categoryStyle(category.name)}
-                scroll={false}
-              >
+          <div className="analytics-category-grid max-h-[620px] overflow-y-auto xl:max-h-[950px]" tabIndex={0} role="region" aria-label="Продажи по категориям">
+            {intelligence.categoryCards.map((category) => {
+              const content = <>
                 <div><strong>{category.name}</strong><DeltaText value={category.delta} /></div>
                 <b>{formatRub(category.revenue)}</b>
                 <MiniSparkline values={category.sparkline} />
                 <dl>
                   <div><dt>Продано</dt><dd>{formatNumber(category.quantity, 2)}</dd></div>
                   <div><dt>Чеков</dt><dd>{formatNumber(category.receipts)}</dd></div>
-                  <div><dt>Средняя цена</dt><dd>{formatRub(category.averageItemPrice)}</dd></div>
+                  <div><dt>Ср. цена</dt><dd>{formatRub(category.averageItemPrice)}</dd></div>
                   <div><dt>Доля</dt><dd>{formatPercent(category.share)}</dd></div>
                 </dl>
-              </Link>
-            ))}
+              </>;
+              return category.id === "__unknown__" ?
+                <article key={category.id} style={categoryStyle(category.name)}>{content}</article> :
+                <Link key={category.id} prefetch={false} href={analyticsHref(dashboard.filters, { category: category.id, product: null })}
+                  className={dashboard.filters.categories.includes(category.id) ? "is-active" : ""} style={categoryStyle(category.name)} scroll={false}>{content}</Link>;
+            })}
           </div>
         ) : <AnalyticsEmpty text="Категории появятся после сопоставления товаров или продаж web-каталога." />}
       </section>
 
       {intelligence.productProfile ? <ProductProfile dashboard={dashboard} /> : null}
+
+      <section className="analytics-panel analytics-expanded-panel" id="hourly-demand">
+        <header className="analytics-panel-heading">
+          <div><h2>Категории по рабочим интервалам</h2><span>11:00–21:00 · до пяти ведущих или выбранных категорий · Москва</span></div>
+          <div className="analytics-heading-tools">
+            <nav className="analytics-mini-tabs" aria-label="Метрика почасового спроса">
+              <Link href={analyticsHref(dashboard.filters, { demand: null })} className={dashboard.filters.demandMetric === "revenue" ? "is-active" : ""} scroll={false}>Выручка</Link>
+              <Link href={analyticsHref(dashboard.filters, { demand: "items" })} className={dashboard.filters.demandMetric === "items" ? "is-active" : ""} scroll={false}>Количество</Link>
+            </nav>
+            <AnalyticsFullscreenButton targetId="hourly-demand" />
+          </div>
+        </header>
+        <HourlyDemandChart dashboard={dashboard} />
+      </section>
+
+      <div className="analytics-two-column analytics-intelligence-columns">
+        <section className="analytics-panel" id="calendar-demand">
+          <header className="analytics-panel-heading">
+            <div><h2>Сильные и слабые дни</h2></div>
+            <nav className="analytics-mini-tabs" aria-label="Метрика календаря">
+              <Link href={analyticsHref(dashboard.filters, { calendar: null })} className={dashboard.filters.calendarMetric === "revenue" ? "is-active" : ""} scroll={false}>Выручка</Link>
+              <Link href={analyticsHref(dashboard.filters, { calendar: "sales" })} className={dashboard.filters.calendarMetric === "sales" ? "is-active" : ""} scroll={false}>Чеки</Link>
+              <Link href={analyticsHref(dashboard.filters, { calendar: "average_check" })} className={dashboard.filters.calendarMetric === "average_check" ? "is-active" : ""} scroll={false}>Средний чек</Link>
+            </nav>
+          </header>
+          <CalendarHeatmap dashboard={dashboard} />
+        </section>
+        <section className="analytics-panel" id="dayparts">
+          <header className="analytics-panel-heading compact">
+            <div><h2>Спрос по рабочему времени</h2><span>Только интервалы работы точки · Москва</span></div>
+          </header>
+          <div className="analytics-dayparts">
+            {intelligence.dayparts.map((part) => (
+              <Link href={analyticsHref(dashboard.filters, { hourFrom: part.hours.split("–")[0].split(":")[0], hourTo: part.hours.split("–")[1].split(":")[0] })} key={part.key} scroll={false}>
+                <div><strong>{part.label}</strong><span>{part.hours}</span></div>
+                <strong>{formatRub(part.revenue)}</strong>
+                <span>{formatNumber(part.receipts)} чеков · {formatNumber(part.quantity, 1)} позиций</span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      </div>
+
+      <section className="analytics-panel analytics-expanded-panel" id="sales-treemap">
+        <header className="analytics-panel-heading">
+          <div><h2>Карта продаж</h2><span>Размер — выбранная метрика, цвет — категория товара</span></div>
+          <div className="analytics-heading-tools">
+            <nav className="analytics-mini-tabs" aria-label="Метрика карты продаж">
+              <Link href={analyticsHref(dashboard.filters, { treemap: null })} className={dashboard.filters.treemapMetric === "revenue" ? "is-active" : ""} scroll={false}>Выручка</Link>
+              <Link href={analyticsHref(dashboard.filters, { treemap: "items" })} className={dashboard.filters.treemapMetric === "items" ? "is-active" : ""} scroll={false}>Количество</Link>
+              <Link href={analyticsHref(dashboard.filters, { treemap: "gross_profit" })} className={dashboard.filters.treemapMetric === "gross_profit" ? "is-active" : ""} scroll={false}>Валовая прибыль</Link>
+            </nav>
+            <Link className="analytics-export-link" href={`/api/admin/analytics/report/export?report=products&${analyticsFiltersToParams(dashboard.filters).toString()}`}><Download size={15} />CSV</Link>
+            <AnalyticsFullscreenButton targetId="sales-treemap" />
+          </div>
+        </header>
+        <SalesTreemap dashboard={dashboard} />
+      </section>
 
       <div className="analytics-two-column analytics-intelligence-columns">
         <section className="analytics-panel" id="average-ticket-decomposition">
@@ -131,99 +189,6 @@ export function AnalyticsIntelligenceHub({ dashboard }: { dashboard: AnalyticsDa
         </section>
       </div>
 
-      <section className="analytics-panel analytics-expanded-panel" id="hourly-demand">
-        <header className="analytics-panel-heading">
-          <div><p className="admin-eyebrow">Время и спрос</p><h2>Категории по рабочим интервалам</h2><span>11:00–21:00 · до пяти ведущих или выбранных категорий · Москва</span></div>
-          <div className="analytics-heading-tools">
-            <nav className="analytics-mini-tabs" aria-label="Метрика почасового спроса">
-              <Link href={analyticsHref(dashboard.filters, { demand: null })} className={dashboard.filters.demandMetric === "revenue" ? "is-active" : ""} scroll={false}>Выручка</Link>
-              <Link href={analyticsHref(dashboard.filters, { demand: "items" })} className={dashboard.filters.demandMetric === "items" ? "is-active" : ""} scroll={false}>Количество</Link>
-            </nav>
-            <AnalyticsFullscreenButton targetId="hourly-demand" />
-          </div>
-        </header>
-        <HourlyDemandChart dashboard={dashboard} />
-      </section>
-
-      <div className="analytics-two-column analytics-intelligence-columns">
-        <section className="analytics-panel" id="calendar-demand">
-          <header className="analytics-panel-heading">
-            <div><p className="admin-eyebrow">Календарь</p><h2>Сильные и слабые дни</h2></div>
-            <nav className="analytics-mini-tabs" aria-label="Метрика календаря">
-              <Link href={analyticsHref(dashboard.filters, { calendar: null })} className={dashboard.filters.calendarMetric === "revenue" ? "is-active" : ""} scroll={false}>Выручка</Link>
-              <Link href={analyticsHref(dashboard.filters, { calendar: "sales" })} className={dashboard.filters.calendarMetric === "sales" ? "is-active" : ""} scroll={false}>Чеки</Link>
-              <Link href={analyticsHref(dashboard.filters, { calendar: "average_check" })} className={dashboard.filters.calendarMetric === "average_check" ? "is-active" : ""} scroll={false}>Средний чек</Link>
-            </nav>
-          </header>
-          <CalendarHeatmap dashboard={dashboard} />
-        </section>
-        <section className="analytics-panel" id="dayparts">
-          <header className="analytics-panel-heading compact">
-            <div><p className="admin-eyebrow">Части дня</p><h2>Спрос по рабочему времени</h2><span>Только интервалы работы точки · Москва</span></div>
-          </header>
-          <div className="analytics-dayparts">
-            {intelligence.dayparts.map((part) => (
-              <Link href={analyticsHref(dashboard.filters, { hourFrom: part.hours.slice(0, 2), hourTo: part.hours.slice(6, 8) })} key={part.key} scroll={false}>
-                <div><strong>{part.label}</strong><span>{part.hours}</span></div>
-                <strong>{formatRub(part.revenue)}</strong>
-                <span>{formatNumber(part.receipts)} чеков · {formatNumber(part.quantity, 1)} позиций</span>
-              </Link>
-            ))}
-          </div>
-        </section>
-      </div>
-
-      <section className="analytics-panel analytics-expanded-panel" id="sales-treemap">
-        <header className="analytics-panel-heading">
-          <div><p className="admin-eyebrow">Ассортимент на одном экране</p><h2>Карта продаж</h2><span>Размер — выбранная метрика, цвет — категория товара</span></div>
-          <div className="analytics-heading-tools">
-            <nav className="analytics-mini-tabs" aria-label="Метрика карты продаж">
-              <Link href={analyticsHref(dashboard.filters, { treemap: null })} className={dashboard.filters.treemapMetric === "revenue" ? "is-active" : ""} scroll={false}>Выручка</Link>
-              <Link href={analyticsHref(dashboard.filters, { treemap: "items" })} className={dashboard.filters.treemapMetric === "items" ? "is-active" : ""} scroll={false}>Количество</Link>
-              <Link href={analyticsHref(dashboard.filters, { treemap: "gross_profit" })} className={dashboard.filters.treemapMetric === "gross_profit" ? "is-active" : ""} scroll={false}>Прибыль по food cost</Link>
-            </nav>
-            <Link className="analytics-export-link" href={`/api/admin/analytics/report/export?report=products&${analyticsFiltersToParams(dashboard.filters).toString()}`}><Download size={15} />CSV</Link>
-            <AnalyticsFullscreenButton targetId="sales-treemap" />
-          </div>
-        </header>
-        <SalesTreemap dashboard={dashboard} />
-      </section>
-
-      <div className="analytics-two-column analytics-intelligence-columns">
-        <section className="analytics-panel" id="pareto">
-          <header className="analytics-panel-heading compact">
-            <div><p className="admin-eyebrow">Pareto / ABC</p><h2>Концентрация выручки</h2></div>
-          </header>
-          <ParetoPanel dashboard={dashboard} />
-        </section>
-        <section className="analytics-panel" id="basket-sizes">
-          <header className="analytics-panel-heading compact">
-            <div><p className="admin-eyebrow">Размер корзины</p><h2>Сколько позиций покупают</h2></div>
-          </header>
-          <BasketSizePanel dashboard={dashboard} />
-        </section>
-      </div>
-
-      <section className="analytics-panel" id="basket-intelligence">
-        <header className="analytics-panel-heading">
-          <div><p className="admin-eyebrow">Корзинная аналитика</p><h2>Часто покупают вместе</h2><span>Только пары минимум из двух чеков; это наблюдение, не причинная рекомендация</span></div>
-        </header>
-        {intelligence.basketPairs.length ? (
-          <div className="analytics-pair-grid">
-            {intelligence.basketPairs.map((pair) => (
-              <article key={`${pair.leftKey}:${pair.rightKey}`}>
-                <ShoppingBasket size={18} />
-                <div><strong>{pair.leftName}</strong><span>+</span><strong>{pair.rightName}</strong></div>
-                <dl>
-                  <div><dt>Совместных чеков</dt><dd>{formatNumber(pair.baskets)}</dd></div>
-                  <div title="Доля всех чеков, в которых встретились оба товара"><dt>Доля чеков</dt><dd>{formatPercent(pair.support)}</dd></div>
-                  <div title="Более сильная из двух условных долей: A при B или B при A"><dt>Связь пары</dt><dd>{formatPercent(pair.confidence)}</dd></div>
-                </dl>
-              </article>
-            ))}
-          </div>
-        ) : <AnalyticsEmpty text="Для устойчивых пар пока недостаточно повторяющихся чеков." />}
-      </section>
     </>
   );
 }
@@ -249,7 +214,7 @@ function ProductProfile({ dashboard }: { dashboard: AnalyticsDashboard }) {
         <div><dt>В среднем в день</dt><dd>{formatNumber(profile.averageUnitsPerDay, 2)}</dd></div>
         <div><dt>Пиковый интервал</dt><dd>{profile.peakHour === null ? "Нет данных" : formatOperatingInterval(profile.peakHour)}</dd></div>
         <div><dt>Сильный день</dt><dd>{profile.strongestWeekday ? weekdayLabels[profile.strongestWeekday - 1] : "Нет данных"}</dd></div>
-        <div><dt>Доля категории</dt><dd>{profile.categoryShare === null ? "Нет mapping" : formatPercent(profile.categoryShare)}</dd></div>
+        <div><dt>Доля категории</dt><dd>{profile.categoryShare === null ? "Нет сопоставления" : formatPercent(profile.categoryShare)}</dd></div>
       </dl>
     </section>
   );
@@ -260,28 +225,37 @@ function HourlyDemandChart({ dashboard }: { dashboard: AnalyticsDashboard }) {
   const categories = Object.keys(data[0]?.categories ?? {});
   if (!categories.length) return <AnalyticsEmpty text="Нет категорий для почасового сравнения." />;
   const metric = dashboard.filters.demandMetric;
-  const values = data.flatMap((point) => categories.map((category) => metric === "items" ? point.categories[category]?.quantity ?? 0 : point.categories[category]?.revenue ?? 0));
-  const maximum = Math.max(1, ...values);
+  const { hourFrom, hourTo } = dashboard.filters;
+  const visibleData = hourFrom !== null && hourTo !== null ? data.filter((point) => point.hour >= hourFrom && point.hour < hourTo) : data;
+  const values = visibleData.flatMap((point) => categories.map((category) => metric === "items" ? point.categories[category]?.quantity ?? 0 : point.categories[category]?.revenue ?? 0));
+  if (!values.some((value) => value !== 0)) return <AnalyticsEmpty text="В выбранных интервалах нет значений этой метрики."/>;
+  const minimum = Math.min(0, ...values);
+  const maximum = Math.max(0, ...values);
+  const valueSpan = maximum - minimum || 1;
   const intervalSpan = RESTAURANT_CLOSE_HOUR - RESTAURANT_OPEN_HOUR - 1;
-  const x = (hour: number) => 48 + ((hour - RESTAURANT_OPEN_HOUR) / intervalSpan) * 820;
-  const y = (value: number) => 258 - (Math.max(0, value) / maximum) * 218;
+  const x = (hour: number) => 82 + ((hour - RESTAURANT_OPEN_HOUR) / intervalSpan) * 888;
+  const y = (value: number) => 258 - ((value - minimum) / valueSpan) * 218;
+  const axisFormat = new Intl.NumberFormat("ru-RU", { notation: "compact", maximumFractionDigits: 1 });
   return (
-    <div className="analytics-demand-chart">
-      <svg viewBox="0 0 900 300" role="img" aria-label="Почасовой спрос по категориям">
-        {[0, 0.25, 0.5, 0.75, 1].map((ratio) => <line key={ratio} x1="48" x2="868" y1={y(maximum * ratio)} y2={y(maximum * ratio)} />)}
+    <div className={`analytics-demand-chart ${styles.demandScroll}`} tabIndex={0}>
+      <svg viewBox="0 0 1005 300" role="img" aria-label="Почасовой спрос по категориям">
+        {[0, 0.25, 0.5, 0.75, 1].map((ratio) => {
+          const value = minimum + valueSpan * ratio;
+          return <g key={ratio}><line x1="82" x2="970" y1={y(value)} y2={y(value)} /><text x="72" y={y(value)+4} textAnchor="end">{axisFormat.format(value)}{metric === "revenue" ? " ₽" : ""}</text></g>;
+        })}
         {categories.map((category) => {
           const colors = getAnalyticsCategoryPalette(category);
-          const points = data.map((point) => `${x(point.hour)},${y(metric === "items" ? point.categories[category]?.quantity ?? 0 : point.categories[category]?.revenue ?? 0)}`).join(" ");
+          const points = visibleData.map((point) => `${x(point.hour)},${y(metric === "items" ? point.categories[category]?.quantity ?? 0 : point.categories[category]?.revenue ?? 0)}`).join(" ");
           return <polyline key={category} points={points} style={{ stroke: colors.accent }} />;
         })}
-        {OPERATING_INTERVALS.map(({ hour, label }) => <text x={x(hour)} y="286" textAnchor="middle" key={hour}>{label}</text>)}
-        {categories.flatMap((category) => data.map((point) => {
+        {OPERATING_INTERVALS.map(({ hour }) => <text x={x(hour)} y="286" textAnchor="middle" key={hour}>{formatOperatingInterval(hour)}</text>)}
+        {categories.flatMap((category) => visibleData.map((point) => {
           const value = metric === "items" ? point.categories[category]?.quantity ?? 0 : point.categories[category]?.revenue ?? 0;
           if (!value) return null;
           const href = analyticsHref(dashboard.filters, { hourFrom: String(point.hour), hourTo: String(point.hour + 1), category }, "/admin/analytics/sales");
           const categoryPoint = point.categories[category];
           const title = `${category}, ${formatOperatingInterval(point.hour)}: выручка ${formatRub(categoryPoint?.revenue ?? 0)}, товаров ${formatNumber(categoryPoint?.quantity ?? 0, 2)}, чеков ${formatNumber(categoryPoint?.receipts ?? 0)}`;
-          return <a href={href} key={`${category}:${point.hour}`}><circle cx={x(point.hour)} cy={y(value)} r="5" style={{ fill: getAnalyticsCategoryPalette(category).accent }}><title>{title}</title></circle></a>;
+          return <a href={href} key={`${category}:${point.hour}`} aria-label={title}><circle cx={x(point.hour)} cy={y(value)} r="5" style={{ fill: getAnalyticsCategoryPalette(category).accent }}><title>{title}</title></circle></a>;
         }))}
       </svg>
       <div className="analytics-demand-legend">{categories.map((category) => <span key={category}><i style={{ background: getAnalyticsCategoryPalette(category).accent }} />{category}</span>)}</div>
@@ -303,13 +277,15 @@ function CalendarHeatmap({ dashboard }: { dashboard: AnalyticsDashboard }) {
         {Array.from({ length: firstWeekday - 1 }, (_, index) => <span key={`empty-${index}`} />)}
         {rows.map((row) => {
           const current = value(row);
-          const label = metric === "sales" ? `${formatNumber(current)} чеков` : formatRub(current);
+          const weekday = (new Date(`${row.date}T12:00:00Z`).getUTCDay() + 6) % 7 + 1;
+          const included = !dashboard.filters.weekdays.length || dashboard.filters.weekdays.includes(weekday);
+          const label = included ? metric === "sales" ? `${formatNumber(current)} чеков` : formatRub(current) : "Вне среза";
           return (
             <Link
               key={row.date}
-              href={analyticsHref(dashboard.filters, { period: "custom", from: row.date, to: row.date }, "/admin/analytics/sales")}
-              style={{ background: `rgba(251,103,10,${0.06 + (Math.max(0, current) / maximum) * 0.88})` }}
-              title={`${row.date}: выручка ${formatRub(row.revenue)}, чеков ${formatNumber(row.receipts)}, средний чек ${formatRub(row.averageCheck)}`}
+              href={analyticsHref(dashboard.filters, { period: "custom", from: row.date, to: row.date, weekday: null }, "/admin/analytics/sales")}
+              style={{ background: included ? `rgba(112,66,211,${0.06 + (Math.max(0, current) / maximum) * 0.88})` : "var(--admin-surface)" }}
+              title={included ? `${row.date}: выручка ${formatRub(row.revenue)}, чеков ${formatNumber(row.receipts)}, средний чек ${formatRub(row.averageCheck)}` : `${row.date}: вне выбранных дней недели. Открыть продажи за этот день.`}
             >
               <strong>{Number(row.date.slice(-2))}</strong><span>{label}</span>
             </Link>
@@ -327,7 +303,7 @@ function SalesTreemap({ dashboard }: { dashboard: AnalyticsDashboard }) {
   const metric = dashboard.filters.treemapMetric;
   const rankedRows = rankTreemapItems(rows, metric);
   const incompleteFoodCost = metric === "gross_profit" ? rows.filter((row) => !row.foodCostComplete).length : 0;
-  if (!rankedRows.length) return <AnalyticsEmpty text={metric === "gross_profit" ? "Нет товаров с подтверждённым food cost за период." : "Нет положительных товарных данных для карты продаж."} />;
+  if (!rankedRows.length) return <AnalyticsEmpty text={metric === "gross_profit" ? "Нет товаров с подтверждённой себестоимостью за период." : "Нет положительных товарных данных для карты продаж."} />;
   return (
     <>
       <div className="analytics-treemap">
@@ -342,41 +318,41 @@ function SalesTreemap({ dashboard }: { dashboard: AnalyticsDashboard }) {
           </Link>
         ))}
       </div>
-      {incompleteFoodCost ? <p className="analytics-method-note">Не включено позиций без полного food cost: {formatNumber(incompleteFoodCost)}.</p> : null}
+      {incompleteFoodCost ? <p className="analytics-method-note">Не включено позиций без полной себестоимости: {formatNumber(incompleteFoodCost)}.</p> : null}
     </>
   );
 }
 
-function ParetoPanel({ dashboard }: { dashboard: AnalyticsDashboard }) {
-  const pareto = dashboard.intelligence.pareto;
-  if (!pareto.rows.length) return <AnalyticsEmpty text="Нет положительной выручки для Pareto-анализа." />;
-  return (
-    <div className="analytics-pareto">
-      <div className="analytics-pareto-summary">
-        <div><span>50% выручки</span><strong>{pareto.productsTo50}</strong><small>товаров</small></div>
-        <div><span>80% выручки</span><strong>{pareto.productsTo80}</strong><small>товаров</small></div>
-        <div><span>90% выручки</span><strong>{pareto.productsTo90}</strong><small>товаров</small></div>
-      </div>
-      <div className="analytics-pareto-list">
-        {pareto.rows.slice(0, 12).map((row) => (
-          <div key={row.key}><span className={`abc-${row.abc}`}>{row.abc}</span><strong>{row.name}</strong><div><i style={{ width: `${Math.min(100, row.cumulativeShare)}%` }} /></div><em>{formatPercent(row.cumulativeShare)}</em></div>
-        ))}
-      </div>
-      <p className="analytics-method-note"><Layers3 size={14} />A: до 80% накопленной выручки, B: до 95%, C: оставшийся хвост. Каталог автоматически не меняется.</p>
-    </div>
-  );
-}
-
-function BasketSizePanel({ dashboard }: { dashboard: AnalyticsDashboard }) {
-  const rows = dashboard.intelligence.basketSizes;
-  const maxReceipts = Math.max(1, ...rows.map((row) => row.receipts));
-  return (
-    <div className="analytics-basket-size">
-      {rows.map((row) => (
-        <div key={row.bucket}><strong>{row.bucket} {row.bucket === "1" ? "позиция" : "позиции"}</strong><div><i style={{ width: `${(row.receipts / maxReceipts) * 100}%` }} /></div><span>{formatNumber(row.receipts)} чеков</span><b>{formatRub(row.averageRevenue)} / чек</b></div>
-      ))}
-    </div>
-  );
+export function AnalyticsBasketSummary({ dashboard }: { dashboard: AnalyticsDashboard }) {
+  const { basketSizes, basketPairs } = dashboard.intelligence;
+  const maxReceipts = Math.max(1, ...basketSizes.map((row) => row.receipts));
+  return <div className={styles.basketGrid}>
+    <section className="analytics-panel" id="basket-sizes">
+      <header className="analytics-panel-heading compact"><div><h2>Сколько позиций покупают</h2></div></header>
+      {basketSizes.length ? <div className={styles.basketSizes}>
+        {basketSizes.map((row) => <div key={row.bucket} className={styles.basketSizeRow}>
+          <strong>{row.bucket} {row.bucket === "1" ? "позиция" : "позиции"}</strong>
+          <div className={styles.basketTrack}><i style={{ width: `${row.receipts / maxReceipts * 100}%` }}/></div>
+          <span>{formatNumber(row.receipts)} чеков</span><b>{formatRub(row.averageRevenue)} / чек</b>
+        </div>)}
+      </div> : <AnalyticsEmpty text="За период нет данных по составу чеков."/>}
+    </section>
+    <section className="analytics-panel" id="basket-intelligence">
+      <header className="analytics-panel-heading compact"><div><h2>Часто покупают вместе</h2><span>Пары товаров минимум из двух чеков</span></div></header>
+      {basketPairs.length ? <TableSort searchLabel="Найти пару товаров">
+        <div className={`${styles.tableScroll} ${styles.pairScroll}`} role="region" aria-label="Популярные сочетания товаров" tabIndex={0}>
+          <table className={`analytics-table ${styles.pairTable}`}>
+            <thead><tr><SortHeader column="name">Пара товаров</SortHeader><SortHeader column="baskets" defaultDirection="desc">Чеков</SortHeader><SortHeader column="support" defaultDirection="desc">Доля чеков</SortHeader><SortHeader column="confidence" defaultDirection="desc" title="Более сильная из двух условных долей">Связь пары</SortHeader></tr></thead>
+            <SortBody emptyColSpan={4} rows={basketPairs.map((pair) => ({ key: `${pair.leftKey}:${pair.rightKey}`,
+              values: {name: `${pair.leftName} + ${pair.rightName}`, baskets: pair.baskets, support: pair.support, confidence: pair.confidence},
+              searchText: `${pair.leftName} ${pair.rightName} ${formatNumber(pair.baskets)} ${formatPercent(pair.support)} ${formatPercent(pair.confidence)}`,
+              content: <tr><td><strong>{pair.leftName}</strong><span>+ {pair.rightName}</span></td><td>{formatNumber(pair.baskets)}</td><td>{formatPercent(pair.support)}</td><td>{formatPercent(pair.confidence)}</td></tr>
+            }))}/>
+          </table>
+        </div>
+      </TableSort> : <AnalyticsEmpty text="Для устойчивых пар пока недостаточно повторяющихся чеков."/>}
+    </section>
+  </div>;
 }
 
 function AnalyticsEmpty({ text }: { text: string }) {

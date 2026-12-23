@@ -88,11 +88,11 @@
 }
 
 .cancel { color: var(--admin-text); background: var(--admin-surface); }
-.footer .primary { color: #161719; background: #fb670a; border-color: #fb670a; }
-.cancel:hover { border-color: #fb670a; }
-.primary:hover { background: #ff792c; }
+.footer .primary { color: var(--admin-surface, #fff); background: var(--admin-accent-text, #7042d3); border-color: var(--admin-accent-text, #7042d3); }
+.cancel:hover { border-color: var(--admin-accent-text, #7042d3); }
+.primary:hover { background: color-mix(in srgb, var(--admin-accent-text, #7042d3) 90%, var(--admin-text)); }
 .footer button:disabled { opacity: .5; cursor: wait; }
-.dialog :is(button, input, select):focus-visible { outline: 2px solid #dc5b10; outline-offset: 3px; }
+.dialog :is(button, input, select):focus-visible { outline: 2px solid var(--admin-accent-text, #7042d3); outline-offset: 3px; }
 
 @media (max-width: 340px) {
   .packageFields { grid-template-columns: minmax(0, 1fr); }

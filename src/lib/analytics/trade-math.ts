@@ -1,6 +1,7 @@
 import type { ChannelLedger } from "./trade";
 import { calculateManagementResult, type ManagementExpenseInputs } from "../management-result";
 import { foodCostCoveragePercent } from "./metrics";
+import { demandMultiplier, type DemandAssumptions } from "./demand-history";
 
 export function summarizeTrade(channels: ChannelLedger[]) {
   const sum = (field: Exclude<keyof ChannelLedger, "channel">) => channels.reduce((v, c) => v + c[field], 0);
@@ -91,7 +92,7 @@ export function incomeStatement(t: Totals, c: Costs) {
   };
 }
 
-export type BusinessChange = {
+export type BusinessChange = DemandAssumptions & {
   traffic: number;
   price: number;
   promotion: number;
@@ -101,22 +102,29 @@ export type BusinessChange = {
   ramp: number;
   secondFixed: number;
   opening: number;
+  additionalOpex?: number;
+  additionalCapex?: number;
 };
 export const baseChange: BusinessChange = {
   traffic: 0,
   price: 0,
   promotion: 0,
   raw: 0,
+  seasonality: 0,
+  trend: 0,
   salary: 0,
   second: false,
   ramp: 60,
   secondFixed: 0,
-  opening: 0
+  opening: 0,
+  additionalOpex: 0,
+  additionalCapex: 0
 };
 export function simulateBusiness(t: Totals, c: Costs, p: BusinessChange, days: number) {
   const baseline = incomeStatement(t, c);
   const monthly = Math.max(1, days) / 30.4375;
-  const volume = 1 + p.traffic / 100 + (p.second ? p.ramp / 100 : 0);
+  const seasonalFactor = demandMultiplier(p);
+  const volume = (1 + p.traffic / 100 + (p.second ? p.ramp / 100 : 0)) * seasonalFactor;
   const price = (1 + p.price / 100) * (1 - p.promotion / 100);
   const salesFactor = volume * price;
   const known = t.covered * salesFactor + t.deliveryFees * volume;
@@ -134,7 +142,8 @@ export function simulateBusiness(t: Totals, c: Costs, p: BusinessChange, days: n
     t.cost * (1 + p.raw / 100) -
     baseline.courier -
     baseline.packaging;
-  const additionalFixed = (p.salary + (p.second ? p.secondFixed : 0)) * monthly;
+  const additionalFixed = (p.salary + (p.second ? p.secondFixed : 0)) * monthly + (p.additionalOpex ?? 0);
+  const capex = c.capex + (p.additionalCapex ?? 0) + (p.second ? p.opening : 0);
   const operating = margins * volume - baseline.fixedOpex - additionalFixed;
   const perOrder = t.sales > 0 ? margins / t.sales : 0;
   return {
@@ -142,6 +151,10 @@ export function simulateBusiness(t: Totals, c: Costs, p: BusinessChange, days: n
     known,
     cost,
     gross: known - cost,
+    contribution: margins * volume,
+    fixedOpex: baseline.fixedOpex + additionalFixed,
+    capex,
+    demandFactor: volume,
     operating,
     orders: Math.round(t.sales * volume),
     change: operating - baseline.operating,
@@ -150,9 +163,9 @@ export function simulateBusiness(t: Totals, c: Costs, p: BusinessChange, days: n
       perOrder > 0
         ? Math.max(0, Math.ceil((baseline.contribution + additionalFixed) / perOrder - 1e-8))
         : null,
-    cash: operating - c.capex - (p.second ? p.opening : 0),
+    cash: operating - capex,
     staffOrders: perOrder > 0 ? Math.ceil((p.salary * monthly) / perOrder) : null,
     perOrder,
-    secondContribution: p.second ? (margins * p.ramp) / 100 - p.secondFixed * monthly : null
+    secondContribution: p.second ? (margins * p.ramp * seasonalFactor) / 100 - p.secondFixed * monthly : null
   };
 }

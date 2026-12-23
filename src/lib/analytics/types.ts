@@ -62,7 +62,7 @@ export type AnalyticsFilters = {
   treemapMetric: TreemapMetric;
   productRanking: ProductRankingMode;
   search: string;
-  sort: "date" | "number" | "channel" | "location" | "total" | "net" | "status";
+  sort: "date" | "number" | "channel" | "fulfillment" | "location" | "person" | "items" | "total" | "refund" | "net" | "payment" | "status";
   direction: "asc" | "desc";
   page: number;
   pageSize: number;

@@ -4,6 +4,8 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { ChevronLeft, ChevronRight, Link2, LoaderCircle, Search, X } from "lucide-react";
 import { changeHallReceipt, loadHallReceiptChoices } from "@/app/admin/analytics/hall/actions";
 import type { HallVisitReceipts, HallVisitRow } from "@/lib/analytics/hall-model";
+import { TableSort, SortHeader, useTableSorting } from "../TableSort";
+import { sortTableRows } from "@/lib/table-sort";
 import { formatNumber, formatRub } from "@/lib/format";
 import styles from "./HallReport.module.css";
 
@@ -16,6 +18,7 @@ function paymentLabel(paidAt: string, timezone: string) {
 }
 
 export function HallReceiptPanel({ rows, readOnly }: { rows: HallVisitRow[]; readOnly: boolean }) {
+  const sorting = useTableSorting({ column: "date", direction: "desc" });
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -35,9 +38,10 @@ export function HallReceiptPanel({ rows, readOnly }: { rows: HallVisitRow[]; rea
     return needle ? rows.filter(row => `${row.day} ${dayLabel(row.day)} ${row.time} ${row.locationName} ${row.roomName} стол ${row.tables}`
       .toLocaleLowerCase("ru-RU").includes(needle)) : rows;
   }, [query, rows]);
-  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const sorted = useMemo(() => sortTableRows(filtered.map(row => ({ row, values: { date: row.seatedAt, table: `${row.roomName} ${row.tables} ${row.locationName}`, guests: row.guests, linked: row.linked } })), sorting.sort), [filtered, sorting.sort]);
+  const pageCount = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount - 1);
-  const visible = filtered.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
+  const visible = sorted.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE).map(item => item.row);
 
   useEffect(() => {
     if (selectedId) detailHeading.current?.focus();
@@ -123,8 +127,8 @@ export function HallReceiptPanel({ rows, readOnly }: { rows: HallVisitRow[]; rea
         <div className={selected && !readOnly ? styles.receiptSplit : styles.receiptSingle}>
           <div className={styles.receiptList}>
             <div className={styles.scroll}>
-              <table className={styles.table}>
-                <thead><tr><th scope="col">Посадка</th><th scope="col">Зал и столы</th><th scope="col">Гостей</th><th scope="col">Чеки</th>{!readOnly && <th scope="col"><span className={styles.visuallyHidden}>Действие</span></th>}</tr></thead>
+              <TableSort controller={{ ...sorting, setSort: value => { closeDetails(); setPage(0); sorting.setSort(value); } }}><table className={styles.table}>
+                <thead><tr><SortHeader column="date" disabled={mutating} defaultDirection="desc">Посадка</SortHeader><SortHeader column="table" disabled={mutating}>Зал и столы</SortHeader><SortHeader column="guests" disabled={mutating} defaultDirection="desc">Гостей</SortHeader><SortHeader column="linked" disabled={mutating} defaultDirection="desc">Чеки</SortHeader>{!readOnly && <th scope="col"><span className={styles.visuallyHidden}>Действие</span></th>}</tr></thead>
                 <tbody>{visible.map(row => (
                   <tr key={row.id} data-selected={selectedId === row.id || undefined}>
                     <td><strong>{dayLabel(row.day)} · {row.time}</strong><small>{row.finished ? "Завершён" : "Посадка"}</small></td>
@@ -137,7 +141,7 @@ export function HallReceiptPanel({ rows, readOnly }: { rows: HallVisitRow[]; rea
                     </button></td>}
                   </tr>
                 ))}</tbody>
-              </table>
+              </table></TableSort>
               {!visible.length && <p className={styles.empty}>Визиты по этому запросу не найдены.</p>}
             </div>
             {filtered.length > PAGE_SIZE && <nav className={styles.pagination} aria-label="Страницы визитов">

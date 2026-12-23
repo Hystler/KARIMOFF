@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { AvatarPreview } from "@/components/avatar/AvatarPreview";
 import { CustomerOrdersLive } from "@/components/profile/CustomerOrdersLive";
 import { getCustomerProfileData } from "@/lib/customer-data";
+import { loyaltyTransactionLabels, loyaltyTransactionReason } from "@/lib/loyalty-labels";
 import { getConfiguredSocialProviders } from "@/lib/auth/social/config";
 import { getUserIdentities } from "@/lib/auth/social/identity";
 import { SocialProviderIcon } from "@/components/auth/SocialProviderIcon";
@@ -52,7 +53,7 @@ export default async function ProfilePage({ searchParams }: ProfilePageProps) {
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start">
           <div className="profile-surface profile-border rounded-lg border p-5 shadow-card sm:p-7">
             <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
-              <AvatarPreview avatar={avatar} size="md" />
+              <AvatarPreview avatar={avatar} name={customer.name} size="md" />
               <div className="min-w-0">
                 <p className="profile-accent text-sm font-semibold">Профиль</p>
                 <h1 className="mt-2 text-3xl font-black leading-tight sm:text-4xl">{customer.name}</h1>
@@ -99,7 +100,7 @@ export default async function ProfilePage({ searchParams }: ProfilePageProps) {
             <p className="profile-muted text-sm font-semibold">Баланс баллов</p>
             <p className="profile-accent admin-number mt-3 text-4xl font-black">{formatNumber(account?.points_balance ?? 0)}</p>
             <p className="profile-muted mt-3 text-sm leading-6">
-              Баллы пока можно копить. Списание добавим отдельной итерацией.
+              Баллы можно накапливать, оплата ими пока недоступна.
             </p>
           </article>
           <article className="profile-surface profile-border rounded-lg border p-5 shadow-card">
@@ -128,23 +129,21 @@ export default async function ProfilePage({ searchParams }: ProfilePageProps) {
           </div>
 
           <section className="profile-surface profile-border rounded-lg border p-5 shadow-card">
-            <h2 className="text-2xl font-black">Начисления</h2>
+            <h2 className="text-2xl font-black">Операции с баллами</h2>
             {transactions.length === 0 ? (
-              <p className="profile-muted mt-5 text-sm">Начислений пока нет.</p>
+              <p className="profile-muted mt-5 text-sm">Операций пока нет.</p>
             ) : (
               <div className="mt-5 grid gap-3">
                 {transactions.map((transaction) => (
                   <article key={transaction.id} className="profile-border rounded-lg border p-4">
                     <div className="flex flex-wrap items-start justify-between gap-4">
                       <div>
-                        <p className="text-sm font-black">{transaction.type}</p>
+                        <p className="text-sm font-black">{loyaltyTransactionLabels[transaction.type]}</p>
                         <p className="profile-muted mt-1 text-xs">{formatDate(transaction.created_at)}</p>
                       </div>
                       <p className="profile-accent font-black">{formatNumber(transaction.points)}</p>
                     </div>
-                    {transaction.description ? (
-                      <p className="profile-muted mt-3 text-xs leading-5">{transaction.description}</p>
-                    ) : null}
+                    <p className="profile-muted mt-3 text-xs leading-5">{loyaltyTransactionReason(transaction)}</p>
                   </article>
                 ))}
               </div>

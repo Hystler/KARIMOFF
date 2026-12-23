@@ -12,12 +12,17 @@ const links = [
 export type ReportKey = (typeof links)[number][0];
 
 const overviewSections = [
+  ["main-analytics-chart", "График"],
+  ["heatmap", "Время и дни"],
+  ["fulfillment", "Выдача и каналы"],
+  ["payments", "Оплата"],
   ["category-intelligence", "Категории"],
-  ["hourly-demand", "Время и спрос"],
+  ["hourly-demand", "Спрос"],
+  ["sales-treemap", "Карта продаж"],
   ["products", "Товары"],
-  ["basket-intelligence", "Корзины"],
-  ["locations", "Точки"],
-  ["employees", "Сотрудники"]
+  ["locations", "Точки и сотрудники"],
+  ["fiscal-receipts", "Фискальные чеки"],
+  ["basket-sizes", "Корзины"]
 ] as const;
 
 const sharedFilterKeys = [

@@ -1,5 +1,5 @@
 import { AlertTriangle } from "lucide-react";
-import { formatNutritionValue, type getIngredientNutritionDisplay } from "@/lib/ingredient-nutrition-display";
+import { formatNutritionUnit, formatNutritionValue, type getIngredientNutritionDisplay } from "@/lib/ingredient-nutrition-display";
 
 type NutritionDisplay = ReturnType<typeof getIngredientNutritionDisplay>;
 
@@ -33,11 +33,21 @@ export function IngredientNutritionSource({ display }: { display: NutritionDispl
     return <p className="mt-1 text-xs font-semibold text-amber-800">{display.issue}</p>;
   }
   return <>
-    {display.source ? <p className={`mt-1 text-xs ${display.source.estimated ? "text-amber-800" : "text-karimoff-muted"}`} title={display.source.name}>
-      {display.source.estimated ? "КБЖУ: оценка" : "КБЖУ: этикетка"}
-    </p> : null}
+    {display.source && <p className="mt-1 text-xs text-karimoff-muted">
+      <a href={display.source.url} target="_blank" rel="noreferrer" title={display.source.name}
+        className="underline decoration-current/30 underline-offset-2 hover:text-karimoff-orange-contrast">
+        {display.source.estimated ? "КБЖУ: оценка" : "КБЖУ: этикетка"}
+      </a>
+    </p>}
+    {display.fromRecipe && <p className="mt-1 text-xs text-karimoff-muted">По рецептуре соуса</p>}
+    {display.priceSource && <p className="mt-1 text-xs text-karimoff-muted">
+      <a href={display.priceSource.url} target="_blank" rel="noreferrer" title={display.priceSource.name}
+        className="underline decoration-current/30 underline-offset-2 hover:text-karimoff-orange-contrast">
+        Исходный прайс
+      </a>
+    </p>}
     {display.unitWeightG !== null && display.unitWeightG !== 1 ? <p className={`mt-1 text-xs ${display.massEstimated ? "text-amber-800" : "text-karimoff-muted"}`}>
-      1 шт.: {formatNutritionValue(display.unitWeightG)} г{display.massEstimated ? " (оценка)" : ""}
+      1 {formatNutritionUnit(display.unit)} ≈ {formatNutritionValue(display.unitWeightG)} г{display.massEstimated ? " (оценка)" : ""}
     </p> : null}
   </>;
 }

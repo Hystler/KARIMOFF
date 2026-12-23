@@ -5,10 +5,12 @@ import { X } from "lucide-react";
 import { useEffect, useId, useRef } from "react";
 import { ProductDetailPurchase } from "@/components/products/ProductDetailPurchase";
 import { getProductImageUrl } from "@/lib/product-image-url";
-import type { Product } from "@/lib/product-types";
+import type { Product, ProductCompositionItem } from "@/lib/product-types";
 
-export function ProductCustomizationDialog({ product, open, onClose }: {
+export function ProductCustomizationDialog({ product, open, onClose, composition, nutritionIngredients }: {
   product: Product;
+  composition?: ProductCompositionItem[];
+  nutritionIngredients?: ProductCompositionItem[];
   open: boolean;
   onClose: () => void;
 }) {
@@ -34,7 +36,11 @@ export function ProductCustomizationDialog({ product, open, onClose }: {
 
   return (
     <dialog ref={dialogRef} className="product-customization-dialog" aria-labelledby={titleId}
-      onCancel={onClose} onClose={onClose}
+      onCancel={onClose}
+      onClose={event => {
+        // Ignore a queued close event from a previous mount if the dialog has reopened.
+        if (!event.currentTarget.open) onClose();
+      }}
       onClick={(event) => {
         if (event.target !== event.currentTarget) return;
         const bounds = event.currentTarget.getBoundingClientRect();
@@ -50,11 +56,11 @@ export function ProductCustomizationDialog({ product, open, onClose }: {
           </div>
           <div className="min-w-0 flex-1 pt-1">
             <h2 id={titleId} className="text-lg font-bold leading-6 text-karimoff-black">{product.name}</h2>
-            {product.description ? <p className="mt-1 line-clamp-2 text-sm leading-5 text-karimoff-muted">{product.description}</p> : null}
+            {product.description ? <p className="mt-1 text-sm leading-5 text-karimoff-muted">{product.description}</p> : null}
           </div>
           <button type="button" onClick={onClose} className="public-icon-button shrink-0" aria-label="Закрыть настройку блюда" autoFocus><X size={20} aria-hidden /></button>
         </header>
-        <ProductDetailPurchase product={product} compact onAdded={onClose} />
+        <ProductDetailPurchase product={product} composition={composition} nutritionIngredients={nutritionIngredients} compact onAdded={onClose} />
       </div>
     </dialog>
   );

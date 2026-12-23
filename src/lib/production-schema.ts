@@ -11,7 +11,7 @@ const directExpenseCategorySchema = z.enum([
 ]);
 
 export const productionComponentSchema = z.object({
-  ingredient_id: z.string().uuid("Выберите ингредиент"),
+  ingredient_id: z.guid("Выберите ингредиент"),
   quantity: z.coerce.number().positive("Количество сырья должно быть больше нуля"),
   unit: productionUnitSchema,
   is_primary: z.coerce.boolean().default(false),
@@ -26,9 +26,9 @@ export const productionDirectExpenseSchema = z.object({
 });
 
 export const productionRecipeSchema = z.object({
-  id: z.string().uuid().nullable().optional(),
+  id: z.guid().nullable().optional(),
   name: z.string().trim().min(2, "Укажите название карты").max(140),
-  output_ingredient_id: z.string().uuid("Выберите выходной полуфабрикат"),
+  output_ingredient_id: z.guid("Выберите выходной полуфабрикат"),
   category: z.string().trim().max(80).optional(),
   output_quantity: z.coerce.number().positive("Выход партии должен быть больше нуля"),
   output_unit: productionUnitSchema,
@@ -69,7 +69,7 @@ export const productionRecipeSchema = z.object({
 });
 
 export const productionOverheadSchema = z.object({
-  id: z.string().uuid().optional(),
+  id: z.guid().optional(),
   name: z.string().trim().min(2, "Укажите статью расхода").max(120),
   category: z.enum([
     "payroll",
@@ -90,7 +90,7 @@ export const productionOverheadSchema = z.object({
 });
 
 export const productionRunSchema = z.object({
-  recipe_id: z.string().uuid("Выберите производственную карту"),
+  recipe_id: z.guid("Выберите производственную карту"),
   batch_count: z.coerce.number().positive("Количество партий должно быть больше нуля").max(1000),
   output_quantity: z.coerce.number().positive("Фактический выход должен быть больше нуля"),
   notes: z.string().trim().max(1000).optional()

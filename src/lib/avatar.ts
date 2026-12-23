@@ -1,14 +1,11 @@
 import "server-only";
 
 import {
-  avatarAssetTypes,
   avatarOptions,
   defaultAvatar,
   avatarSchema,
-  type AvatarConfig,
-  type AvatarOptions
+  type AvatarConfig
 } from "@/lib/avatar-schema";
-import { resolvePublicMediaUrl } from "@/lib/media-url";
 import { formatMissingTableError } from "@/lib/database/errors";
 import { createDatabaseServerClient } from "@/lib/database/server";
 
@@ -50,59 +47,9 @@ export async function getCustomerAvatar(customerId: string) {
 }
 
 export async function getAvatarAssets() {
-  const database = createDatabaseServerClient();
-
-  if (!database) {
-    return {
-      options: avatarOptions,
-      notConfigured: true,
-      error: null as string | null
-    };
-  }
-
-  const { data, error } = await database
-    .from("avatar_assets")
-    .select("type, name, value, image_url, sort_order")
-    .eq("is_active", true)
-    .order("sort_order", { ascending: true })
-    .order("created_at", { ascending: true });
-
-  if (error || !data?.length) {
-    return {
-      options: avatarOptions,
-      notConfigured: false,
-      error: formatMissingTableError(error?.message, "avatar_assets")
-    };
-  }
-
-  const options = avatarAssetTypes.reduce((acc, type) => {
-    acc[type] = [];
-    return acc;
-  }, {} as AvatarOptions);
-
-  data.forEach((asset) => {
-    const type = String(asset.type);
-
-    if (!avatarAssetTypes.includes(type as (typeof avatarAssetTypes)[number])) {
-      return;
-    }
-
-    options[type as keyof AvatarOptions].push({
-      image_url: typeof asset.image_url === "string" ? resolvePublicMediaUrl(asset.image_url) : null,
-      label: String(asset.name ?? asset.value),
-      value: String(asset.value)
-    });
-  });
-
-  avatarAssetTypes.forEach((type) => {
-    if (options[type].length === 0) {
-      options[type] = avatarOptions[type];
-    }
-  });
-
   return {
-    options,
-    notConfigured: false,
+    options: avatarOptions,
+    notConfigured: !createDatabaseServerClient(),
     error: null as string | null
   };
 }

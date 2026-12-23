@@ -99,8 +99,8 @@ export function ProductComposition({ productId, productPrice, ingredients, foodC
                 </select>
               </label>
               <label className="grid gap-2 text-xs font-bold text-karimoff-muted">
-                Количество
-                <input name="quantity" type="number" min="0.001" step="0.001" defaultValue={line.quantity} className="rounded-lg border border-karimoff-line bg-white px-3 py-2 text-sm text-karimoff-black outline-none focus:border-karimoff-orange" />
+                {line.quantity === 0 && line.is_extra_available ? "Только доп" : "В порции"}
+                <input name="quantity" type="number" min="0" step="0.001" defaultValue={line.quantity} className="rounded-lg border border-karimoff-line bg-white px-3 py-2 text-sm text-karimoff-black outline-none focus:border-karimoff-orange" />
               </label>
               <label className="grid gap-2 text-xs font-bold text-karimoff-muted">
                 Ед.
@@ -118,7 +118,7 @@ export function ProductComposition({ productId, productPrice, ingredients, foodC
                 <span className="rounded-full bg-karimoff-orange/10 px-3 py-2 text-xs font-black text-karimoff-orange">
                   {formatMoney(line.line_cost)}
                 </span>
-                <button type="submit" className="rounded-full border border-karimoff-orange bg-karimoff-orange px-3 py-2 text-xs font-bold text-white transition hover:bg-[#D95405]">
+                <button type="submit" className="rounded-full border border-karimoff-orange bg-karimoff-orange px-3 py-2 text-xs font-bold text-white transition hover:bg-[#5d31b6]">
                   Сохранить
                 </button>
                 <ConfirmSubmitButton
@@ -150,7 +150,7 @@ export function ProductComposition({ productId, productPrice, ingredients, foodC
                 </label>
                 <label className="grid gap-1 text-xs font-bold text-karimoff-muted">
                   Доплата, ₽
-                  <input name="extra_price" type="number" min="0" step="1" defaultValue={line.extra_price} className="rounded-lg border border-karimoff-line bg-white px-3 py-2 text-sm text-karimoff-black" />
+                  <input name="extra_price" type="number" min="0" step="0.01" defaultValue={line.extra_price} className="rounded-lg border border-karimoff-line bg-white px-3 py-2 text-sm text-karimoff-black" />
                 </label>
                 <label className="grid gap-1 text-xs font-bold text-karimoff-muted">
                   Максимум порций
@@ -207,7 +207,7 @@ export function ProductComposition({ productId, productPrice, ingredients, foodC
         </label>
         <label className="grid gap-2 text-xs font-bold text-karimoff-muted">
           Количество
-          <input name="quantity" required type="number" min="0.001" step="0.001" className="rounded-lg border border-karimoff-line bg-white px-3 py-2 text-sm text-karimoff-black outline-none focus:border-karimoff-orange" placeholder="120" />
+          <input name="quantity" required type="number" min="0" step="0.001" className="rounded-lg border border-karimoff-line bg-white px-3 py-2 text-sm text-karimoff-black outline-none focus:border-karimoff-orange" placeholder="0 — только доп" />
         </label>
         <label className="grid gap-2 text-xs font-bold text-karimoff-muted">
           Ед.
@@ -221,7 +221,7 @@ export function ProductComposition({ productId, productPrice, ingredients, foodC
           Порядок
           <input name="sort_order" type="number" min="0" step="1" defaultValue={100} className="rounded-lg border border-karimoff-line bg-white px-3 py-2 text-sm text-karimoff-black outline-none focus:border-karimoff-orange" />
         </label>
-        <button type="submit" className="rounded-full border border-karimoff-orange bg-karimoff-orange px-5 py-3 text-sm font-bold text-white shadow-[0_12px_28px_rgba(251,103,10,0.18)] transition hover:-translate-y-0.5 hover:bg-[#D95405]">
+        <button type="submit" className="rounded-full border border-karimoff-orange bg-karimoff-orange px-5 py-3 text-sm font-bold text-white shadow-[0_12px_28px_rgba(112,66,211,0.18)] transition hover:-translate-y-0.5 hover:bg-[#5d31b6]">
           Добавить
         </button>
         <fieldset className="grid gap-3 rounded-lg border border-karimoff-orange/20 bg-white p-4 sm:grid-cols-2 lg:col-span-5 lg:grid-cols-5">
@@ -240,7 +240,7 @@ export function ProductComposition({ productId, productPrice, ingredients, foodC
           </label>
           <label className="grid gap-1 text-xs font-bold text-karimoff-muted">
             Доплата, ₽
-            <input name="extra_price" type="number" min="0" step="1" defaultValue={0} className="rounded-lg border border-karimoff-line bg-white px-3 py-2 text-sm text-karimoff-black" />
+            <input name="extra_price" type="number" min="0" step="0.01" defaultValue={0} className="rounded-lg border border-karimoff-line bg-white px-3 py-2 text-sm text-karimoff-black" />
           </label>
           <label className="grid gap-1 text-xs font-bold text-karimoff-muted">
             Максимум порций

@@ -1,5 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
+import type { TransactionSql } from "postgres";
 import { getPostgresSql } from "@/lib/postgres/server";
 import { acceptsExtras, extraKeysForProduct, extrasCatalog, extrasGroupName } from "./extras-catalog";
 
@@ -8,9 +9,53 @@ export function extraRecordId(value: string) {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
+// Expand the isolated bistro by stable ID. Never reset an existing portion or a manually set price.
+async function completeBistroExtras(sql: TransactionSql) {
+  const [{ default: dishes }, { default: pantry }] = await Promise.all([
+    import("../../data/demo/dishes.json"),
+    import("../../data/demo/ingredients.json")
+  ]);
+  const ingredients = new Map(pantry.map(row => [row.code, row]));
+  const bindings = dishes.flatMap(dish => dish.extras.map((code, index) => {
+    const item = ingredients.get(code);
+    if (!item?.extra) throw new Error("Неизвестная добавка");
+    return { sku: dish.sku, product: dish.name, ingredient: item.id, name: item.name,
+      unit: item.unit, portion: item.extra[0], price: item.extra[1], position: 900 + index };
+  }));
+  const [result] = await sql<{ products: number; configured: number; added: number }[]>`
+    with targets as (
+      select p.id as product_id, i.id as ingredient_id, x.unit, x.portion, x.position,
+        coalesce((select min(r.extra_price) from product_ingredients r
+          where r.ingredient_id=i.id and r.is_extra_available having min(r.extra_price)=max(r.extra_price)), x.price) as price
+      from jsonb_to_recordset(${sql.json(bindings)}::jsonb) as x(sku int, product text, ingredient uuid,
+        name text, unit text, portion numeric, price numeric, position int)
+      join products p on p.id=md5('dish:'||x.sku)::uuid and p.is_active and p.name=x.product
+      join ingredients i on i.id=x.ingredient and i.name=x.name and i.unit=x.unit and i.is_active
+    ), enabled as (
+      update product_ingredients r set is_extra_available=true, extra_quantity=t.portion,
+        extra_price=t.price, max_extra_quantity=3
+      from targets t where r.product_id=t.product_id and r.ingredient_id=t.ingredient_id
+        and r.unit=t.unit and not r.is_extra_available and r.extra_quantity=0 and r.extra_price=0
+      returning r.id
+    ), inserted as (
+      insert into product_ingredients(product_id,ingredient_id,unit,quantity,sort_order,is_removable,
+        is_extra_available,extra_quantity,extra_price,max_extra_quantity)
+      select t.product_id,t.ingredient_id,t.unit,0,t.position,false,true,t.portion,t.price,3
+      from targets t where not exists (select 1 from product_ingredients r
+        where r.product_id=t.product_id and r.ingredient_id=t.ingredient_id)
+      returning id
+    )
+    select count(distinct product_id)::int as products,
+      ((select count(*) from inserted)+(select count(*) from enabled))::int as configured,
+      (select count(*)::int from inserted) as added from targets
+  `;
+  return result;
+}
+
 export async function installExtrasCatalog() {
   return getPostgresSql().begin(async sql => {
     await sql`select pg_advisory_xact_lock(hashtext('karimoff-extras-v1'))`;
+    if (process.env.ACORE_DEMO === "1") return completeBistroExtras(sql);
     const products = (await sql<{ id: string; name: string; category: string }[]>`select id, name, category from products where is_active order by id`).filter(p => acceptsExtras(p.category));
     if (!products.length) throw new Error("Нет активных блюд для добавок.");
     // Only this missing ingredient is introduced. Its unknown purchase price is not fabricated.

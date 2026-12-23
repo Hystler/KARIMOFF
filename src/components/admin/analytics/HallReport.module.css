@@ -58,6 +58,7 @@
 .table strong { font-weight: 660; color: var(--admin-text); }
 .table small { display: block; font-size: 12px; color: var(--admin-muted); margin-top: 3px; line-height: 1.35; }
 .table tr[data-selected="true"] > td { background: var(--admin-accent-bg); }
+.ranking { min-width: 820px; }
 .tableBars { width: 28%; min-width: 76px; }
 .tableBars .bar { display: inline-block; vertical-align: middle; width: clamp(20px, 65%, 100px); margin-inline-end: 7px; }
 .popularity { max-height: 340px; }

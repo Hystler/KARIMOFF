@@ -32,7 +32,7 @@ export function Footer({ settings }: { settings: SiteSettings }) {
         <div>
           <Logo />
           <p className="mt-4 max-w-sm text-sm leading-6 text-karimoff-muted">
-            Первый фастфуд, приготовленный для вас с любовью
+            Выберите блюда в меню и соберите заказ.
           </p>
           <div className="mt-5">
             <SocialLinks settings={settings} />
@@ -73,11 +73,11 @@ export function Footer({ settings }: { settings: SiteSettings }) {
             <CookieSettingsButton />
           </nav>
           <div className="grid gap-1 leading-5 sm:grid-cols-[1fr_auto] sm:items-end sm:gap-8">
-            <div>
+            {process.env.ACORE_DEMO === "1" ? <p>Демоверсия ACORE. Меню и заказы используются для примера. Оплата отключена.</p> : <div>
               <p className="font-bold text-karimoff-black">{LEGAL_CONTACTS.operator}</p>
               <p>ИНН {LEGAL_CONTACTS.inn} · ОГРНИП {LEGAL_CONTACTS.ogrnip}</p>
               <p>{LEGAL_CONTACTS.supportPhone} · {LEGAL_CONTACTS.supportEmail}</p>
-            </div>
+            </div>}
             <p>© 2026 {settings.site_name}. Все права защищены.</p>
           </div>
         </div>

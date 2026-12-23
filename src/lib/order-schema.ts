@@ -4,13 +4,13 @@ export const deliveryTypeSchema = z.enum(["pickup", "delivery"]);
 export const fulfillmentModeSchema = z.enum(["asap", "scheduled"]);
 
 export const orderCartLineSchema = z.object({
-  product_id: z.string().uuid("Некорректный товар."),
+  product_id: z.guid("Некорректный товар."),
   quantity: z.number().int().min(1).max(20),
-  removed_ingredient_ids: z.array(z.string().uuid()).max(20).default([]),
+  removed_ingredient_ids: z.array(z.guid()).max(20).default([]),
   extras: z
     .array(
       z.object({
-        ingredient_id: z.string().uuid(),
+        ingredient_id: z.guid(),
         quantity: z.number().int().min(1).max(10)
       })
     )

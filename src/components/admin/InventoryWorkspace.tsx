@@ -3,6 +3,7 @@
 import { ArrowDownToLine, ArrowUpFromLine, ChevronDown, History, Plus, Search, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState } from "react";
+import { TableSort, SortHeader, SortBody, SortSelect, useTableSorting } from "./TableSort";
 import { OperationsSubmitButton } from "./OperationsSubmitButton";
 import styles from "./InventoryWorkspace.module.css";
 
@@ -16,6 +17,10 @@ type InventoryRow = {
   minimum: string;
   cost: string;
   stockValue: string;
+  rawQuantity: number | null;
+  rawMinimum: number | null;
+  rawCost: number | null;
+  rawStockValue: number | null;
   status: "normal" | "low" | "empty" | "missing" | "deficit";
 };
 
@@ -43,6 +48,7 @@ export function InventoryWorkspace({ cards, receiptAction, writeOffAction, corre
   correctionAction: Action;
   createAction: Action;
 }) {
+  const sorting = useTableSorting();
   const [operation, setOperation] = useState<Operation>("receipt");
   const [stockFilter, setStockFilter] = useState<StockFilter>("all");
   const [query, setQuery] = useState("");
@@ -132,11 +138,14 @@ export function InventoryWorkspace({ cards, receiptAction, writeOffAction, corre
             </div>
           </div>
         ) : null}
+        <TableSort controller={sorting}>
+        {cards.length > 0 && <div className={styles.mobileSort}><SortSelect className={styles.mobileSortLabel}
+          columns={[["name", "Название"], ["quantity", "Остаток"], ["minimum", "Порог закупки"], ["status", "Статус"], ["cost", "Себестоимость"], ["value", "Стоимость остатка"]]} /></div>}
         {visibleCards.length ? (
           <div className={styles.tableScroll} role="region" aria-label="Остатки ингредиентов" tabIndex={0}>
             <table className={styles.table} role="table">
-              <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Ингредиент</th><th role="columnheader" scope="col" className={styles.numeric}>Остаток</th><th role="columnheader" scope="col" className={styles.numeric} title="Заказать, когда остаток равен порогу или ниже">Порог закупки</th><th role="columnheader" scope="col">Статус</th><th role="columnheader" scope="col" className={styles.numeric}>Себестоимость</th><th role="columnheader" scope="col" className={styles.numeric}>Стоимость остатка</th><th role="columnheader" scope="col">Действия</th></tr></thead>
-              <tbody role="rowgroup">{visibleCards.map((card) => (
+              <thead role="rowgroup"><tr role="row"><SortHeader responsiveLabel role="columnheader" scope="col" column="name">Ингредиент</SortHeader><SortHeader responsiveLabel role="columnheader" scope="col" className={styles.numeric} column="quantity" defaultDirection="desc">Остаток</SortHeader><SortHeader responsiveLabel role="columnheader" scope="col" className={styles.numeric} title="Заказать, когда остаток равен порогу или ниже" column="minimum" defaultDirection="desc">Порог закупки</SortHeader><SortHeader responsiveLabel role="columnheader" scope="col" column="status">Статус</SortHeader><SortHeader responsiveLabel role="columnheader" scope="col" className={styles.numeric} column="cost" defaultDirection="desc">Себестоимость</SortHeader><SortHeader responsiveLabel role="columnheader" scope="col" className={styles.numeric} column="value" defaultDirection="desc">Стоимость остатка</SortHeader><th role="columnheader" scope="col">Действия</th></tr></thead>
+              <SortBody role="rowgroup" rows={visibleCards.map((card) => ({ key: card.id, values: { name: card.name, quantity: card.rawQuantity, minimum: card.rawMinimum, status: statusLabels[card.status], cost: card.rawCost, value: card.rawStockValue }, content: (
                 <tr role="row" key={card.id}>
                   <td role="cell"><strong>{card.name}</strong><span className={styles.subline}>{card.category ?? "Без категории"} · {card.location ?? "Локация не задана"}</span></td>
                   <td role="cell" className={styles.numeric}><span className={styles.mobileLabel} aria-hidden="true">Остаток</span><strong className={card.status === "deficit" ? styles.negative : undefined}>{card.quantity}</strong></td>
@@ -157,10 +166,11 @@ export function InventoryWorkspace({ cards, receiptAction, writeOffAction, corre
                     <Link href={`/admin/inventory/movements?ingredient_id=${card.id}`} className={styles.iconButton} title="История" aria-label={`История: ${card.name}`}><History size={15} /></Link>
                   </div></td>
                 </tr>
-              ))}</tbody>
+              ) }))} />
             </table>
           </div>
         ) : <p className={styles.empty}>{cards.length ? "По выбранным условиям ничего не найдено." : "Ингредиентов пока нет."}</p>}
+        </TableSort>
       </section>
     </>
   );

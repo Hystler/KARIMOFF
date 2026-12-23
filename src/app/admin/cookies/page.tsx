@@ -1,3 +1,4 @@
+import { TableSort, SortHeader, SortBody } from "@/components/admin/TableSort";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
@@ -93,20 +94,20 @@ export default async function AdminCookiesPage() {
             <div className="p-8 text-karimoff-muted">Согласий пока нет.</div>
           ) : (
             <div className="overflow-x-auto" role="region" aria-label="Cookie-согласия" tabIndex={0}>
-              <table className="admin-table admin-cookie-table">
+              <p className="px-4 py-3 text-sm text-karimoff-muted">Последние 50 записей. Сортировка действует на этот список.</p>
+              <TableSort initialSort={{ column: "date", direction: "desc" }}><table className="admin-table admin-cookie-table">
                 <colgroup>{[140, 130, 220, 220, 240, 260].map((width, index) => <col key={index} style={{ width }} />)}</colgroup>
                 <thead className="border-b border-karimoff-line bg-karimoff-soft text-xs text-karimoff-muted">
                   <tr>
-                    <th className="px-4 py-4 font-bold">Дата</th>
-                    <th className="px-4 py-4 font-bold">Статус</th>
+                    <SortHeader className="px-4 py-4 font-bold" column="date" defaultDirection="desc">Дата</SortHeader>
+                    <SortHeader className="px-4 py-4 font-bold" column="status">Статус</SortHeader>
                     <th className="px-4 py-4 font-bold">Consent ID</th>
                     <th className="px-4 py-4 font-bold">Customer</th>
                     <th className="px-4 py-4 font-bold">Категории</th>
-                    <th className="px-4 py-4 font-bold">Страница</th>
+                    <SortHeader className="px-4 py-4 font-bold" column="page">Страница</SortHeader>
                   </tr>
                 </thead>
-                <tbody>
-                  {rows.map((row) => (
+                <SortBody rows={rows.map((row) => ({ key: row.id, values: { date: new Date(row.created_at).getTime(), status: row.accepted ? "Принято" : "Ограничено", page: row.page_url }, content: (
                     <tr key={row.id} className="border-b border-karimoff-line last:border-b-0">
                       <td className="whitespace-nowrap px-4 py-4 font-semibold">{formatDate(row.created_at)}</td>
                       <td className="px-4 py-4">
@@ -119,9 +120,8 @@ export default async function AdminCookiesPage() {
                       <td className="px-4 py-4 text-xs text-karimoff-muted">{JSON.stringify(row.categories ?? {})}</td>
                       <td className="px-4 py-4 text-xs text-karimoff-muted">{row.page_url ?? "—"}</td>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  ) }))} />
+              </table></TableSort>
             </div>
           )}
         </section>

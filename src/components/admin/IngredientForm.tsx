@@ -22,7 +22,7 @@ export function IngredientForm({ action, ingredient, submitLabel }: IngredientFo
       <div className="grid gap-5 md:grid-cols-2">
         <label className="grid gap-2 text-sm font-semibold text-karimoff-black">
           Название
-          <input name="name" required defaultValue={ingredient?.name ?? ""} className="rounded-lg border border-karimoff-line bg-white px-4 py-3 outline-none transition focus:border-karimoff-orange focus:shadow-[0_0_0_4px_rgba(251,103,10,0.10)]" placeholder="Котлета говяжья" />
+          <input name="name" required defaultValue={ingredient?.name ?? ""} className="rounded-lg border border-karimoff-line bg-white px-4 py-3 outline-none transition focus:border-karimoff-orange focus:shadow-[0_0_0_4px_rgba(112,66,211,0.10)]" placeholder="Котлета говяжья" />
         </label>
         <label className="grid gap-2 text-sm font-semibold text-karimoff-black">
           Категория
@@ -51,7 +51,7 @@ export function IngredientForm({ action, ingredient, submitLabel }: IngredientFo
         </label>
         <label className="grid gap-2 text-sm font-semibold text-karimoff-black">
           ₽ за единицу
-          <input name="cost_per_unit" type="number" min="0" step="0.0001" defaultValue={ingredient?.cost_per_unit ?? ""} className="rounded-lg border border-karimoff-line bg-white px-4 py-3 outline-none transition focus:border-karimoff-orange" placeholder="Авто из упаковки" />
+          <input name="cost_per_unit" type="number" min="0" step="any" defaultValue={ingredient?.cost_per_unit ?? ""} className="rounded-lg border border-karimoff-line bg-white px-4 py-3 outline-none transition focus:border-karimoff-orange" placeholder="Авто из упаковки" />
         </label>
         <label className="grid gap-2 text-sm font-semibold text-karimoff-black">
           Отходы, %
@@ -65,6 +65,7 @@ export function IngredientForm({ action, ingredient, submitLabel }: IngredientFo
 
       <fieldset className="grid gap-4 rounded-lg border border-karimoff-line p-4">
         <legend className="px-2 text-sm font-bold text-karimoff-black">КБЖУ ингредиента</legend>
+        <p className="text-sm text-karimoff-muted">Укажите значения на 100 г, на 100 мл или на одну штуку в зависимости от единицы учёта.</p>
         {reference ? <p className="text-sm leading-6 text-karimoff-muted">
           Пока значения не заполнены, в расчёте используются справочные данные на 100 г: {reference.calories_kcal} ккал;
           белки {reference.proteins_g} г; жиры {reference.fats_g} г; углеводы {reference.carbohydrates_g} г.
@@ -84,7 +85,7 @@ export function IngredientForm({ action, ingredient, submitLabel }: IngredientFo
                 name={String(name)}
                 type="number"
                 min="0"
-                step="0.01"
+                step="any"
                 defaultValue={value ?? ""}
                 className="rounded-lg border border-karimoff-line bg-white px-4 py-3 outline-none transition focus:border-karimoff-orange"
               />
@@ -109,7 +110,7 @@ export function IngredientForm({ action, ingredient, submitLabel }: IngredientFo
 
       <button
         type="submit"
-        className="min-h-12 w-full rounded-full border border-karimoff-orange bg-karimoff-orange px-6 py-3 text-sm font-bold text-white shadow-[0_14px_30px_rgba(251,103,10,0.2)] transition hover:-translate-y-0.5 hover:bg-[#D95405] active:translate-y-0 sm:w-fit"
+        className="min-h-12 w-full rounded-full border border-karimoff-orange bg-karimoff-orange px-6 py-3 text-sm font-bold text-white shadow-[0_14px_30px_rgba(112,66,211,0.2)] transition hover:-translate-y-0.5 hover:bg-[#5d31b6] active:translate-y-0 sm:w-fit"
       >
         {submitLabel}
       </button>

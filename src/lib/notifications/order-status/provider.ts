@@ -43,7 +43,7 @@ function retryAfterSeconds(value: string | null) {
   return Number.isFinite(date) ? Math.max(0, (date - Date.now()) / 1_000) : undefined;
 }
 
-function notificationText(orderNumber: string, event: OrderNotificationEvent) {
+export function notificationText(orderNumber: string, event: OrderNotificationEvent) {
   return event === "ready"
     ? `Заказ ${orderNumber} готов к выдаче. Ждём вас в ${BRAND_NAME}.`
     : `Заказ ${orderNumber} отменён. Подробности доступны в личном кабинете.`;

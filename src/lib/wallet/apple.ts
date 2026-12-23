@@ -42,7 +42,7 @@ export async function createAppleWalletPass(params: {
       logoText: BRAND_NAME,
       backgroundColor: "rgb(17, 17, 20)",
       foregroundColor: "rgb(255, 255, 255)",
-      labelColor: "rgb(251, 103, 10)",
+      labelColor: "rgb(112, 66, 211)",
       sharingProhibited: true
     }
   );

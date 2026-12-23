@@ -8,7 +8,7 @@ export const channelLabels: Record<AnalyticsChannel, string> = {
 };
 
 export const channelColors: Record<AnalyticsChannel, string> = {
-  pos_evotor: "#FB670A",
+  pos_evotor: "var(--analytics-ink, #7042d3)",
   web: "var(--admin-text, #17171A)",
   mobile: "var(--channel-mobile, #2369D5)",
   aggregator: "var(--channel-aggregator, #187852)"

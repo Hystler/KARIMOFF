@@ -90,7 +90,7 @@ test("missing Telegram phone offers retry and support without a false SMS fallba
 test("Telegram identity admin view keeps account status and dates without social profile extras", () => {
   const telegram = read("src/lib/auth/social/telegram-library.ts");
   const detail = read("src/app/admin/customers/[id]/page.tsx");
-  const list = read("src/app/admin/customers/page.tsx");
+  const list = read("src/app/admin/customers/CustomerCenter.tsx");
   assert.match(telegram, /displayName: claims\.name/);
   assert.match(telegram, /telegramBotUserId: normalizeTelegramBotUserId\(claims\.id\)/);
   assert.doesNotMatch(telegram, /givenName:|familyName:|metadata:/);

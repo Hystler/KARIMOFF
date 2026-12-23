@@ -35,7 +35,7 @@ test("hall counts actual guest hours, multi-table seating, multiple paid checks 
   const tomorrow = "2026-12-21";
   const visits = [
     visit("previous", { seatedAt: local(before, "23:50"), finishedAt: local(day, "11:30"), arrived: 1 }),
-    visit("a", { seatedAt: local(day, "12:30"), finishedAt: local(day, "14:00"), arrived: 3, tableIds: [1, 2] }),
+    visit("a", { seatedAt: local(day, "12:30"), finishedAt: local(day, "14:00"), arrived: 3, tableIds: [1, 2, 1] }),
     visit("b", { seatedAt: local(day, "20:45"), finishedAt: local(day, "21:30"), source: "walk_in", arrived: 2 }),
     visit("archived", { roomId: "archive", seatedAt: local(day, "17:30"), finishedAt: local(day, "18:30"), arrived: 2, tableIds: [3] }),
     visit("cancel", { startsAt: local(day, "15:00"), status: "cancelled", arrived: null }),
@@ -77,6 +77,23 @@ test("hall counts actual guest hours, multi-table seating, multiple paid checks 
   assert.equal(data.forecastDishes[0].id, "side");
   assert.equal(data.visitRows.find(row => row.id === "a").linked, 2);
   assert.equal(data.visitRows.find(row => row.id === "a").stale, 1);
+  const byTable = new Map(data.tables.map(table => [table.key, table]));
+  const first = byTable.get(1);
+  const second = byTable.get(2);
+  const archived = byTable.get(3);
+  assert.deepEqual([first.revenue, second.revenue, archived.revenue], [430, 250, null]);
+  assert.equal(first.averageCheck, 215);
+  assert.equal(second.averageCheck, 250);
+  assert.equal(first.revenuePerGuest, 430 / 3.5);
+  assert.equal(second.revenuePerGuest, 250 / 1.5);
+  assert.equal(first.linkedVisits, 2);
+  assert.equal(first.sharedVisits, 1);
+  assert.equal(first.coverage, 100);
+  assert.equal(archived.averageCheck, null);
+  assert.equal(archived.revenuePerGuest, null);
+  assert.equal(archived.coverage, 0);
+  assert.equal(data.tables.reduce((sum, table) => sum + (table.revenue ?? 0), 0), data.linkedRevenue);
+
 });
 
 test("partial working day clips availability, occupancy and revenue to the report cutoff", () => {
@@ -89,6 +106,8 @@ test("partial working day clips availability, occupancy and revenue to the repor
   assert.equal(data.seatFill, 2 / 15 * 100);
   assert.equal(data.averageDurationMinutes, null);
   assert.equal(data.linkedReceipts, 0);
+  assert.equal(data.tables[0].revenue, null);
+  assert.equal(data.tables[0].coverage, 0);
   assert.equal(data.revpash, null);
   assert.equal(data.heatmap.find(cell => cell.weekday === 7 && cell.hour === 12).availableSeatHours, 5);
   assert.equal(data.heatmap.find(cell => cell.weekday === 7 && cell.hour === 13).fill, null);

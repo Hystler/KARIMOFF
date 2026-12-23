@@ -180,7 +180,7 @@ test("premium analytics aggregates on the server and preserves stable product id
   assert.match(query, /at time zone 'Europe\/Moscow'/);
   assert.match(query, /analyticsCategorySql/);
   assert.match(query, /= any/);
-  assert.match(hub, /Прибыль по food cost/);
+  assert.match(hub, /gross_profit" \}\).*?>Валовая прибыль/);
   assert.match(intelligence, /getSaleFoodCostSql\(filters\.foodCostBasis\)\.join/);
 });
 

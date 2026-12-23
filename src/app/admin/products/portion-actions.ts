@@ -9,7 +9,7 @@ import { saveProductPortions } from "@/lib/product-portions-service";
 export async function saveProductPortionsAction(data: FormData) {
   const staff = await getCurrentStaff();
   if (!staff || !["owner", "admin"].includes(staff.role)) redirect("/admin/login");
-  const parsed = z.object({ id: z.uuid(), quantities: z.array(z.coerce.number().positive().max(10000)).min(2).max(4),
+  const parsed = z.object({ id: z.guid(), quantities: z.array(z.coerce.number().positive().max(10000)).min(2).max(4),
     prices: z.array(z.coerce.number().positive().max(100000).multipleOf(0.01)).min(2).max(4) }).safeParse({
       id: data.get("product_id"), quantities: data.getAll("portion_quantity"), prices: data.getAll("portion_price").map(value => String(value).replace(/\s/g, "").replace(",", ".")) });
   if (!parsed.success || parsed.data.quantities.length !== parsed.data.prices.length) redirect("/admin/products?error=invalid_portions");

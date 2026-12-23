@@ -1,13 +1,15 @@
-import { ArrowDown, ArrowUp, Download, ReceiptText } from "lucide-react";
+import { Download, ReceiptText } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { SortLinkHeader } from "@/components/admin/SortLinkHeader";
+import sortStyles from "@/components/admin/TableSort.module.css";
 import { AnalyticsFilterBar } from "@/components/admin/analytics/AnalyticsFilterBar";
 import { AnalyticsSaleDrawer } from "@/components/admin/analytics/AnalyticsSaleDrawer";
 import { AnalyticsSubnav } from "@/components/admin/analytics/AnalyticsSubnav";
 import { getCurrentStaff } from "@/lib/admin-auth";
 import { analyticsFiltersToParams, parseAnalyticsFilters } from "@/lib/analytics/filters";
 import { getChannelLabel } from "@/lib/analytics/channels";
-import { getPaymentMethodLabel, getSaleStatusLabel } from "@/lib/analytics/metrics";
+import { getDeliveryStatusLabel, getPaymentMethodLabel, getSaleStatusLabel } from "@/lib/analytics/metrics";
 import { getAnalyticsScope } from "@/lib/analytics/permissions";
 import { getAnalyticsRange } from "@/lib/analytics/periods";
 import { getAnalyticsSalesPage } from "@/lib/analytics/sales";
@@ -27,14 +29,27 @@ function linkWith(filters: AnalyticsFilters, patch: Record<string, string | null
   return `/admin/analytics/sales?${params.toString()}`;
 }
 
-function SortLink({ label, field, filters }: { label: string; field: AnalyticsFilters["sort"]; filters: AnalyticsFilters }) {
-  const active = filters.sort === field;
-  const nextDirection = active && filters.direction === "desc" ? "asc" : "desc";
-  return (
-    <Link href={linkWith(filters, { sort: field === "date" ? null : field, direction: nextDirection === "desc" ? null : nextDirection, page: null })} scroll={false}>
-      {label}{active ? filters.direction === "desc" ? <ArrowDown size={14} /> : <ArrowUp size={14} /> : null}
-    </Link>
-  );
+const columns = [
+  ["date", "Дата", "desc"], ["number", "Номер", "asc"], ["channel", "Канал", "asc"],
+  ["fulfillment", "Получение", "asc"], ["location", "Точка / касса", "asc"], ["person", "Сотрудник / клиент", "asc"],
+  ["items", "Позиции", "desc"], ["total", "До скидки", "desc"], ["refund", "Возврат", "desc"],
+  ["net", "Итого", "desc"], ["payment", "Оплата", "asc"], ["status", "Статус", "asc"]
+] as const;
+
+function sortHref(filters: AnalyticsFilters, field: AnalyticsFilters["sort"], direction: AnalyticsFilters["direction"]) {
+  return linkWith(filters, { sort: field === "date" ? null : field, direction: direction === "desc" ? null : direction, page: null });
+}
+
+function mobileSort(filters: AnalyticsFilters) {
+  const activeColumn = columns.find(([field]) => field === filters.sort);
+  return <details className={sortStyles.mobileLinks}>
+    <summary>Сортировка · {activeColumn?.[1]} {filters.direction === "asc" ? "↑" : "↓"}</summary>
+    <div>{columns.map(([field, label]) => <div key={field}>
+      <span>{label}</span>
+      <Link href={sortHref(filters, field, "asc")} aria-label={`${label}, по возрастанию`} aria-current={filters.sort === field && filters.direction === "asc" ? "true" : undefined}>↑</Link>
+      <Link href={sortHref(filters, field, "desc")} aria-label={`${label}, по убыванию`} aria-current={filters.sort === field && filters.direction === "desc" ? "true" : undefined}>↓</Link>
+    </div>)}</div>
+  </details>;
 }
 
 function providerLabel(provider: string) {
@@ -81,27 +96,23 @@ export default async function AnalyticsSalesPage({ searchParams }: PageProps) {
         <div><span>Период</span><strong>{range.label}</strong></div>
       </section>
 
+      {mobileSort(filters)}
       <section className="analytics-panel analytics-sales-panel">
         {page.rows.length ? (
           <>
             <div className="overflow-x-auto analytics-sales-desktop">
-              <table className="analytics-table min-w-[1360px]">
-                <thead><tr>
-                  <th><SortLink label="Дата" field="date" filters={filters} /></th>
-                  <th><SortLink label="Номер" field="number" filters={filters} /></th>
-                  <th><SortLink label="Канал" field="channel" filters={filters} /></th><th>Получение</th>
-                  <th><SortLink label="Точка / касса" field="location" filters={filters} /></th>
-                  <th>Сотрудник / клиент</th><th>Позиции</th>
-                  <th><SortLink label="До скидки" field="total" filters={filters} /></th>
-                  <th>Возврат</th><th><SortLink label="Итого" field="net" filters={filters} /></th>
-                  <th>Оплата</th><th><SortLink label="Статус" field="status" filters={filters} /></th>
-                </tr></thead>
+              <table className="analytics-table">
+                <thead><tr>{columns.map(([field, label, first]) => {
+                  const direction = filters.sort === field ? filters.direction : null;
+                  const next = direction ? (direction === "asc" ? "desc" : "asc") : first;
+                  return <SortLinkHeader key={field} label={label} direction={direction} nextDirection={next} href={sortHref(filters, field, next)} />;
+                })}</tr></thead>
                 <tbody>{page.rows.map((sale) => (
                   <tr key={sale.saleId}>
                     <td><Link href={linkWith(filters, { sale: sale.saleId })} scroll={false}>{new Intl.DateTimeFormat("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Moscow" }).format(new Date(sale.analyticsAt))}</Link></td>
                     <td><strong>{sale.number}</strong></td>
                     <td><span className="analytics-source-badge">{getChannelLabel(sale.channel)}</span></td>
-                    <td>{sale.fulfillment === "delivery" ? "Доставка" : "Самовывоз"}{sale.fulfillment === "delivery" ? <span>{sale.deliveryStatus ?? "Статус не указан"} · {formatRub(sale.deliveryFee)}</span> : null}</td>
+                    <td>{sale.fulfillment === "delivery" ? "Доставка" : sale.fulfillment === "pickup" ? "Самовывоз" : "Не указано"}{sale.fulfillment === "delivery" ? <span>{getDeliveryStatusLabel(sale.deliveryStatus)} · {formatRub(sale.deliveryFee)}</span> : null}</td>
                     <td><strong>{sale.location}</strong><span>{sale.terminal ?? "Без кассы"}</span></td>
                     <td>{sale.customer ?? sale.employee ?? "Не определён"}</td>
                     <td>{formatNumber(sale.itemsCount, 2)}</td>
@@ -120,7 +131,7 @@ export default async function AnalyticsSalesPage({ searchParams }: PageProps) {
                 <Link href={linkWith(filters, { sale: sale.saleId })} key={sale.saleId} className="analytics-sale-mobile-card" scroll={false}>
                   <div><span className="analytics-source-badge">{getChannelLabel(sale.channel)}</span><span>{new Intl.DateTimeFormat("ru-RU", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Moscow" }).format(new Date(sale.analyticsAt))}</span></div>
                   <h2>{sale.channel === "pos_evotor" ? "Чек" : "Заказ"} {sale.number}</h2>
-                  <p>{sale.fulfillment === "delivery" ? `Доставка · ${sale.deliveryStatus ?? "Статус не указан"} · ${formatRub(sale.deliveryFee)}` : "Самовывоз"}</p>
+                  <p>{sale.fulfillment === "delivery" ? `Доставка · ${getDeliveryStatusLabel(sale.deliveryStatus)} · ${formatRub(sale.deliveryFee)}` : sale.fulfillment === "pickup" ? "Самовывоз" : "Получение не указано"}</p>
                   <p>{sale.location} · {sale.terminal ?? "Онлайн"} · {providerLabel(sale.paymentProvider)}</p>
                   <div><strong>{formatRub(sale.netRevenue, 2)}</strong><span>{getSaleStatusLabel(sale.status)}</span></div>
                 </Link>

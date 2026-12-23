@@ -68,8 +68,8 @@
   white-space: nowrap;
   cursor: pointer;
 }
-.primaryButton { flex: none; background: #fb721c; color: #211307; }
-.primaryButton:hover:not(:disabled) { background: #ff873f; }
+.primaryButton { flex: none; background: #7042d3; color: #ffffff; }
+.primaryButton:hover:not(:disabled) { background: #6032bc; }
 .primaryButton:disabled { cursor: default; opacity: .65; }
 .secondaryButton { border-color: var(--admin-border); color: var(--admin-text); background: var(--admin-surface-raised); }
 .secondaryButton:hover { border-color: var(--admin-accent-text); color: var(--admin-accent-text); }

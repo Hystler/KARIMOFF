@@ -18,5 +18,6 @@ export async function retryNotificationAction(formData: FormData) {
     outcome = "unavailable";
   }
   revalidatePath("/admin/notifications");
-  redirect(`/admin/notifications?result=${outcome}`);
+  const view = formData.get("view") === "attention" ? "view=attention&" : "";
+  redirect(`/admin/notifications?${view}result=${outcome}`);
 }

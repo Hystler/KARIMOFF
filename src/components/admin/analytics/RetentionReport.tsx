@@ -1,3 +1,4 @@
+import { SortBody, SortHeader, TableSort } from "@/components/admin/TableSort";
 import type { CSSProperties } from "react";
 import type { RetentionDashboard, RetentionPreference } from "@/lib/analytics/retention-query";
 import { formatNumber, formatPercent, formatRub } from "@/lib/format";
@@ -38,21 +39,25 @@ function ReturnCohorts({ data }: { data: RetentionDashboard }) {
       {data.rates.map(rate => <Definition key={rate.days} label={`За ${rate.days} дней`} value={pct(rate.returned, rate.eligible)}
         subtitle={rate.eligible ? `${formatNumber(rate.returned)} из ${formatNumber(rate.eligible)} гостей` : "Окно ещё не завершилось"} />)}
     </dl>
-    {data.cohorts.length > 0 && <div className={styles.scroll}>
+    {data.cohorts.length > 0 && <TableSort><div className={styles.scroll}>
       <table className={`${styles.table} ${styles.cohortTable}`}>
         <caption>Когорты по месяцу первого заказа</caption>
-        <thead><tr><th scope="col">Месяц</th><th scope="col">Новых гостей</th>{data.rates.map(rate => <th key={rate.days} scope="col">{rate.days} дн.</th>)}</tr></thead>
-        <tbody>{data.cohorts.map(cohort => <tr key={cohort.month}>
+        <thead><tr><SortHeader column="month">Месяц</SortHeader><SortHeader column="acquired" defaultDirection="desc">Новых гостей</SortHeader>{data.rates.map(rate => <SortHeader key={rate.days} column={String(rate.days)} defaultDirection="desc">{rate.days} дн.</SortHeader>)}</tr></thead>
+        <SortBody rows={data.cohorts.map(cohort => ({
+          key: cohort.month,
+          values: { month: cohort.month, acquired: cohort.acquired, ...Object.fromEntries(cohort.rates.map(rate => [rate.days, ratio(rate.returned, rate.eligible)])) },
+          content: <tr>
           <th scope="row">{monthLabel(cohort.month)}</th><td>{formatNumber(cohort.acquired)}</td>
           {cohort.rates.map(rate => <td key={rate.days}>
             {rate.eligible ? <div className={styles.rateCell} style={{ "--share": ratio(rate.returned, rate.eligible) ?? 0 } as CSSProperties}>
               <strong>{pct(rate.returned, rate.eligible)}</strong><small>{formatNumber(rate.returned)} / {formatNumber(rate.eligible)}</small>
             </div> : <span className={styles.immature} title="Нет гостей с завершившимся окном наблюдения">—</span>}
           </td>)}
-        </tr>)}</tbody>
+        </tr>
+        }))}/>
       </table>
-    </div>}
-    <p className={styles.note}>В каждом горизонте участвуют только гости, для которых истекло полное окно наблюдения. Возврат — следующий учтённый заказ в пределах этого окна. У каждого горизонта своя база; тире означает, что окно ещё не завершилось.</p>
+    </div></TableSort>}
+    <p className={styles.note}>В каждом горизонте участвуют только гости, для которых истекло полное окно наблюдения. Возврат — следующий учтённый заказ в пределах этого окна. У каждого горизонта своя база. Тире означает, что окно ещё не завершилось.</p>
   </section>;
 }
 
@@ -85,7 +90,7 @@ function ProfileValue({ data }: { data: RetentionDashboard }) {
       <Definition label="LTV повторных гостей" value={money(summary.repeatLifetimeValue)} subtitle={`${formatNumber(summary.repeatGuests)} гостей с 2+ заказами`} />
       <Definition label="LTV с одним заказом" value={money(summary.oneOrderLifetimeValue)} subtitle={`${formatNumber(summary.knownGuests - summary.repeatGuests)} гостей пока купили один раз`} />
     </dl>
-    <p className={styles.note}>LTV здесь отражает накопленную чистую выручку по учтённым заказам на гостя. Первая покупка считается в выбранном срезе продаж; история до подключения источника недоступна.</p>
+    <p className={styles.note}>LTV здесь отражает накопленную чистую выручку по учтённым заказам на гостя. Первая покупка считается в выбранном срезе продаж. История до подключения источника недоступна.</p>
   </section>;
 }
 

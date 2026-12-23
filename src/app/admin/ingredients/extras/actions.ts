@@ -25,7 +25,7 @@ export async function installExtrasAction() {
 }
 export async function updateExtraPriceAction(data: FormData) {
   await authorize();
-  const parsed = z.object({ ingredientId: z.uuid(), label: z.string().min(1).max(120), price: z.coerce.number().positive().max(10000).multipleOf(0.01) })
+  const parsed = z.object({ ingredientId: z.guid(), label: z.string().min(1).max(120), price: z.coerce.number().positive().max(10000).multipleOf(0.01) })
     .safeParse({ ingredientId: data.get("ingredient_id"), label: data.get("label"), price: String(data.get("price") ?? "").replace(/\s/g, "").replace(",", ".") });
   if (!parsed.success) redirect("/admin/ingredients/extras?error=Укажите+корректную+цену");
   let failed = false;

@@ -25,7 +25,7 @@ export function SocialCompleteForm({ provider }: { provider: SocialProvider; sug
         <p>Без подтверждённого номера новый профиль не объединяется с существующим аккаунтом. По имени или username аккаунты не связываются.</p>
       </div>
       <div className="mt-7 grid gap-3">
-        <AuthDocumentLink href="/login" className="flex min-h-12 items-center justify-center rounded-full bg-karimoff-orange px-6 py-3 text-sm font-bold text-karimoff-black transition hover:bg-[#D95405]">
+        <AuthDocumentLink href="/login" className="flex min-h-12 items-center justify-center rounded-full bg-karimoff-orange px-6 py-3 text-sm font-bold text-white transition hover:bg-[#5e32bb]">
           Попробовать снова
         </AuthDocumentLink>
         <AuthDocumentLink href="/about" className="flex min-h-12 items-center justify-center rounded-full border border-karimoff-line px-6 py-3 text-sm font-bold text-karimoff-black transition hover:border-karimoff-black/30">

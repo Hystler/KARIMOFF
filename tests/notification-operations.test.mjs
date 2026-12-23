@@ -325,3 +325,15 @@ test("admin page renders empty, missing-schema and disabled states without campa
     assert.match(html, failure ? /Схема очереди недоступна/ : /Очередь пока пуста/);
   }
 });
+
+test("notification preview does not contact providers, and the attention filter survives a retry", async () => {
+  const subject = notificationHarness({ query: () => [], fetch: () => { throw new Error("Preview attempted sending"); } });
+  const page = subject.load("src/app/admin/notifications/page.tsx");
+  const html = renderToStaticMarkup(await page.default({ searchParams: Promise.resolve({ view: "attention" }) }));
+  assert.match(html, /Предпросмотр сообщений/);
+  assert.match(html, /Заказ №1234 готов к выдаче/);
+  assert.match(html, /Заказ №1234 отменён/);
+  const form = new FormData();
+  form.set("view", "attention");
+  await assert.rejects(() => subject.load("src/app/admin/notifications/actions.ts").retryNotificationAction(form), (error) => error.path === "/admin/notifications?view=attention&result=not_allowed");
+});

@@ -105,8 +105,8 @@ export function AnalyticsTrendChart({
         >
           <defs>
             <linearGradient id="analytics-area" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stopColor="#FB670A" stopOpacity="0.24" />
-              <stop offset="1" stopColor="#FB670A" stopOpacity="0" />
+              <stop offset="0" stopColor="var(--analytics-ink, #7042d3)" stopOpacity="0.24" />
+              <stop offset="1" stopColor="var(--analytics-ink, #7042d3)" stopOpacity="0" />
             </linearGradient>
           </defs>
           {[0, 1, 2, 3, 4].map((line) => {
@@ -145,7 +145,7 @@ export function AnalyticsTrendChart({
                 key={item.id}
                 points={points(item.values, minimum, maximum)}
                 fill="none"
-                stroke={channelColors[item.id as keyof typeof channelColors] ?? "#6D6B66"}
+                stroke={channelColors[item.id as keyof typeof channelColors] ?? "#655f71"}
                 vectorEffect="non-scaling-stroke"
                 strokeWidth="2.5"
                 strokeLinejoin="round"
@@ -164,7 +164,7 @@ export function AnalyticsTrendChart({
                 left: x(cursor) + "%",
                 top: (chartY(line.values[cursor], minimum, maximum) / HEIGHT) * 100 + "%",
                 background:
-                  line.id === "total" ? "#fb670a" : channelColors[line.id as keyof typeof channelColors]
+                  line.id === "total" ? "var(--analytics-ink, #7042d3)" : channelColors[line.id as keyof typeof channelColors]
               }}
             />
           ))}

@@ -1,0 +1,23 @@
+{
+  "prices": {
+    "F": { "name": "Фуд Фреш", "url": "https://food-fresh.ru/wp-content/uploads/2026/10/prays-list-food-fresh.pdf" },
+    "A": { "name": "Азиама", "url": "https://asiama24.ru/images/files/price-asiama.xlsx" },
+    "sticks": { "name": "Supl.biz · палочки моцарелла", "url": "https://supl.biz/palochki-syirnyie-motsarella-v-panirovke-10upak-1k-p26840368/" },
+    "soda": { "name": "Напитки · аналог 24 × 0,5 л", "url": "https://natahtari.tradebeer.ru/catalog/gazirovannye-napitki/dobryj-kola/" },
+    "yogurt": { "name": "Биомилк", "url": "https://biomilk.ru/catalog/moloko-i-molochnyie-produktyi/yogurty/yogurt-naturalnyy-bez-sakhara-3pr-vedro-3-kg/" },
+    "caesar": { "name": "GFC Russia", "url": "https://gfc-russia.ru/catalog/bakaleya/sousy-ketchup-majonez/241509-sous-cezar-got2eat-resfood-1kg-4sht-kor-rossiya" },
+    "water": { "name": "Витарель", "url": "https://odintsovo.vitarel.ru/catalog/water/pitevaya_voda_vitarel_19_l/" },
+    "pasta": { "name": "Магнит · Barilla", "url": "https://magnit.ru/product/8000171205-barilla_makaronnye_izdeliya_talyatelle_k_up_500g" },
+    "salmon": { "name": "Экор", "url": "https://ekorfish.com/products/file-semgi-n-shk-v-u-1-trim-d-10-15kg-ekor/roznitsa/" },
+    "panko": { "name": "Деликатеска", "url": "https://www.delikateska.ru/product/2474" },
+    "beans": { "name": "БериЕда", "url": "https://berieda.ru/products/boby-edamame-ocishhennye-1-kg" },
+    "steak": { "name": "Рыбсток · стриплойн", "url": "https://rybstock.ru/katalog/myaso-dlya-steikov" },
+    "chocolate": { "name": "Мистер Кондитер", "url": "https://mrkonditer.ru/catalog/shokolad_tomer_ekspert_temnyy_54_6_1_kg/" },
+    "cookie": { "name": "Фонтан мечты", "url": "https://fontan-mechty.ru/pechene-cavoyardi" }
+  },
+  "nutrition": {
+    "curd": { "name": "Экомилк · творог 9%", "url": "https://www.ecomilk.ru/catalog/ecomilk/curd/tvorog_flowpack_9/" },
+    "mascarpone": { "name": "Bonfesto · маскарпоне", "url": "https://www.perekrestok.ru/product/syr-myagkiy-bonfesto-maskarpone-78-250g--3444934" },
+    "nori": { "name": "Algros · нори", "url": "https://www.algros.de/wp-content/uploads/pdf/AAAG0684_EN.pdf" }
+  }
+}

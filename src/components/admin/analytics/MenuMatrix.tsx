@@ -1,5 +1,7 @@
 "use client";
 
+import { TableSort, SortButton, useTableSorting } from "../TableSort";
+import { sortTableRows } from "@/lib/table-sort";
 import { useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, ChevronDown, Search } from "lucide-react";
@@ -32,6 +34,7 @@ const titles = {
 };
 const keys = ["star", "volume", "hidden", "review"] as const;
 const sorts = [
+  ["name", "Название"],
   ["profit", "Вклад в прибыль"],
   ["sold", "Популярность"],
   ["unitProfit", "Прибыль с порции"],
@@ -41,16 +44,11 @@ const sorts = [
 export function MenuMatrix({ rows, bucket, query, current, ingredients }: Props) {
   const [category, setCategory] = useState("");
   const [segment, setSegment] = useState<Segment | "all">("all");
-  const [order, setOrder] = useState<(typeof sorts)[number][0]>("profit");
+  const sorting = useTableSorting({ column: "profit", direction: "desc" });
   const [search, setSearch] = useState("");
   const { items, mean, cutoff, comparable } = menuMatrix(rows, category);
-  const shown = items
-    .filter(
-      (row) =>
-        (segment === "all" || row.segment === segment) &&
-        row.name.toLocaleLowerCase("ru").includes(search.trim().toLocaleLowerCase("ru"))
-    )
-    .sort((a, b) => (b[order] ?? -Infinity) - (a[order] ?? -Infinity));
+  const shown = sortTableRows(items.filter(row => segment === "all" || row.segment === segment)
+    .map(row => ({ ...row, values: { name: row.name, profit: row.profit, sold: row.sold, unitProfit: row.unitProfit, profitPerMinute: row.profitPerMinute }, searchText: row.name })), sorting.sort, search);
   const unknown = items.filter((r) => r.segment === "unknown").length;
   return (
     <>
@@ -188,14 +186,16 @@ export function MenuMatrix({ rows, bucket, query, current, ingredients }: Props)
             </label>
             <select
               aria-label="Сортировка блюд"
-              value={order}
-              onChange={(e) => setOrder(e.target.value as typeof order)}
+              value={`${sorting.sort?.column}:${sorting.sort?.direction}`}
+              onChange={(event) => {
+                const [column, direction] = event.target.value.split(":");
+                sorting.setSort({ column, direction: direction === "asc" ? "asc" : "desc" });
+              }}
             >
-              {sorts.map(([k, v]) => (
-                <option key={k} value={k}>
-                  {v}
-                </option>
-              ))}
+              {sorts.flatMap(([key, label]) => [
+                <option key={`${key}:asc`} value={`${key}:asc`}>{label} ↑</option>,
+                <option key={`${key}:desc`} value={`${key}:desc`}>{label} ↓</option>
+              ])}
             </select>
           </div>
         </div>
@@ -203,14 +203,14 @@ export function MenuMatrix({ rows, bucket, query, current, ingredients }: Props)
           <p className={s.empty}>Совпадений нет. Измените запрос или выберите другую группу.</p>
         ) : (
           <div>
-            <div className={m.heading}>
-              <span>Блюдо</span>
-              <span>Порции</span>
-              <span>С порции</span>
-              <span>За минуту</span>
-              <span>Вклад</span>
+            <TableSort controller={sorting}><div className={m.heading}>
+              <span><SortButton column="name" pressed>Блюдо</SortButton></span>
+              <span><SortButton column="sold" defaultDirection="desc" pressed>Порции</SortButton></span>
+              <span><SortButton column="unitProfit" defaultDirection="desc" pressed>С порции</SortButton></span>
+              <span><SortButton column="profitPerMinute" defaultDirection="desc" pressed>За минуту</SortButton></span>
+              <span><SortButton column="profit" defaultDirection="desc" pressed>Вклад</SortButton></span>
               <span />
-            </div>
+            </div></TableSort>
             {shown.map((row) => {
               const parts = ingredients
                 .flatMap((i) => i.dishes.filter((d) => d.id === row.key).map((d) => ({ ...d, raw: i })))

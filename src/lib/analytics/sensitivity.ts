@@ -22,6 +22,8 @@ export type Exposure = {
   dishes: RecipeExposure[];
 };
 export type PriceStrategy = "same" | "flat" | "recipe" | "manual";
+export type PurchasePriceChange = { id: string; price: number; unit: string };
+type RecipeCohort = Omit<RecipeExposure, "units"> & { amounts: Record<string, number> };
 
 export function ingredientExposure(
   sales: PlanningSale[],
@@ -31,6 +33,7 @@ export function ingredientExposure(
 ) {
   const catalog = new Map(ingredients.map((raw) => [raw.id, normalizePlanningIngredient(raw)]));
   const exposures = new Map<string, Map<string, RecipeExposure>>();
+  const cohorts = new Map<string, RecipeCohort>();
   let skipped = 0;
   let total = 0;
   for (const [index, sale] of sales.entries()) {
@@ -75,7 +78,14 @@ export function ingredientExposure(
       skipped += sale.quantity;
       continue;
     }
+    // Portions with the same product and affected ingredient set can share a
+    // cohort. The same portion contributes to sales and retained revenue once.
+    const key = JSON.stringify([id, [...units.keys()].sort()]);
+    const cohort = cohorts.get(key) ?? { id, name: sale.name, price, sold: 0, retained: 0, amounts: {} };
+    cohort.sold += sale.quantity;
+    cohort.retained += (sale.quantity * net) / gross[index];
     for (const [raw, amount] of units) {
+      cohort.amounts[raw] = (cohort.amounts[raw] ?? 0) + amount;
       const bucket = exposures.get(raw) ?? new Map<string, RecipeExposure>();
       const dish = bucket.get(id) ?? { id, name: sale.name, price, sold: 0, units: 0, retained: 0 };
       dish.sold += sale.quantity;
@@ -84,6 +94,7 @@ export function ingredientExposure(
       bucket.set(id, dish);
       exposures.set(raw, bucket);
     }
+    cohorts.set(key, cohort);
   }
   const choices: Exposure[] = Array.from(exposures, ([id, dishes]) => {
     const raw = catalog.get(id)!;
@@ -98,7 +109,7 @@ export function ingredientExposure(
     };
   });
   choices.sort((a, b) => b.price * b.consumption - a.price * a.consumption);
-  return { choices, skipped, total };
+  return { choices, cohorts: [...cohorts.values()], skipped, total };
 }
 
 function compensate(expense: number, retained: number) {
@@ -122,4 +133,43 @@ export function simulateIngredient(raw: Exposure, next: number, strategy: PriceS
   });
   const added = lines.reduce((sum, row) => sum + row.revenue, 0);
   return { total, added, change: added - total, lines, flat };
+}
+
+export function simulatePurchaseChanges(
+  exposure: ReturnType<typeof ingredientExposure>,
+  changes: PurchasePriceChange[],
+  strategy: PriceStrategy,
+  manual = 0
+) {
+  const choices = new Map(exposure.choices.map((row) => [row.id, row]));
+  const deltas = new Map<string, number>();
+  for (const change of changes) {
+    const raw = choices.get(change.id);
+    if (raw && raw.unit === change.unit && Number.isFinite(change.price) && change.price >= 0 && change.price !== raw.price) {
+      deltas.set(change.id, change.price - raw.price);
+    }
+  }
+  const dishes = new Map<string, Omit<RecipeExposure, "units"> & { expense: number; ingredients: string[] }>();
+  for (const cohort of exposure.cohorts) {
+    const affected = Object.keys(cohort.amounts).filter((id) => deltas.has(id));
+    if (!affected.length) continue;
+    const dish = dishes.get(cohort.id) ?? { id: cohort.id, name: cohort.name, price: cohort.price, sold: 0, retained: 0, expense: 0, ingredients: [] };
+    dish.sold += cohort.sold;
+    dish.retained += cohort.retained;
+    for (const id of affected) {
+      dish.expense += cohort.amounts[id] * deltas.get(id)!;
+      if (!dish.ingredients.includes(id)) dish.ingredients.push(id);
+    }
+    dishes.set(cohort.id, dish);
+  }
+  const rows = [...dishes.values()];
+  const total = rows.reduce((sum, row) => sum + row.expense, 0);
+  const flat = compensate(total, rows.reduce((sum, row) => sum + row.retained, 0));
+  const lines = rows.map((row) => {
+    const extra = strategy === "manual" ? manual : strategy === "flat" ? flat : strategy === "recipe" ? compensate(row.expense, row.retained) : 0;
+    const revenue = row.retained * (extra ?? 0);
+    return { ...row, extra, revenue, change: revenue - row.expense, unitCost: row.expense / row.sold };
+  }).sort((a, b) => Math.abs(b.expense) - Math.abs(a.expense));
+  const added = lines.reduce((sum, row) => sum + row.revenue, 0);
+  return { total, added, change: added - total, lines, flat, activeCount: deltas.size };
 }

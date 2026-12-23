@@ -1,3 +1,4 @@
+import { TableSort, SortHeader, SortBody } from "@/components/admin/TableSort";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ConfirmSubmitButton } from "@/components/admin/ConfirmSubmitButton";
@@ -54,7 +55,7 @@ export default async function AdminVacanciesPage({ searchParams }: AdminVacancie
             <h1 className="mt-2 text-3xl font-black leading-tight sm:text-4xl">Вакансии</h1>
           </div>
           <div className="flex flex-col gap-3 sm:flex-row">
-            <Link href="/admin/vacancies/new" className="rounded-full border border-karimoff-orange bg-karimoff-orange px-5 py-3 text-sm font-bold text-white shadow-[0_14px_30px_rgba(251,103,10,0.2)] transition hover:-translate-y-0.5 hover:bg-[#D95405]">
+            <Link href="/admin/vacancies/new" className="rounded-full border border-karimoff-orange bg-karimoff-orange px-5 py-3 text-sm font-bold text-white shadow-[0_14px_30px_rgba(112,66,211,0.2)] transition hover:-translate-y-0.5 hover:bg-[#5d31b6]">
               Создать вакансию
             </Link>
             <form action={logoutAction}>
@@ -80,20 +81,19 @@ export default async function AdminVacanciesPage({ searchParams }: AdminVacancie
             <div className="p-8 text-karimoff-muted">Вакансий пока нет. Создайте первую вакансию.</div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="admin-table min-w-[1120px]">
+              <TableSort><table className="admin-table min-w-[1120px]">
                 <thead className="border-b border-karimoff-line bg-karimoff-soft text-xs text-karimoff-muted">
                   <tr>
-                    <th className="px-4 py-4 font-bold">Вакансия</th>
-                    <th className="px-4 py-4 font-bold">Отдел</th>
-                    <th className="px-4 py-4 font-bold">Формат</th>
+                    <SortHeader className="px-4 py-4 font-bold" column="title">Вакансия</SortHeader>
+                    <SortHeader className="px-4 py-4 font-bold" column="department">Отдел</SortHeader>
+                    <SortHeader className="px-4 py-4 font-bold" column="type">Формат</SortHeader>
                     <th className="px-4 py-4 font-bold">Оплата</th>
-                    <th className="px-4 py-4 font-bold">График</th>
-                    <th className="px-4 py-4 font-bold">Статус</th>
+                    <SortHeader className="px-4 py-4 font-bold" column="schedule">График</SortHeader>
+                    <SortHeader className="px-4 py-4 font-bold" column="status">Статус</SortHeader>
                     <th className="px-4 py-4 font-bold">Действия</th>
                   </tr>
                 </thead>
-                <tbody>
-                  {vacancies.map((vacancy) => (
+                <SortBody rows={vacancies.map((vacancy) => ({ key: vacancy.id, values: { title: vacancy.title, department: vacancy.department, type: vacancy.employment_type, schedule: vacancy.schedule, status: vacancy.is_active ? "На сайте" : "Скрыта" }, content: (
                     <tr key={vacancy.id} className="border-b border-karimoff-line last:border-b-0">
                       <td className="px-4 py-4">
                         <p className="font-semibold">{vacancy.title}</p>
@@ -129,9 +129,8 @@ export default async function AdminVacanciesPage({ searchParams }: AdminVacancie
                         </div>
                       </td>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  ) }))} />
+              </table></TableSort>
             </div>
           )}
         </section>

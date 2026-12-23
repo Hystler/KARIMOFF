@@ -8,7 +8,7 @@ const schema = loadTypeScript("src/lib/avatar-schema.ts", { zod: { z } });
 const { avatarPresets, isSameAvatar } = loadTypeScript("src/lib/avatar-presets.ts", { "@/lib/avatar-schema": schema });
 const builder = readFileSync("src/components/avatar/AvatarBuilder.tsx", "utf8");
 
-test("all ten ready-made pandas round-trip through the existing saved avatar format", () => {
+test("all ten ready-made abstract avatars round-trip through the existing saved avatar format", () => {
   assert.equal(avatarPresets.length, 10);
   assert.equal(new Set(avatarPresets.map((preset) => preset.id)).size, 10);
   assert.equal(new Set(avatarPresets.map((preset) => JSON.stringify(preset.avatar))).size, 10);
@@ -22,7 +22,7 @@ test("all ten ready-made pandas round-trip through the existing saved avatar for
   }
 });
 
-test("legacy saved pandas retain all parts until a new preset is explicitly selected", () => {
+test("legacy saved avatars retain all parts until a new preset is explicitly selected", () => {
   const legacy = { base: "panda_round", eyes: "serious", mouth: "neutral", accessory: "burger_pin", clothes: "apron_orange", background: "grill" };
   const saved = schema.avatarSchema.parse(legacy);
   assert.deepEqual(saved, legacy);
@@ -38,4 +38,18 @@ test("preset picker uses native keyboard radio controls without loading a 3D stu
   assert.match(builder, /type="radio"/);
   assert.match(builder, /AvatarPreview avatar=\{preset.avatar\} size="tile"/);
   assert.doesNotMatch(builder, /Avatar3DStudio|next\/dynamic|activeSection|shuffleAvatar/);
+});
+
+test("the legacy appearance stays stable and every new visual is free of retired artwork", () => {
+  const legacy = schema.avatarSchema.parse({ base: "panda_round", accessory: "burger_pin", background: "grill" });
+  const appearance = schema.getAvatarAppearance(legacy);
+  assert.deepEqual(appearance, schema.getAvatarAppearance({ ...legacy }));
+  assert.ok(schema.avatarOptions.base.some((option) => option.value === appearance.motif));
+  assert.ok(schema.avatarOptions.background.some((option) => option.value === appearance.tone));
+  assert.equal(schema.avatarInitials("  Алёна Иванова  "), "АИ");
+  assert.equal(schema.avatarInitials(), "•");
+  assert.equal(schema.getAvatarAppearance(schema.defaultAvatar).motif, "initials");
+  for (const path of ["src/components/avatar/AvatarPreview.tsx", "src/components/avatar/Avatar3DStudio.tsx", "src/components/avatar/AvatarBuilder.tsx"]) {
+    assert.doesNotMatch(readFileSync(path, "utf8"), /panda|панд|burger_pin/i);
+  }
 });

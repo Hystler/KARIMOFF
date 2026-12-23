@@ -5,8 +5,8 @@
   --line: var(--admin-border);
   --paper: var(--admin-surface);
   --soft: var(--admin-surface-raised);
-  --accent: #fb721c;
-  --ring: var(--karimoff-orange-contrast);
+  --accent: var(--admin-accent-text, #7042d3);
+  --ring: var(--admin-accent-text, #7042d3);
   --radius: 10px;
   color: var(--ink);
   font-size: 14px;
@@ -46,8 +46,8 @@
 .primary, .secondary, .danger, .textButton, .linkDanger {
   min-height: 42px; padding: 9px 15px; font-size: 14px; line-height: 1.3;
 }
-.workspace .primary { color: #211307; background: var(--accent); font-weight: 750; border: 1px solid transparent; }
-.primary:hover:not(:disabled) { background: #ff873f; }
+.workspace .primary { color: var(--paper); background: var(--accent); font-weight: 750; border: 1px solid transparent; }
+.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 90%, var(--ink)); }
 .secondary { color: var(--ink); background: var(--paper); border: 1px solid var(--line); }
 .secondary:hover:not(:disabled) { border-color: var(--muted); }
 .textButton, .linkDanger { padding-inline: 2px; color: var(--admin-accent-text); font-weight: 700; }

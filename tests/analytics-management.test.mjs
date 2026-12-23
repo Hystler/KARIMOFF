@@ -5,8 +5,9 @@ import { loadTypeScript } from "./helpers/load-typescript.mjs";
 
 const lib = (name) => loadTypeScript("src/lib/analytics/" + name + ".ts");
 const { menuMatrix } = lib("menu-math");
-const { ingredientExposure, simulateIngredient } = lib("sensitivity");
+const { ingredientExposure, simulateIngredient, simulatePurchaseChanges } = lib("sensitivity");
 const { simulateBusiness, incomeStatement, reportCosts, summarizeTrade, baseChange } = lib("trade-math");
+const { analyzeDemandHistory } = lib("demand-history");
 const { comparisonMonths, interpretQuestion } = lib("advisor");
 const { parseAnalyticsFilters, analyticsFiltersToParams } = lib("filters");
 const { getAnalyticsRange } = lib("periods");
@@ -82,6 +83,40 @@ test("supplier sensitivity counts raw waste only once and compensates discounted
   near(simulateIngredient(raw, 730, "manual", 10).change, -60);
 });
 
+test("multi-ingredient scenario sums costs and counts variants and discounts once", () => {
+  const ingredient = (id, cost) => ({ id, name: id, unit: "kg", cost, wastePercent: 0, active: true });
+  const sale = (productId, quantity, revenue, ingredients) => ({ productId, name: productId, quantity, active: true, revenue,
+    composition: ingredients.map(([ingredientId, amount]) => ({ ingredientId, unit: "g", quantity: amount })) });
+  const exposure = ingredientExposure([
+    sale("a", 10, 800, [["x", 100], ["y", 200]]),
+    sale("a", 5, 500, [["x", 100]]),
+    sale("a", 5, 250, [["y", 200]]),
+    sale("a", 8, 800, [["z", 100]]),
+    sale("b", 10, 1000, [["x", 100]])
+  ], [ingredient("x", 100), ingredient("y", 100), ingredient("z", 100)], new Map([["a", 100], ["b", 100]]), [1000, 500, 500, 800, 1000]);
+  const changes = [{ id: "x", price: 200, unit: "кг" }, { id: "y", price: 80, unit: "кг" }];
+  const model = simulatePurchaseChanges(exposure, changes, "flat");
+  const a = model.lines.find((row) => row.id === "a");
+  near(a.sold, 20);
+  near(a.retained, 15.5);
+  near(a.expense, 90);
+  near(a.unitCost, 4.5);
+  near(model.total, 190);
+  near(model.flat, 8);
+  near(model.added, 204);
+  near(model.change, 14);
+  const recipe = simulatePurchaseChanges(exposure, changes, "recipe");
+  assert.equal(recipe.lines.find((row) => row.id === "a").extra, 6);
+  assert.equal(recipe.lines.find((row) => row.id === "b").extra, 10);
+  const decrease = simulatePurchaseChanges(exposure, [changes[1]], "flat");
+  near(decrease.total, -60);
+  near(decrease.flat, 0);
+  near(decrease.change, 60);
+  assert.equal(simulatePurchaseChanges(exposure, [{...changes[0], unit: "л"}], "manual", 20).lines.length, 0);
+  assert.equal(simulatePurchaseChanges(exposure, [], "flat").change, 0);
+  near(simulatePurchaseChanges(exposure, [changes[0]], "flat").change, simulateIngredient(exposure.choices.find((row) => row.id === "x"), 200, "flat").change);
+});
+
 test("delivery fee remains fixed on repricing, capex is excluded from operations, and break-even uses contribution", () => {
   const ledger = {
     channel: "web",
@@ -135,6 +170,25 @@ test("delivery fee remains fixed on repricing, capex is excluded from operations
   assert.equal(second.orders, 15);
   assert.equal(second.staffOrders, 3);
   assert.equal(incomeStatement({ ...t, gross: -1000 }, expenses).breakEven, null);
+  const seasonal = simulateBusiness(t, expenses, { ...baseChange, seasonality: 20, trend: -25, additionalOpex: 100, additionalCapex: 200 }, 30);
+  near(seasonal.demandFactor, .9);
+  near(seasonal.known, 1980);
+  near(seasonal.contribution, 1116 * .9);
+  near(seasonal.operating, 1116 * .9 - 400);
+  near(seasonal.cash, seasonal.operating - 1000);
+});
+
+test("demand trend compares equal closed calendar windows and flags sparse observations", () => {
+  const rows = Array.from({length: 28}, (_, i) => ({ date: `2026-11-${String(i + 1).padStart(2, "0")}`, orders: i < 14 ? 10 : 15, revenue: i < 14 ? 1000 : 1200 }));
+  const history = analyzeDemandHistory([...rows, { date: "2026-11-29", orders: 1000, revenue: 100000 }], "2026-11-29");
+  near(history.orderTrend, 50);
+  near(history.revenueTrend, 20);
+  assert.equal(history.activeDays, 28);
+  near(history.weekdays[0].averageOrders, 12.5);
+  const sparse = analyzeDemandHistory(rows.slice(10), "2026-11-29");
+  assert.equal(sparse.orderTrend, null);
+  assert.equal(sparse.before.activeDays, 4);
+  assert.equal(sparse.calendarDays, 28);
 });
 
 test("assistant supports the example questions and asks for clarification for ambiguous and unsupported actions", () => {

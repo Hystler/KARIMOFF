@@ -135,7 +135,7 @@ test("public actions share premium accessible states without touching provider b
   assert.match(max, /bg-\[#471AFF\]/);
 });
 
-test("the public hero keeps its orange boundary in both themes", () => {
+test("the public hero keeps its violet gradient in both themes", () => {
   const hero = read("src/components/Hero.tsx");
-  assert.match(hero, /h-1 bg-karimoff-orange/);
+  assert.match(hero, /h-1 bg-\[image:var\(--acore-orbit\)\]/);
 });

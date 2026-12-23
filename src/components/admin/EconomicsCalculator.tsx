@@ -145,7 +145,7 @@ export function EconomicsCalculator({ initialValues }: EconomicsCalculatorProps)
                   <label key={item.key} className="grid content-start gap-2 text-sm font-semibold text-karimoff-black">
                     <span>{item.label}</span>
                     <div
-                      className={`flex min-h-9 overflow-hidden rounded-md border bg-white transition focus-within:border-karimoff-orange focus-within:shadow-[0_0_0_3px_rgba(251,103,10,0.09)] ${error ? "border-red-300" : "border-karimoff-line"}`}
+                      className={`flex min-h-9 overflow-hidden rounded-md border bg-white transition focus-within:border-karimoff-orange focus-within:shadow-[0_0_0_3px_rgba(112,66,211,0.09)] ${error ? "border-red-300" : "border-karimoff-line"}`}
                     >
                       <input
                         type="text"
@@ -178,7 +178,7 @@ export function EconomicsCalculator({ initialValues }: EconomicsCalculatorProps)
           <button
             type="submit"
             disabled={isPending}
-            className="min-h-12 rounded-full border border-karimoff-orange bg-karimoff-orange px-6 py-3 text-sm font-bold text-white shadow-[0_16px_34px_rgba(251,103,10,0.2)] transition hover:-translate-y-0.5 hover:bg-[#D95405] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-karimoff-orange disabled:cursor-not-allowed disabled:opacity-65"
+            className="min-h-12 rounded-full border border-karimoff-orange bg-karimoff-orange px-6 py-3 text-sm font-bold text-white shadow-[0_16px_34px_rgba(112,66,211,0.2)] transition hover:-translate-y-0.5 hover:bg-[#5d31b6] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-karimoff-orange disabled:cursor-not-allowed disabled:opacity-65"
           >
             {isPending ? "Сохраняем" : "Сохранить вводные"}
           </button>

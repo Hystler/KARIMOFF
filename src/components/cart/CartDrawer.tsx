@@ -725,7 +725,7 @@ export function CartDrawer() {
                       onClick={() => setFulfillmentMode("asap")}
                       className={`min-h-12 rounded-lg border px-3 text-sm font-bold transition ${
                         fulfillmentMode === "asap"
-                          ? "border-karimoff-orange bg-karimoff-orange text-karimoff-black"
+                          ? "border-karimoff-orange bg-karimoff-orange text-white"
                           : "border-karimoff-line bg-white text-karimoff-black hover:border-karimoff-orange"
                       }`}
                     >
@@ -741,7 +741,7 @@ export function CartDrawer() {
                       disabled={Boolean(clientNow && !scheduledSlots.length)}
                       className={`min-h-12 rounded-lg border px-3 text-sm font-bold transition ${
                         fulfillmentMode === "scheduled"
-                          ? "border-karimoff-orange bg-karimoff-orange text-karimoff-black"
+                          ? "border-karimoff-orange bg-karimoff-orange text-white"
                           : "border-karimoff-line bg-white text-karimoff-black hover:border-karimoff-orange"
                       } disabled:cursor-not-allowed disabled:opacity-45`}
                     >

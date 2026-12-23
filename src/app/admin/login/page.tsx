@@ -72,7 +72,7 @@ export default async function AdminLoginPage({ searchParams }: AdminLoginPagePro
             {error ? <p className="text-sm font-semibold text-red-600">{error}</p> : null}
             <button
               type="submit"
-              className="mt-1 min-h-12 rounded-full border border-karimoff-orange bg-karimoff-orange px-7 py-3 text-sm font-bold text-white shadow-[0_14px_30px_rgba(251,103,10,0.2)] transition hover:-translate-y-0.5 hover:bg-[#D95405] active:translate-y-0"
+              className="mt-1 min-h-12 rounded-full border border-karimoff-orange bg-karimoff-orange px-7 py-3 text-sm font-bold text-white shadow-[0_14px_30px_rgba(112,66,211,0.2)] transition hover:-translate-y-0.5 hover:bg-[#5d31b6] active:translate-y-0"
             >
               Войти
             </button>

@@ -29,7 +29,6 @@ import {
   Soup,
   Sun,
   Users,
-  WalletCards,
   Warehouse,
   X
 } from "lucide-react";
@@ -56,8 +55,7 @@ const navigation = [
   { href: "/admin/analytics", label: "Аналитика", icon: ChartSpline, group: "Продажи и гости", roles: ["owner", "admin", "manager"] },
   { href: "/admin/assistant", label: "Умный помощник", icon: Sparkles, group: "Продажи и гости", roles: ["owner", "admin"] },
   { href: "/admin/economics", label: "Экономика", icon: ChartPie, group: "Продажи и гости", roles: ["owner", "admin", "manager"] },
-  { href: "/admin/customers", label: "Пользователи", icon: Users, group: "Продажи и гости", roles: ["owner", "admin", "manager"] },
-  { href: "/admin/loyalty", label: "Лояльность", icon: WalletCards, group: "Продажи и гости", roles: ["owner", "admin", "manager"] },
+  { href: "/admin/customers", label: "Гости и лояльность", icon: Users, group: "Продажи и гости", roles: ["owner", "admin", "manager"] },
   { href: "/admin/notifications", label: "Уведомления", icon: BellRing, group: "Продажи и гости", roles: ["owner", "admin"] },
   { href: "/admin/leads", label: "Заявки", icon: NotebookTabs, group: "Продажи и гости", roles: ["owner", "admin", "manager"] },
   { href: "/admin/staff", label: "Сотрудники", icon: IdCardLanyard, group: "Управление", roles: ["owner", "admin"] },
@@ -106,7 +104,7 @@ export function AdminWorkspaceShell({ staff, demo = false, children }: { staff: 
   }, [pathname, isOpen]);
   const items = navigation.filter((item) => (item.roles as readonly string[]).includes(staff.role));
   const groups = Array.from(new Set(items.map(item => item.group)));
-  const activeHref = items.filter(({ href }) => pathname === href || (href !== "/admin" && pathname.startsWith(`${href}/`)))
+  const activeHref = items.filter(({ href }) => pathname === href || (href === "/admin/customers" && pathname === "/admin/loyalty") || (href !== "/admin" && pathname.startsWith(`${href}/`)))
     .sort((a, b) => b.href.length - a.href.length)[0]?.href;
 
   return (
@@ -116,7 +114,7 @@ export function AdminWorkspaceShell({ staff, demo = false, children }: { staff: 
         <div className="flex h-16 shrink-0 items-center justify-between border-b border-white/10 px-5">
           <Link href={staff.role === "cook" ? "/kitchen" : staff.role === "cashier" ? "/pos" : "/admin"} aria-label={BRAND_NAME} className="inline-flex min-h-11 items-center">
             <BrandWordmark inverse decorative size="sm" />
-            {demo && <span className="ml-3 rounded-full bg-amber-200 px-2 py-1 text-xs font-bold text-amber-950">Демо</span>}
+            {demo && <span className="ml-3 rounded-full bg-[#ded2ff] px-2.5 py-1 text-xs font-bold text-[#402179]">Демо</span>}
           </Link>
           <button type="button" ref={closeMenu} onClick={() => setIsOpen(false)} className="admin-sidebar-close" aria-label="Закрыть">
             <X size={20} />

@@ -1,3 +1,4 @@
+import { TableSort, SortHeader, SortBody } from "@/components/admin/TableSort";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ChevronDown, Pencil, Plus, Save } from "lucide-react";
@@ -29,12 +30,12 @@ export default async function ExtrasPage({ searchParams }: { searchParams: Promi
         <div>
           <p className="admin-eyebrow">Меню и состав</p>
           <h1>Допы к блюдам</h1>
-          <p>Три уместных варианта для каждого блюда, порция и пищевая ценность.</p>
+          <p>Порция, себестоимость и цена каждой добавки. Изменение цены действует во всех связанных блюдах.</p>
         </div>
         <form action={installExtrasAction}>
           <button className="admin-primary-button" type="submit">
             <Plus size={16} aria-hidden="true" />
-            {extras.length ? "Добавить к новым блюдам" : "Добавить допы в каталог"}
+            {process.env.ACORE_DEMO === "1" ? "Дополнить демоменю" : extras.length ? "Добавить к новым блюдам" : "Добавить допы в каталог"}
           </button>
         </form>
       </header>
@@ -48,31 +49,31 @@ export default async function ExtrasPage({ searchParams }: { searchParams: Promi
       <section className="admin-metrics mt-5" aria-label="Сводка допов">
         <article><span>Доступных допов</span><strong>{extras.length}</strong></article>
         <article><span>Связей с блюдами</span><strong>{extras.reduce((sum, extra) => sum + extra.product_count, 0)}</strong></article>
-        <article><span>Максимум на блюдо</span><strong>3</strong></article>
+        <article><span>С закупочной ценой</span><strong>{extras.filter(extra => Number(extra.cost) > 0).length}</strong></article>
       </section>
 
       <section className="admin-card mt-5 overflow-hidden">
         {!extras.length ? <p className="p-8 text-karimoff-muted">Допы ещё не добавлены.</p> : (
+          <TableSort searchLabel="Поиск по добавке или категории">
           <div className="relative overflow-x-auto" role="region" aria-label="Список допов" tabIndex={0}>
-            <table className="admin-table min-w-[1080px] table-fixed [&_td]:!px-2 [&_td]:!py-2 [&_th]:!px-2 [&_th]:!py-2">
+            <table className="admin-table min-w-[1240px] table-fixed [&_td]:!px-2 [&_td]:!py-2 [&_th]:!px-2 [&_th]:!py-2">
               <colgroup>
-                {[16, 8, 6, 13, 13, 13, 11, 5, 15].map((width, index) => <col key={index} style={{ width: `${width}%` }} />)}
+                {[15, 9, 8, 11, 11, 11, 13, 7, 15].map((width, index) => <col key={index} style={{ width: `${width}%` }} />)}
               </colgroup>
               <thead>
                 <tr>
-                  <th scope="col">Название</th>
-                  <th scope="col">Категория</th>
-                  <th scope="col">Ед. / порция</th>
+                  <SortHeader column="name">Название</SortHeader>
+                  <SortHeader column="category">Категория</SortHeader>
+                  <SortHeader column="quantity" defaultDirection="desc">Ед. / порция</SortHeader>
                   <th scope="col">КБЖУ / 1 ед.<span className="block font-normal">ккал · Б / Ж / У, г</span></th>
                   <th scope="col">КБЖУ / доп<span className="block font-normal">ккал · Б / Ж / У, г</span></th>
                   <th scope="col">КБЖУ / 100 г<span className="block font-normal">ккал · Б / Ж / У, г</span></th>
-                  <th scope="col">Себестоимость</th>
-                  <th scope="col">Блюд</th>
-                  <th scope="col">Цена для гостя, ₽</th>
+                  <SortHeader column="cost" defaultDirection="desc">Себестоимость</SortHeader>
+                  <SortHeader column="count" defaultDirection="desc">Блюд</SortHeader>
+                  <SortHeader column="price" defaultDirection="desc">Цена для гостя, ₽</SortHeader>
                 </tr>
               </thead>
-              <tbody>
-                {extras.map(extra => {
+              <SortBody emptyColSpan={9} rows={extras.map(extra => {
                   const ingredient = ingredientsById.get(extra.ingredient_id) ?? null;
                   const quantity = Number(extra.quantity);
                   const price = Number(extra.price);
@@ -82,7 +83,9 @@ export default async function ExtrasPage({ searchParams }: { searchParams: Promi
                   const nutrition = getIngredientNutritionDisplay(ingredient, quantity, extra.unit);
                   const pricesDiffer = price !== Number(extra.price_max);
 
-                  return <tr key={`${extra.ingredient_id}:${extra.label}:${extra.unit}`}>
+                  return { key: `${extra.ingredient_id}:${extra.label}:${extra.unit}`,
+                    values: { name: extra.label, category: ingredient?.category, quantity: Number.isFinite(quantity) && quantity > 0 ? quantity : null, cost, count: Number(extra.product_count), price },
+                    content: <tr>
                     <td className="break-words">
                       <p className="font-semibold">{extra.label}</p>
                       <IngredientNutritionSource display={nutrition} />
@@ -118,11 +121,11 @@ export default async function ExtrasPage({ searchParams }: { searchParams: Promi
                       </form>
                       {pricesDiffer ? <p className="mt-1 text-xs leading-4 text-amber-800">Цены: {rub(price)}–{rub(Number(extra.price_max))}. Сохранение установит единую цену.</p> : null}
                     </td>
-                  </tr>;
-                })}
-              </tbody>
+                  </tr> };
+                })} />
             </table>
           </div>
+          </TableSort>
         )}
       </section>
     </div>

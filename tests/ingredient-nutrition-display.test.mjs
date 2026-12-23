@@ -149,17 +149,22 @@ const renderIngredients = [
 ].map(value => ({ category: 'Мясо / полуфабрикаты', is_active: true, cost_per_unit: 0.8, waste_percent: 10, package_size: 1000, package_price: 800, sort_order: 100, ...value }));
 const displayModule = loadTypeScript('src/lib/ingredient-nutrition-display.ts');
 const componentModule = loadComponent('src/components/admin/IngredientNutritionDisplay.tsx', { '@/lib/ingredient-nutrition-display': displayModule });
+const tableSortMath = loadTypeScript('src/lib/table-sort.ts');
+const sortComponents = loadComponent('src/components/admin/TableSort.tsx', {
+  react, '@/lib/table-sort': tableSortMath, './TableSort.module.css': { default: {} }
+});
 const commonImports = {
   'next/link': { default: props => createElement('a', props) },
   'next/navigation': { redirect: () => { throw new Error('Unexpected redirect'); } },
   '@/lib/admin-auth': { isAdminAuthenticated: async () => true, getCurrentStaff: async () => ({ role: 'owner' }) },
   '@/lib/ingredients': { getAdminIngredients: async () => ({ ingredients: renderIngredients, notConfigured: false, error: null }) },
   '@/lib/ingredient-nutrition-display': displayModule,
-  '@/components/admin/IngredientNutritionDisplay': componentModule
+  '@/components/admin/IngredientNutritionDisplay': componentModule,
+  '@/components/admin/TableSort': sortComponents
 };
 const IngredientsPage = loadComponent('src/app/admin/ingredients/page.tsx', {
   ...commonImports,
-  '@/components/admin/IngredientSearch': loadComponent('src/components/admin/IngredientSearch.tsx', { react }),
+  '@/components/admin/IngredientSearch': loadComponent('src/components/admin/IngredientSearch.tsx', { react, './TableSort': sortComponents, '@/lib/table-sort': tableSortMath }),
   '@/components/admin/ConfirmSubmitButton': { ConfirmSubmitButton: ({ message, ...props }) => createElement('button', { ...props, 'data-confirm': message }) },
   '@/lib/inventory': {
     formatInventoryQuantity: (quantity, unit) => `${quantity} ${unit}`,

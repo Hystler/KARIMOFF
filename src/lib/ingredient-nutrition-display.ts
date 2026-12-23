@@ -1,3 +1,4 @@
+import { bistroReferences } from "./bistro-references";
 import type { Ingredient } from "./ingredients";
 import { calculateRecipeNutrition } from "./product-nutrition";
 import { ingredientNutritionReference } from "../data/ingredient-nutrition-reference";
@@ -24,9 +25,10 @@ export function getIngredientNutritionDisplay(
   const massReference = ingredient?.unit === unit && unit === "pcs"
     ? ingredientNutritionReference.find(reference => reference.name === ingredient.name && reference.unit === unit)
     : undefined;
-  const pieceWeight = massReference?.unit_weight_g;
+  const bistro = bistroReferences(ingredient, unit);
+  const pieceWeight = bistro?.grams ?? massReference?.unit_weight_g;
   const unitWeightG = unit === "g" ? 1 : pieceWeight !== undefined && Number.isFinite(pieceWeight) && pieceWeight > 0 ? pieceWeight : null;
-  const massEstimated = unitWeightG !== null && massReference?.estimated === true;
+  const massEstimated = unitWeightG !== null && (bistro ? unit !== "g" : massReference?.estimated === true);
   const normalized = unitWeightG === null ? null : calculate(100 / unitWeightG);
   const per100g = normalized ? { ...normalized, estimated: normalized.estimated || massEstimated } : null;
   const hasPartialValues = ingredient && [ingredient.calories_kcal, ingredient.proteins_g, ingredient.fats_g, ingredient.carbohydrates_g]
@@ -44,7 +46,10 @@ export function getIngredientNutritionDisplay(
     massIssue: unitWeightG !== null ? null : unit === "pcs" ? "Нет массы 1 шт." : unit === "ml" ? "Нет плотности, г/мл" : "Неизвестная единица",
     unitWeightG,
     massEstimated,
-    source: perUnit.sources[0] ?? null
+    unit,
+    priceSource: bistro?.price,
+    fromRecipe: bistro?.fromRecipe,
+    source: perUnit.sources[0] ?? bistro?.source ?? null
   };
 }
 

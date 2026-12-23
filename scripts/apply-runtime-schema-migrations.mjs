@@ -971,6 +971,20 @@ migrations.push({
     return Boolean(row?.ready);
   }
 });
+migrations.push({
+  name: "20261223000500_analytics_purchase_scenarios",
+  applied: async (sql) => {
+    const [row] = await sql`
+      select to_regclass('public.analytics_purchase_scenarios') is not null
+        and (select count(*) = 6 from pg_attribute
+          where attrelid = to_regclass('public.analytics_purchase_scenarios') and not attisdropped
+            and attname in ('actor_key','location_key','ingredient_id','price','unit','updated_at'))
+        and exists (select 1 from pg_class where oid = to_regclass('public.analytics_purchase_scenarios')
+          and relrowsecurity) as ready
+    `;
+    return Boolean(row?.ready);
+  }
+});
 const readOnly = process.env.RUNTIME_MIGRATIONS_READ_ONLY === "true";
 if (process.env.STAGING_DATA_MODE === "fixture") {
   if (process.env.STAGING_UI_MODE !== "true") {

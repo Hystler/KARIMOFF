@@ -1,3 +1,4 @@
+import { TableSort, SortHeader } from "@/components/admin/TableSort";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Archive, ArchiveRestore, LogOut, PackagePlus, Pencil, Plus } from "lucide-react";
@@ -88,7 +89,7 @@ export default async function AdminIngredientsPage({ searchParams }: AdminIngred
             <Link href="/admin/ingredients/prices" className="inline-flex min-h-10 items-center rounded-md border border-karimoff-line bg-white px-3 py-2 text-sm font-semibold hover:text-karimoff-orange">
               Цены и упаковки
             </Link>
-            <Link href="/admin/ingredients/new" className="inline-flex min-h-10 items-center gap-2 rounded-md bg-karimoff-orange px-3 py-2 text-sm font-bold text-white hover:bg-[#D95405]">
+            <Link href="/admin/ingredients/new" className="inline-flex min-h-10 items-center gap-2 rounded-md bg-karimoff-orange px-3 py-2 text-sm font-bold text-white hover:bg-[#5d31b6]">
               <Plus size={16} aria-hidden="true" />
               Создать ингредиент
             </Link>
@@ -123,6 +124,7 @@ export default async function AdminIngredientsPage({ searchParams }: AdminIngred
             </div>
           ) : (
             <IngredientSearch key={params.view === "archived" ? "archived" : "active"}>
+              <TableSort>
               <div className="relative overflow-x-auto" role="region" aria-label="Список ингредиентов" tabIndex={0}>
                 <table className="admin-table min-w-[1080px] table-fixed [&_td]:!px-2 [&_td]:!py-2 [&_th]:!px-2 [&_th]:!py-2">
                   <colgroup>
@@ -130,12 +132,12 @@ export default async function AdminIngredientsPage({ searchParams }: AdminIngred
                   </colgroup>
                   <thead>
                     <tr>
-                      <th scope="col">Название</th>
-                      <th scope="col">Категория</th>
-                      <th scope="col">Ед.</th>
-                      <th scope="col">Остаток</th>
-                      <th scope="col" title="Заказать, когда остаток равен порогу или ниже">Порог закупки</th>
-                      <th scope="col">Себестоимость / упаковка</th>
+                      <SortHeader column="name">Название</SortHeader>
+                      <SortHeader column="category">Категория</SortHeader>
+                      <SortHeader column="unit">Ед.</SortHeader>
+                      <SortHeader column="quantity" defaultDirection="desc">Остаток</SortHeader>
+                      <SortHeader column="minimum" defaultDirection="desc" title="Заказать, когда остаток равен порогу или ниже">Порог закупки</SortHeader>
+                      <SortHeader column="cost" defaultDirection="desc">Себестоимость / упаковка</SortHeader>
                       <th scope="col">КБЖУ / 1 ед.<span className="block font-normal">ккал · Б / Ж / У, г</span></th>
                       <th scope="col">КБЖУ / 100 г<span className="block font-normal">ккал · Б / Ж / У, г</span></th>
                       <th scope="col">Статус</th>
@@ -148,7 +150,9 @@ export default async function AdminIngredientsPage({ searchParams }: AdminIngred
                       const isLow = inventoryItem && inventoryItem.min_quantity > 0 && inventoryItem.current_quantity <= inventoryItem.min_quantity;
                       const nutrition = getIngredientNutritionDisplay(ingredient);
 
-                      return { id: ingredient.id, name: ingredient.name, category: ingredient.category, content: (
+                      return { id: ingredient.id, name: ingredient.name, category: ingredient.category,
+                        values: { name: ingredient.name, category: ingredient.category, unit: formatNutritionUnit(ingredient.unit),
+                          quantity: inventoryItem?.current_quantity, minimum: inventoryItem?.min_quantity, cost: ingredient.cost_per_unit }, content: (
                         <tr key={ingredient.id} className="border-b border-karimoff-line last:border-b-0">
                           <td className="break-words">
                             <p className="font-semibold">{ingredient.name} <span className="text-xs font-normal text-karimoff-muted">#{ingredient.sort_order}</span></p>
@@ -227,6 +231,7 @@ export default async function AdminIngredientsPage({ searchParams }: AdminIngred
                   </tbody>
                 </table>
               </div>
+            </TableSort>
             </IngredientSearch>
           )}
         </section>

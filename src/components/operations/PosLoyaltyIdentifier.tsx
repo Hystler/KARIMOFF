@@ -102,7 +102,7 @@ export function PosLoyaltyIdentifier({
   }
 
   return (
-    <div className="rounded-lg border border-black/10 bg-[#FAF9F7] p-3">
+    <div className="rounded-lg border border-black/10 bg-[var(--admin-surface-raised)] p-3">
       <div className="flex items-center gap-2 text-xs font-black text-black/60"><QrCode size={16} />Карта гостя</div>
       <div className="mt-2 grid grid-cols-[minmax(0,1fr)_48px_48px] gap-2">
         <input
@@ -110,10 +110,11 @@ export function PosLoyaltyIdentifier({
           value={value}
           onChange={(event) => { setValue(event.target.value.slice(0, 180)); setMessage(""); }}
           onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void resolve(); } }}
-          placeholder="Сканируйте QR или введите номер"
+          placeholder="QR или номер"
+          aria-label="QR или номер карты гостя"
           autoComplete="off"
           inputMode="text"
-          className="min-w-0 rounded-lg border border-black/10 bg-white px-3 text-sm font-bold outline-none focus:border-[#FB670A] focus:ring-4 focus:ring-[#FB670A]/10"
+          className="min-w-0 rounded-lg border border-black/10 bg-white px-3 text-sm font-bold outline-none focus:border-[var(--admin-accent-text)] focus:ring-2 focus:ring-[var(--admin-accent-text)]"
         />
         <button type="button" onClick={() => void resolve()} disabled={loading || value.trim().length < 12} className="grid min-h-12 place-items-center rounded-lg bg-[#111114] text-white disabled:opacity-35" aria-label="Найти карту"><Search size={19} /></button>
         <button type="button" onClick={() => { setMessage(""); setScannerOpen(true); }} className="grid min-h-12 place-items-center rounded-lg border border-black/10 bg-white text-[#111114]" aria-label="Сканировать QR камерой"><Camera size={19} /></button>
@@ -128,7 +129,7 @@ export function PosLoyaltyIdentifier({
             </header>
             <div className="relative aspect-square bg-black">
               <video ref={videoRef} muted playsInline autoPlay className="h-full w-full object-cover" />
-              <span className="pointer-events-none absolute inset-[16%] rounded-lg border-2 border-[#FB670A] shadow-[0_0_0_999px_rgba(0,0,0,0.22)]" />
+              <span className="pointer-events-none absolute inset-[16%] rounded-lg border-2 border-[#bb9aff] shadow-[0_0_0_999px_rgba(0,0,0,0.22)]" />
             </div>
             <p className="px-4 py-3 text-center text-xs font-semibold text-white/60">Камера используется только для чтения QR.</p>
           </div>

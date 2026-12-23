@@ -121,16 +121,25 @@ select e.id, p.id, 'confirmed', 'manual', 1, now() from evotor_products e join p
 \endif
 
 -- The busy periods shift on weekends. A ticket belongs to exactly one sales source.
+\if :{?bistro}
+create temp table days as
+select b.through,b.through::date+i as day,b.through::date+i-h.started as age,true as expanded
+from demo.bistro b cross join demo.history h cross join lateral generate_series(0,current_date-b.through::date) i;
+\else
+create temp table days as
+select through,through::date+i as day,through::date+i-started as age,false as expanded
+from demo.history cross join lateral generate_series(0,current_date-through::date) i;
+\endif
 create temp table tickets as
-with days as (
-  select through, through::date + i as day, through::date + i - started as age
-  from demo.history cross join lateral generate_series(0, current_date-through::date) i
-), slots as (
-  select day, through, day::text||'-'||lpad(n::text,2,'0') as k, n,
+with slots as (
+  select day,through,(case when expanded then 'bistro-' else '' end)||day::text||'-'||lpad(n::text,2,'0') as k,n,
     extract(isodow from day) >= 5 as weekend
-  from days cross join lateral generate_series(1, 34 + least(14,age/14)
+  from days cross join lateral generate_series(1,case when expanded then
+    15 + least(6,age/30) + (array[0,2,1,3,6,9,6])[extract(isodow from day)::int]
+    + pg_temp.roll(day::text,'bistro-traffic',5)
+  else 34 + least(14,age/14)
     + (array[0,2,4,5,14,21,13])[extract(isodow from day)::int]
-    + pg_temp.roll(day::text,'traffic',11)) n
+    + pg_temp.roll(day::text,'traffic',11) end) n
 ), schedule as materialized (
   select k, n, through,
     (day + make_time(
@@ -161,6 +170,33 @@ select k, md5('order:'||k)::uuid as id, happened, source, weekend,
 from visits;
 create unique index on tickets(k);
 
+\if :{?bistro}
+-- Stable daypart preferences and complementary dishes. No duplicate SKU per ticket.
+create temp table lines as
+with baskets as materialized (
+  select k, discount,
+    case when pg_temp.roll(k,'pair',100)<case when delivery then 45 else 19 end then 2 else 1 end as portions,
+    case when extract(hour from happened)<13 and pg_temp.roll(k,'brunch',100)<73 then 56+pg_temp.roll(k,'breakfast',5)
+         when extract(hour from happened)<16 then
+           (array[20,20,21,22,23,24,25,26,27,28,29,29,30,31,32,33,34,44,45,46,47,49,50,52])[1+pg_temp.roll(k,'lunch',24)]
+         else (array[29,30,32,33,38,38,39,40,41,42,43,44,45,46,47,47,48,49,50,51,52])[1+pg_temp.roll(k,'dinner',21)]
+    end as main
+  from tickets
+)
+select b.k,p.id as product_id,p.slug,p.name,p.price,line.qty,
+       p.price*line.qty as subtotal,round(p.price*line.qty*b.discount,2) as discount
+from baskets b cross join lateral (values
+  (b.main,b.portions),
+  (case when b.main between 47 and 52 and pg_temp.roll(k,'side',100)<78 then
+      (array[35,36,37,53,54,55])[1+pg_temp.roll(k,'garnish',6)]
+    when b.main between 26 and 46 and pg_temp.roll(k,'greens',100)<34 then 20+pg_temp.roll(k,'salad',6) end,1),
+  (case when pg_temp.roll(k,'drink',100)<65 then 67+pg_temp.roll(k,'drink-kind',6) end,b.portions),
+  (case when pg_temp.roll(k,'sweet',100)<27 then 61+pg_temp.roll(k,'dessert',4) end,1),
+  (case when b.main between 29 and 52 and pg_temp.roll(k,'sauce',100)<25 then
+    case when b.main between 38 and 46 then 66 else 65 end end,1)
+) line(sku,qty)
+join products p on p.id=md5('dish:'||line.sku)::uuid;
+\else
 -- Families often order several mains and choose fries and a sauce together.
 create temp table lines as
 with baskets as materialized (
@@ -182,6 +218,7 @@ from baskets b cross join lateral (values
   (case when b.combo < 39 then (array[17,17,18,19])[1+pg_temp.roll(k,'sauce',4)] end, 1)
 ) line(sku,qty)
 join products p on p.id=md5('dish:'||line.sku)::uuid;
+\endif
 create index on lines(k);
 create temp table bills as
 select t.*, a.subtotal, a.discount as saving, case when delivery and a.subtotal<990 then 149 else 0 end as fee,
@@ -220,7 +257,7 @@ from guests g where pg_temp.roll(key,'consent',100)<58 and not exists
   (select from legal_consents l where l.subject_id=g.id and consent_type='marketing');
 insert into loyalty_cards(customer_id,public_code,issued_at,last_used_at)
 select id,upper(left(md5(key),12)),joined,last_used from guests where pg_temp.roll(key,'card',100)<74
-on conflict (customer_id) do update set last_used_at=excluded.last_used_at;
+on conflict (customer_id) do update set last_used_at=greatest(loyalty_cards.last_used_at,excluded.last_used_at);
 
 insert into orders(id, created_at, updated_at, customer_id, customer_name, customer_phone,
   source, location_id, cash_register_id, total, status, payment_status, kitchen_status,
@@ -259,7 +296,7 @@ select id, 'Доставка', fee, 1, fee, 'delivery_fee' from bills where fee>
 insert into order_item_ingredient_usage(order_item_id, ingredient_id, ingredient_name, quantity_per_item, unit, created_at)
 select oi.id, i.id, i.name, r.quantity, r.unit, b.placed
 from bills b join order_items oi on oi.order_id=b.id
-join product_ingredients r on r.product_id=oi.product_id join ingredients i on i.id=r.ingredient_id;
+join product_ingredients r on r.product_id=oi.product_id and r.quantity>0 join ingredients i on i.id=r.ingredient_id;
 insert into payments(order_id, provider, provider_payment_id, idempotency_key, status, amount, created_at, paid_at, updated_at,
   provider_status, receipt_registration, provider_created_at, captured_at)
 select id, case when delivery then 'yookassa' else method end, 'demo-'||k, 'demo-pay-'||k, 'paid', subtotal+fee,
@@ -300,10 +337,35 @@ where oi.id=s.order_item_id and not b.cancelled;
 insert into loyalty_transactions(customer_id, order_id, type, points, description, created_at, idempotency_key)
 select b.customer_id, b.id, 'earn', floor(b.subtotal/20), 'Бонусы за заказ', b.happened, 'demo-earn-'||k
 from bills b join loyalty_cards c using(customer_id) where not b.cancelled;
+\if :{?bistro}
+-- Illustrate linked identities and the ledger only, never redeem points against real orders.
+insert into user_identities(user_id,provider,provider_user_id,linked_at,created_at,updated_at)
+select c.id,'phone','demo-phone-'||c.id,c.created_at,c.created_at,c.created_at
+from customers c join user_identities m on c.id=m.user_id and m.provider='max'
+where m.provider_user_id='demo-'||c.id::text and c.phone like '7000%'
+  and pg_temp.roll(c.id::text,'dual',3)=0
+  and not exists(select 1 from user_identities u where u.user_id=c.id and u.provider='phone');
+with eligible as (
+  select t.customer_id,max(t.created_at) as last_visit,
+    pg_temp.roll(t.customer_id::text,'ledger',2)=0 as redemption
+  from loyalty_transactions t join guests g on t.customer_id=g.id
+  join customers c on c.id=g.id and c.phone like '7000%'
+  where t.idempotency_key like 'demo-earn-%' and pg_temp.roll(t.customer_id::text,'sample',4)=0
+  group by t.customer_id having sum(t.points)>=150
+)
+insert into loyalty_transactions(customer_id,type,points,description,created_at,idempotency_key)
+select customer_id,case when redemption then 'spend' else 'adjust' end,
+  case when redemption then -100 else 50 end,
+  case when redemption then 'Демо · обмен на напиток' else 'Демо · подарок постоянному гостю' end,
+  least(now(),last_visit+interval '2 minutes'),'demo-ledger-'||customer_id
+from eligible on conflict (idempotency_key) do nothing;
+\endif
 insert into loyalty_accounts(customer_id, points_balance, total_earned, total_spent)
-select customer_id, sum(points), sum(points), 0 from loyalty_transactions where customer_id in (select id from guests)
+select customer_id,sum(points),sum(case when type='earn' then points else 0 end),
+  -sum(case when type='spend' then points else 0 end)
+from loyalty_transactions where customer_id in (select id from guests)
 group by customer_id on conflict(customer_id) do update
-set points_balance=excluded.points_balance, total_earned=excluded.total_earned;
+set points_balance=excluded.points_balance,total_earned=excluded.total_earned,total_spent=excluded.total_spent;
 
 -- Returns reverse the entire basket of a real demo sale, including its discount.
 create temp table receipts as
@@ -331,7 +393,11 @@ select md5('receipt:'||r.receipt_key)::uuid, r.receipt_key||'-'||l.slug, l.slug,
   l.qty, l.price, l.discount, l.subtotal-l.discount
 from receipts r join lines l using(k);
 
+\if :{?bistro}
+update demo.bistro set through=now();
+\else
 update demo.history set through=now();
+\endif
 commit;
 \if :first_run
 analyze;

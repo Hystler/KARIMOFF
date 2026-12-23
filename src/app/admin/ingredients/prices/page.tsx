@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { SortButton, SortSelect, TableSort } from "@/components/admin/TableSort";
 import { IngredientSearch, IngredientSearchResults } from "@/components/admin/IngredientSearch";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
 import { getAdminIngredients } from "@/lib/ingredients";
@@ -55,23 +56,29 @@ export default async function IngredientPricesPage({ searchParams }: IngredientP
           <div className="mt-8 rounded-lg border border-red-200 bg-red-50 p-8 text-red-700">Не удалось загрузить ингредиенты.</div>
         ) : (
           <section className="mt-8 overflow-hidden rounded-lg border border-karimoff-line bg-white shadow-card">
+            <TableSort>
             <IngredientSearch>
-              <div className="hidden grid-cols-[minmax(160px,1.2fr)_110px_120px_130px_90px_110px] gap-3 border-b border-karimoff-line bg-karimoff-soft px-4 py-3 text-xs font-bold text-karimoff-muted xl:grid">
-                <span>Ингредиент</span>
-                <span>Размер упаковки</span>
-                <span>Цена упаковки</span>
-                <span>₽ за 1 ед.</span>
-                <span>Отходы, %</span>
+              <div className="pt-3 xl:hidden">
+                <SortSelect columns={[[ "name", "Ингредиент" ], [ "pack", "Размер упаковки" ], [ "price", "Цена упаковки" ], [ "cost", "Цена за единицу" ], [ "waste", "Отходы" ]]} />
+              </div>
+              <div className="hidden grid-cols-[minmax(144px,1.2fr)_123px_126px_139px_94px_118px] gap-3 border-b border-karimoff-line bg-karimoff-soft px-4 py-3 text-xs font-bold text-karimoff-muted xl:grid">
+                <SortButton column="name" pressed>Ингредиент</SortButton>
+                <SortButton column="pack" defaultDirection="desc" pressed>Размер упаковки</SortButton>
+                <SortButton column="price" defaultDirection="desc" pressed>Цена упаковки</SortButton>
+                <SortButton column="cost" defaultDirection="desc" pressed>₽ за 1 ед.</SortButton>
+                <SortButton column="waste" defaultDirection="desc" pressed>Отходы, %</SortButton>
                 <span>Действие</span>
               </div>
               <div className="divide-y divide-karimoff-line">
                 <IngredientSearchResults rows={activeIngredients.map((ingredient) => {
                   const saved = params.saved === ingredient.id;
-                  return { id: ingredient.id, name: ingredient.name, category: ingredient.category, content: (
+                  return { id: ingredient.id, name: ingredient.name, category: ingredient.category,
+                    values: { name: ingredient.name, pack: ingredient.package_size, price: ingredient.package_price, cost: ingredient.cost_per_unit, waste: ingredient.waste_percent },
+                    content: (
                     <form
                       key={ingredient.id}
                       action={updateIngredientPriceAction}
-                      className={`grid gap-3 px-4 py-3 transition sm:grid-cols-2 xl:grid-cols-[minmax(160px,1.2fr)_110px_120px_130px_90px_110px] xl:items-end ${saved ? "bg-emerald-50/70" : "hover:bg-karimoff-soft/45"}`}
+                      className={`grid gap-3 px-4 py-3 transition sm:grid-cols-2 xl:grid-cols-[minmax(144px,1.2fr)_123px_126px_139px_94px_118px] xl:items-end ${saved ? "bg-emerald-50/70" : "hover:bg-karimoff-soft/45"}`}
                     >
                       <input type="hidden" name="id" value={ingredient.id} />
                       <div className="self-center">
@@ -90,7 +97,7 @@ export default async function IngredientPricesPage({ searchParams }: IngredientP
                             step="0.001"
                             defaultValue={ingredient.package_size ?? ""}
                             placeholder="1000"
-                            className="w-full rounded-lg border border-karimoff-line bg-white px-3 py-2.5 pr-11 text-sm font-semibold text-karimoff-black outline-none transition focus:border-karimoff-orange focus:shadow-[0_0_0_3px_rgba(251,103,10,0.10)]"
+                            className="w-full rounded-lg border border-karimoff-line bg-white px-3 py-2.5 pr-11 text-sm font-semibold text-karimoff-black outline-none transition focus:border-karimoff-orange focus:shadow-[0_0_0_3px_rgba(112,66,211,0.10)]"
                           />
                           <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs font-semibold text-karimoff-muted">{unitLabels[ingredient.unit]}</span>
                         </div>
@@ -105,7 +112,7 @@ export default async function IngredientPricesPage({ searchParams }: IngredientP
                             step="0.01"
                             defaultValue={ingredient.package_price ?? ""}
                             placeholder="500"
-                            className="w-full rounded-lg border border-karimoff-line bg-white px-3 py-2.5 pr-9 text-sm font-semibold text-karimoff-black outline-none transition focus:border-karimoff-orange focus:shadow-[0_0_0_3px_rgba(251,103,10,0.10)]"
+                            className="w-full rounded-lg border border-karimoff-line bg-white px-3 py-2.5 pr-9 text-sm font-semibold text-karimoff-black outline-none transition focus:border-karimoff-orange focus:shadow-[0_0_0_3px_rgba(112,66,211,0.10)]"
                           />
                           <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs font-semibold text-karimoff-muted">₽</span>
                         </div>
@@ -117,10 +124,10 @@ export default async function IngredientPricesPage({ searchParams }: IngredientP
                             name="cost_per_unit"
                             type="number"
                             min="0"
-                            step="0.0001"
+                            step="any"
                             defaultValue={ingredient.cost_per_unit > 0 ? ingredient.cost_per_unit : ""}
                             placeholder="Рассчитается"
-                            className="w-full rounded-lg border border-karimoff-line bg-white px-3 py-2.5 pr-9 text-sm font-semibold text-karimoff-black outline-none transition focus:border-karimoff-orange focus:shadow-[0_0_0_3px_rgba(251,103,10,0.10)]"
+                            className="w-full rounded-lg border border-karimoff-line bg-white px-3 py-2.5 pr-9 text-sm font-semibold text-karimoff-black outline-none transition focus:border-karimoff-orange focus:shadow-[0_0_0_3px_rgba(112,66,211,0.10)]"
                           />
                           <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs font-semibold text-karimoff-muted">₽</span>
                         </div>
@@ -135,10 +142,10 @@ export default async function IngredientPricesPage({ searchParams }: IngredientP
                           max="95"
                           step="0.1"
                           defaultValue={ingredient.waste_percent}
-                          className="w-full rounded-lg border border-karimoff-line bg-white px-3 py-2.5 text-sm font-semibold text-karimoff-black outline-none transition focus:border-karimoff-orange focus:shadow-[0_0_0_3px_rgba(251,103,10,0.10)]"
+                          className="w-full rounded-lg border border-karimoff-line bg-white px-3 py-2.5 text-sm font-semibold text-karimoff-black outline-none transition focus:border-karimoff-orange focus:shadow-[0_0_0_3px_rgba(112,66,211,0.10)]"
                         />
                       </label>
-                      <button type="submit" className="min-h-11 rounded-full bg-karimoff-black px-5 py-2.5 text-sm font-bold text-white transition hover:bg-karimoff-orange focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-karimoff-orange/20">
+                      <button type="submit" className="admin-primary-button min-h-11 whitespace-nowrap !px-2">
                         {saved ? "Сохранено" : "Сохранить"}
                       </button>
                     </form>
@@ -146,11 +153,12 @@ export default async function IngredientPricesPage({ searchParams }: IngredientP
                 })} />
               </div>
             </IngredientSearch>
+            </TableSort>
           </section>
         )}
 
         <p className="mt-5 max-w-3xl text-sm leading-6 text-karimoff-muted">
-          Пример: упаковка соуса 1 000 г стоит 500 ₽ — себестоимость составит 0,5 ₽/г. Для штучного товара укажите количество штук в упаковке. Если закупочной упаковки нет, оставьте первые два поля пустыми и внесите стоимость за единицу вручную.
+          Если упаковка соуса 1 000 г стоит 500 ₽, себестоимость составит 0,5 ₽/г. Для штучного товара укажите количество штук в упаковке. Если закупочной упаковки нет, оставьте первые два поля пустыми и внесите стоимость за единицу вручную.
         </p>
       </div>
     </main>

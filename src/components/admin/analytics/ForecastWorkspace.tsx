@@ -1,5 +1,6 @@
 "use client";
 
+import { SortBody, SortHeader, TableSort } from "@/components/admin/TableSort";
 import Link from "next/link";
 import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, AlertTriangle, CalendarDays, Check, ChevronDown, Clock3, Package, ShoppingBasket, Wallet } from "lucide-react";
@@ -11,6 +12,7 @@ import type { PlanningDataset } from "@/lib/analytics/planning";
 import { formatNumber } from "@/lib/format";
 import { formatEconomicsDraft } from "@/lib/economics-input";
 import { AnalyticsRefreshButton } from "./AnalyticsRefreshButton";
+import { ForecastScenarioPanel } from "./ForecastScenarioPanel";
 import styles from "./ForecastReport.module.css";
 
 const initialGoalState: ForecastGoalState = { status: "idle", message: "", target: null, updatedAt: null };
@@ -130,20 +132,38 @@ function DayDetails({ day, dates, onSelect }: { day: ForecastDay; dates: Forecas
       <div className={styles.breakdown}>
         <h3>По каналам продаж</h3>
         <div className={styles.scroll} role="region" tabIndex={0} aria-label="Дневной план по каналам">
-          <table className={`${styles.table} ${styles.detailTable}`}>
-            <thead><tr><th scope="col">Канал</th><th scope="col">Выручка к цели</th><th scope="col">Заказы</th><th scope="col">Факт, ₽</th></tr></thead>
-            <tbody>{day.channels.map((row) => <tr key={row.id}><th scope="row">{getChannelLabel(row.id)}</th><td>{money(row.targetRevenue)}</td><td>{targetUnits(row.targetOrders)}<small>Чек {money(row.averageCheck)}</small></td><td>{money(row.actualRevenue)}{row.actualOrders !== null ? <small>{units(row.actualOrders)} заказов</small> : null}</td></tr>)}</tbody>
-          </table>
+          <TableSort><table className={`${styles.table} ${styles.detailTable}`}>
+            <thead><tr><SortHeader column="name">Канал</SortHeader><SortHeader column="target" defaultDirection="desc">Выручка к цели</SortHeader><SortHeader column="orders" defaultDirection="desc">Заказы</SortHeader><SortHeader column="actual" defaultDirection="desc">Факт, ₽</SortHeader></tr></thead>
+            <SortBody emptyColSpan={4} rows={day.channels.map((row) => ({
+              key: row.id,
+              values: { name: getChannelLabel(row.id), target: row.targetRevenue, orders: row.targetOrders, actual: row.actualRevenue },
+              content: <tr>
+                <th scope="row">{getChannelLabel(row.id)}</th>
+                <td>{money(row.targetRevenue)}</td>
+                <td>{targetUnits(row.targetOrders)}<small>Чек {money(row.averageCheck)}</small></td>
+                <td>{money(row.actualRevenue)}{row.actualOrders !== null ? <small>{units(row.actualOrders)} заказов</small> : null}</td>
+              </tr>
+            }))}/>
+          </table></TableSort>
           {!day.channels.length ? <p className={styles.empty}>Нет истории по каналам этого дня.</p> : null}
         </div>
       </div>
       <div className={styles.breakdown}>
         <h3>По категориям меню</h3>
         <div className={styles.scroll} role="region" tabIndex={0} aria-label="Дневной план по категориям">
-          <table className={`${styles.table} ${styles.detailTable}`}>
-            <thead><tr><th scope="col">Категория</th><th scope="col">Выручка к цели</th><th scope="col">Позиции</th><th scope="col">Факт, ₽</th></tr></thead>
-            <tbody>{day.categories.map((row) => <tr key={row.id}><th scope="row">{row.name}</th><td>{money(row.targetRevenue)}</td><td>{targetUnits(row.targetQuantity)}{row.averagePrice !== null ? <small>{money(row.averagePrice)} / поз.</small> : null}</td><td>{money(row.actualRevenue)}{row.actualQuantity !== null ? <small>{units(row.actualQuantity, 1)} поз.</small> : null}</td></tr>)}</tbody>
-          </table>
+          <TableSort><table className={`${styles.table} ${styles.detailTable}`}>
+            <thead><tr><SortHeader column="name">Категория</SortHeader><SortHeader column="target" defaultDirection="desc">Выручка к цели</SortHeader><SortHeader column="quantity" defaultDirection="desc">Позиции</SortHeader><SortHeader column="actual" defaultDirection="desc">Факт, ₽</SortHeader></tr></thead>
+            <SortBody emptyColSpan={4} rows={day.categories.map((row) => ({
+              key: row.id,
+              values: { name: row.name, target: row.targetRevenue, quantity: row.targetQuantity, actual: row.actualRevenue },
+              content: <tr>
+                <th scope="row">{row.name}</th>
+                <td>{money(row.targetRevenue)}</td>
+                <td>{targetUnits(row.targetQuantity)}{row.averagePrice !== null ? <small>{money(row.averagePrice)} / поз.</small> : null}</td>
+                <td>{money(row.actualRevenue)}{row.actualQuantity !== null ? <small>{units(row.actualQuantity, 1)} поз.</small> : null}</td>
+              </tr>
+            }))}/>
+          </table></TableSort>
           {!day.categories.length ? <p className={styles.empty}>Нет истории по категориям этого дня.</p> : null}
         </div>
       </div>
@@ -176,25 +196,31 @@ function MonthlyPlan({ model, selectedDate, onSelect }: { model: ForecastModel; 
     <section className={styles.panel} aria-labelledby="forecast-daily-title">
       <header className={styles.sectionHeader}><div><h2 id="forecast-daily-title">План и факт по дням</h2><p>Выберите дату, чтобы посмотреть целевые продажи по каналам и категориям.</p></div><span className={styles.caption}>Не завершено дней: {model.remainingDays}</span></header>
       <div ref={dailyScroll} className={`${styles.scroll} ${styles.dailyScroll}`} role="region" tabIndex={0} aria-label="План и факт по календарным дням">
-        <table className={`${styles.table} ${styles.dailyTable}`}>
-          <thead><tr><th scope="col">Дата</th><th scope="col">Исходный план</th><th scope="col">Факт</th><th scope="col">Отклонение</th><th scope="col">Прогноз</th><th scope="col">Новая цель</th></tr></thead>
-          <tbody>{model.days.map((day) => {
+        <TableSort><table className={`${styles.table} ${styles.dailyTable}`}>
+          <thead><tr><SortHeader column="date">Дата</SortHeader><SortHeader column="plan" defaultDirection="desc">Исходный план</SortHeader><SortHeader column="actual" defaultDirection="desc">Факт</SortHeader><SortHeader column="difference" defaultDirection="desc">Отклонение</SortHeader><SortHeader column="projected" defaultDirection="desc">Прогноз</SortHeader><SortHeader column="required" defaultDirection="desc">Новая цель</SortHeader></tr></thead>
+          <SortBody rows={model.days.map((day) => {
             const difference = day.actualRevenue !== null && day.planRevenue !== null ? day.actualRevenue - day.planRevenue : null;
-            return <tr key={day.date} data-selected={day.date === selectedDate} className={day.date === selectedDate ? styles.selectedRow : undefined}>
-              <th scope="row"><button className={styles.dateButton} type="button" aria-pressed={day.date === selectedDate} aria-controls="forecast-day" onClick={() => {
-                onSelect(day.date);
-                requestAnimationFrame(() => {
-                  const detail = document.getElementById("forecast-day");
-                  detail?.focus({ preventScroll: true });
-                  detail?.scrollIntoView({ block: "start" });
-                });
-              }}>{shortDate(day.date)} <small>{day.state === "today" ? "Сегодня" : day.state === "future" ? "Ожидается" : "Закрыт"}</small></button></th>
-              <td>{money(day.planRevenue)}</td><td>{money(day.actualRevenue)}</td>
-              <td className={day.state === "closed" && difference !== null ? difference >= 0 ? styles.positive : styles.negative : undefined}>{difference === null ? "—" : `${difference > 0 ? "+" : ""}${money(difference)}`}</td>
-              <td>{day.state === "closed" ? "—" : money(day.projectedRevenue)}</td><td className={styles.targetCell}>{money(day.requiredRevenue)}</td>
-            </tr>;
-          })}</tbody>
-        </table>
+            return {
+              key: day.date,
+              values: { date: day.date, plan: day.planRevenue, actual: day.actualRevenue, difference,
+                projected: day.state === "closed" ? null : day.projectedRevenue, required: day.requiredRevenue },
+              content: <tr data-selected={day.date === selectedDate} className={day.date === selectedDate ? styles.selectedRow : undefined}>
+                <th scope="row"><button className={styles.dateButton} type="button" aria-pressed={day.date === selectedDate} aria-controls="forecast-day" onClick={() => {
+                  onSelect(day.date);
+                  requestAnimationFrame(() => {
+                    const detail = document.getElementById("forecast-day");
+                    detail?.focus({ preventScroll: true });
+                    detail?.scrollIntoView({ block: "start" });
+                  });
+                }}>{shortDate(day.date)} <small>{day.state === "today" ? "Сегодня" : day.state === "future" ? "Ожидается" : "Закрыт"}</small></button></th>
+                <td>{money(day.planRevenue)}</td>
+                  <td>{money(day.actualRevenue)}</td>
+                <td className={day.state === "closed" && difference !== null ? difference >= 0 ? styles.positive : styles.negative : undefined}>{difference === null ? "—" : `${difference > 0 ? "+" : ""}${money(difference)}`}</td>
+                <td>{day.state === "closed" ? "—" : money(day.projectedRevenue)}</td><td className={styles.targetCell}>{money(day.requiredRevenue)}</td>
+              </tr>
+            };
+          })}/>
+        </table></TableSort>
       </div>
       <p className={styles.note}>Исходный план распределён по дням недели. Новая цель пересчитывается по текущему финансовому результату и оставшимся дням. Сегодня факт ещё меняется.</p>
     </section>
@@ -243,24 +269,42 @@ function PlanningPreview({ planning, model }: { planning: PlanningDataset | null
     {!plan.budgetComplete ? <Notice><strong>Уточните данные для полного бюджета.</strong><p>Покрытие исторических продаж составом {percent(plan.coverage)}. Без остатка: {plan.missingStock}, без цены: {plan.missingPrices}, без упаковки: {plan.missingPackages}.{plan.confirmedUnitsWithBuffer > plan.coveredConfirmedUnitsWithBuffer ? ` Состав не подтверждён для ${units(plan.confirmedUnitsWithBuffer - plan.coveredConfirmedUnitsWithBuffer)} предзаказанных блюд с учётом запаса.` : ""} <Link className={styles.inlineLink} href={detailHref}>Подробная диагностика</Link></p></Notice> : null}
     <div className={styles.breakdown}>
       <h3><ShoppingBasket size={18} aria-hidden="true"/> Ингредиенты к пополнению</h3>
-      {procurement.length ? <div className={styles.scroll} role="region" tabIndex={0} aria-label="Потребность в ингредиентах">
-        <table className={styles.table}>
-          <thead><tr><th scope="col">Ингредиент</th><th scope="col">Потребность с запасом</th><th scope="col">Доступно</th><th scope="col">Действие</th><th scope="col">Сумма закупки</th></tr></thead>
-          <tbody>{procurement.slice(0, 8).map((row) => <tr key={row.id}><th scope="row">{row.name}</th><td>{materialQuantity(row.target, row.unit)}</td><td>{materialQuantity(row.available, row.unit)}</td><td>{row.productionRecipeId ? row.productionIssue ? "Уточнить выпуск" : row.plannedOutput === null ? "Выпуск по карте" : `Выпуск ${materialQuantity(row.plannedOutput, row.unit)}` : row.purchase === null ? "Уточнить остаток" : `Купить ${materialQuantity(row.purchase, row.unit)}`}</td><td>{row.productionRecipeId ? "—" : money(row.budget)}</td></tr>)}</tbody>
-        </table>
-        {procurement.length > 8 ? <Link href={detailHref} className={styles.tableMore}>Все позиции ({procurement.length}) <ArrowRight size={15} aria-hidden="true"/></Link> : null}
+      {procurement.length ? <div>
+        <TableSort searchLabel="Поиск по ингредиенту"><div className={`${styles.scroll} ${styles.dailyScroll}`} role="region" tabIndex={0} aria-label="Потребность в ингредиентах">
+        <table className={`${styles.table} ${styles.dailyTable}`}>
+          <thead><tr><SortHeader column="name">Ингредиент</SortHeader><SortHeader column="target" defaultDirection="desc">Потребность с запасом</SortHeader><SortHeader column="available" defaultDirection="desc">Доступно</SortHeader><SortHeader column="action">Действие</SortHeader><SortHeader column="budget" defaultDirection="desc">Сумма закупки</SortHeader></tr></thead>
+          <SortBody emptyColSpan={5} rows={procurement.map((row) => ({
+              key: row.id,
+              values: { name: row.name, target: row.target, available: row.available,
+                action: row.productionRecipeId ? "Выпуск" : row.purchase === null ? "Уточнить остаток" : "Купить", budget: row.productionRecipeId ? null : row.budget },
+              content: <tr>
+                <th scope="row">{row.name}</th>
+                <td>{materialQuantity(row.target, row.unit)}</td>
+                <td>{materialQuantity(row.available, row.unit)}</td>
+                <td>{row.productionRecipeId ? row.productionIssue ? "Уточнить выпуск" : row.plannedOutput === null ? "Выпуск по карте" : `Выпуск ${materialQuantity(row.plannedOutput, row.unit)}` : row.purchase === null ? "Уточнить остаток" : `Купить ${materialQuantity(row.purchase, row.unit)}`}</td>
+                <td>{row.productionRecipeId ? "—" : money(row.budget)}</td>
+              </tr>
+            }))}/>
+        </table></div></TableSort>
+        {procurement.length > 8 ? <Link href={detailHref} className={styles.tableMore}>Подробнее о закупках ({procurement.length}) <ArrowRight size={15} aria-hidden="true"/></Link> : null}
       </div> : <p className={styles.empty}>{plan.rows.length ? "По доступным остаткам пополнение пока не требуется." : "Пока нет рассчитанной потребности в сырье."}</p>}
     </div>
     <div className={styles.breakdown}>
       <header className={styles.sectionHeader}><h3><Package size={18} aria-hidden="true"/> План выпуска полуфабрикатов</h3><Link className={styles.inlineLink} href="/admin/production">Карты производства <ArrowRight size={15} aria-hidden="true"/></Link></header>
       {visibleProduction.length ? <div className={styles.scroll} role="region" tabIndex={0} aria-label="Производственные заготовки">
-        <table className={styles.table}>
-          <thead><tr><th scope="col">Карта выпуска</th><th scope="col">Партий с запасом</th><th scope="col">Выход</th><th scope="col">Время работы</th></tr></thead>
-          <tbody>{visibleProduction.map((row) => <tr key={row.id}>
+        <TableSort><table className={styles.table}>
+          <thead><tr><SortHeader column="name">Карта выпуска</SortHeader><SortHeader column="batches" defaultDirection="desc">Партий с запасом</SortHeader><SortHeader column="output" defaultDirection="desc">Выход</SortHeader><SortHeader column="minutes" defaultDirection="desc">Время работы</SortHeader></tr></thead>
+          <SortBody emptyColSpan={4} rows={visibleProduction.map((row) => ({
+              key: row.id,
+              values: { name: row.name, batches: row.batches, output: row.output, minutes: row.minutes },
+              content: <tr>
             <th scope="row"><Link href={`/admin/production/${row.id}/edit`} className={styles.inlineLink}>{row.name}</Link>{row.issue ? <small>{row.issue}</small> : <details className={styles.rawDetails}><summary>Сырьё на выпуск</summary><ul>{row.raw.map((raw) => <li key={raw.ingredientId}>{raw.name} — {materialQuantity(raw.quantity, raw.unit)}</li>)}</ul></details>}</th>
-            <td>{units(row.batches)}<small>На период: {units(row.batchesInHorizon)}</small></td><td>{materialQuantity(row.output, row.unit)}{row.portions !== null ? <small>{units(row.portions)} порций</small> : null}</td><td>{row.minutes === null ? "—" : `${units(row.minutes)} мин`}</td>
-          </tr>)}</tbody>
-        </table>
+            <td>{units(row.batches)}<small>На период: {units(row.batchesInHorizon)}</small></td>
+                <td>{materialQuantity(row.output, row.unit)}{row.portions !== null ? <small>{units(row.portions)} порций</small> : null}</td>
+                <td>{row.minutes === null ? "—" : `${units(row.minutes)} мин`}</td>
+          </tr>
+            }))}/>
+        </table></TableSort>
       </div> : <p className={styles.empty}>{plan.productionRecipeCount ? "Планируемого дефицита по действующим картам нет." : <>Добавьте производственную карту с сырьём и выходом партии. <Link className={styles.inlineLink} href="/admin/production/new">Создать карту</Link></>}</p>}
       <p className={styles.note}>Сырьё для рассчитанного выпуска входит в потребность закупки. Время выпуска показано по длительности партий без расписания оборудования и персонала.</p>
     </div>
@@ -359,6 +403,7 @@ export function ForecastWorkspace({ data, planning }: { data: ForecastData; plan
       {coverage !== null && coverage < 99.9 ? <p className={styles.costNote}><Wallet size={16} aria-hidden="true"/><span>Себестоимость по истории: {percent(coverage)} выручки со снимками затрат, {percent(estimatedCoverage)} по расчётной стоимости, остальное — по проценту из экономики. Операционный результат является оценкой.</span></p> : <p className={styles.note}>Операционный результат использует себестоимость продаж и вводные раздела «Экономика».</p>}
     </section>
     <MonthlyPlan model={model} selectedDate={selectedDate} onSelect={setSelectedDate}/>
+    <ForecastScenarioPanel model={model}/>
     <PlanningPreview planning={planning} model={model}/>
     <Assumptions data={data} model={model}/>
   </div>;

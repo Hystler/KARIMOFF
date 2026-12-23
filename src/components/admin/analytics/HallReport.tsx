@@ -4,12 +4,13 @@ import { getHallDashboard, hallReadOnly } from "@/lib/analytics/hall";
 import { hallPercent, type HallDashboard } from "@/lib/analytics/hall-model";
 import type { AnalyticsFilters, AnalyticsRange, AnalyticsScope } from "@/lib/analytics/types";
 import { formatNumber, formatPercent, formatRub } from "@/lib/format";
+import { TableSort, SortHeader, SortBody } from "../TableSort";
 import { HallHeatmap } from "./HallHeatmap";
 import { HallReceiptPanel } from "./HallReceiptPanel";
 import styles from "./HallReport.module.css";
 
-function money(value: number | null) {
-  return value === null ? "—" : formatRub(value);
+function money(value: number | null, digits = 0) {
+  return value === null ? "—" : formatRub(value, digits);
 }
 function duration(value: number | null) {
   if (value === null) return "—";
@@ -62,17 +63,50 @@ function BookingQuality({ data }: { data: HallDashboard }) {
 function TablePopularity({ data }: { data: HallDashboard }) {
   return <section className={styles.panel}>
     <header className={styles.panelHeading}><div><h2>Популярность столов</h2><p>Посадки за период по фактическим визитам</p></div></header>
-    {data.tables.length ? <div className={`${styles.scroll} ${styles.popularity}`}>
+    {data.tables.length ? <TableSort initialSort={{ column: "visits", direction: "desc" }}><div className={`${styles.scroll} ${styles.popularity}`}>
       <table className={styles.table}>
-        <thead><tr><th scope="col">Стол</th><th scope="col">Мест</th><th scope="col">Посадок</th></tr></thead>
-        <tbody>{data.tables.map(table => <tr key={table.key}>
+        <thead><tr><SortHeader column="table">Стол</SortHeader><SortHeader column="capacity" defaultDirection="desc">Мест</SortHeader><SortHeader column="visits" defaultDirection="desc">Посадок</SortHeader></tr></thead>
+        <SortBody rows={data.tables.map(table => ({ key: table.key, values: { table: `${table.label} ${table.room} ${table.location}`, capacity: table.capacity, visits: table.visits }, content: <tr>
           <td><strong>Стол {table.label} · {table.room}</strong><small>{table.location}{!table.active ? " · архив" : ""}</small></td>
           <td>{formatNumber(table.capacity)}</td>
           <td className={styles.tableBars}><span className={styles.bar}><i style={{ width: `${table.visits / (data.tables[0]?.visits || 1) * 100}%` }} /></span><strong>{formatNumber(table.visits)}</strong></td>
-        </tr>)}</tbody>
+        </tr> }))} />
       </table>
-    </div> : <p className={styles.empty}>Столы появятся после зарегистрированных посадок.</p>}
+    </div></TableSort> : <p className={styles.empty}>Столы появятся после зарегистрированных посадок.</p>}
     <p className={styles.note}>Если компанию разместили за несколькими столами, посадка учитывается для каждого из них. Оборот рассчитывается по столам действующей схемы.</p>
+  </section>;
+}
+
+function TableRevenueRanking({ data }: { data: HallDashboard }) {
+  return <section className={styles.panel}>
+    <header className={styles.panelHeading}><div><h2>Рейтинг столов по заказам</h2><p>Выручка, чеки и посещения за период по столам с зарегистрированными посадками</p></div></header>
+    {data.tables.length ? <TableSort initialSort={{ column: "revenue", direction: "desc" }} searchLabel="Поиск по столу, залу или точке">
+      <div className={styles.scroll}>
+        <table className={`${styles.table} ${styles.ranking}`}>
+          <thead><tr>
+            <SortHeader column="table">Стол</SortHeader>
+            <SortHeader column="revenue" defaultDirection="desc">Выручка</SortHeader>
+            <SortHeader column="averageCheck" defaultDirection="desc">Средний чек</SortHeader>
+            <SortHeader column="revenuePerGuest" defaultDirection="desc">На гостя</SortHeader>
+            <SortHeader column="visits" defaultDirection="desc">Посадки</SortHeader>
+            <SortHeader column="coverage" defaultDirection="desc">Покрытие чеками</SortHeader>
+          </tr></thead>
+          <SortBody emptyColSpan={6} rows={data.tables.map(table => ({ key: table.key,
+            values: { table: `${table.label} ${table.room} ${table.location}`, revenue: table.revenue, averageCheck: table.averageCheck,
+              revenuePerGuest: table.revenuePerGuest, visits: table.visits, coverage: table.coverage },
+            searchText: `Стол ${table.label} ${table.room} ${table.location}${table.active ? "" : " архив"}`,
+            content: <tr>
+              <td><strong>Стол {table.label} · {table.room}</strong><small>{table.location}{!table.active ? " · архив" : ""}</small></td>
+              <td><strong>{money(table.revenue, 2)}</strong></td>
+              <td>{money(table.averageCheck, 2)}</td>
+              <td>{money(table.revenuePerGuest, 2)}</td>
+              <td>{formatNumber(table.visits)}{table.sharedVisits > 0 && <small>{formatNumber(table.sharedVisits)} совместных</small>}</td>
+              <td>{formatPercent(table.coverage)}<small>{formatNumber(table.linkedVisits)} из {formatNumber(table.visits)}{table.linkedVisits > 0 && table.linkedVisits < 5 ? " · мало данных" : ""}</small></td>
+            </tr> }))} />
+        </table>
+      </div>
+    </TableSort> : <p className={styles.empty}>Рейтинг появится после зарегистрированных посадок.</p>}
+    <p className={styles.note}>Выручка совместной посадки, число чеков и гостей условно делятся поровну между назначенными столами. Средний чек и выручка на гостя рассчитаны по этим долям. Каждая посадка учитывается у всех её столов. Покрытие показывает долю визитов с известными оплаченными чеками. При малом числе таких визитов (менее 5) и низком покрытии сравнение предварительное. Различия могут отражать размер компаний, время посещения и назначение столов.</p>
   </section>;
 }
 
@@ -122,10 +156,10 @@ function Forecast({ data, location }: { data: HallDashboard; location: string | 
       </div>
       <div className={styles.dataColumn}>
         <h3>Что приготовить по предзаказам</h3>
-        {data.forecastDishes.length ? <div className={`${styles.scroll} ${styles.popularity}`}><table className={styles.table}>
-          <thead><tr><th scope="col">Блюдо</th><th scope="col">Порций</th><th scope="col">Броней</th></tr></thead>
-          <tbody>{data.forecastDishes.map(dish => <tr key={dish.id}><td><strong>{dish.name}</strong></td><td>{formatNumber(dish.units)}</td><td>{formatNumber(dish.visits)}</td></tr>)}</tbody>
-        </table></div> : <p className={styles.empty}>Подтверждённых предзаказов в ближайшие дни нет.</p>}
+        {data.forecastDishes.length ? <TableSort initialSort={{ column: "units", direction: "desc" }}><div className={`${styles.scroll} ${styles.popularity}`}><table className={styles.table}>
+          <thead><tr><SortHeader column="name">Блюдо</SortHeader><SortHeader column="units" defaultDirection="desc">Порций</SortHeader><SortHeader column="visits" defaultDirection="desc">Броней</SortHeader></tr></thead>
+          <SortBody rows={data.forecastDishes.map(dish => ({ key: dish.id, values: { name: dish.name, units: dish.units, visits: dish.visits }, content: <tr><td><strong>{dish.name}</strong></td><td>{formatNumber(dish.units)}</td><td>{formatNumber(dish.visits)}</td></tr> }))} />
+        </table></div></TableSort> : <p className={styles.empty}>Подтверждённых предзаказов в ближайшие дни нет.</p>}
         <p className={styles.note}>Предзаказы отражают план кухни. Доступна детализация по дате и нужным ингредиентам.</p>
         <Link className={styles.secondaryButton} href={preparationHref}>Открыть подготовку<ArrowRight size={16} /></Link>
       </div>
@@ -148,6 +182,7 @@ export async function HallReport({ filters, range, scope }: { filters: Analytics
     </section>
     <div className={styles.twoColumns}><BookingQuality data={data} /><TablePopularity data={data} /></div>
     <ReceiptRevenue data={data} readOnly={readOnly} />
+    <TableRevenueRanking key={`${filters.location}:${range.fromDateKey}:${range.toDateKeyExclusive}`} data={data} />
     <Forecast data={data} location={filters.location} />
     <HallReceiptPanel key={`${filters.location}:${range.fromDateKey}:${range.toDateKeyExclusive}`} rows={data.visitRows} readOnly={readOnly} />
   </div>;

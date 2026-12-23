@@ -1,3 +1,4 @@
+import { TableSort, SortHeader, SortBody } from "@/components/admin/TableSort";
 import { redirect } from "next/navigation";
 import { ConfirmSubmitButton } from "@/components/admin/ConfirmSubmitButton";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
@@ -119,20 +120,19 @@ export default async function AdminLeadsPage({ searchParams }: AdminLeadsPagePro
             <div className="p-8 text-karimoff-muted">Заявок пока нет.</div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="admin-table min-w-[860px]">
+              <TableSort initialSort={{ column: "date", direction: "desc" }}><table className="admin-table min-w-[860px]">
                 <thead className="border-b border-karimoff-line bg-karimoff-soft text-xs text-karimoff-muted">
                   <tr>
-                    <th className="px-4 py-4 font-bold">Дата</th>
-                    <th className="px-4 py-4 font-bold">Имя</th>
+                    <SortHeader className="px-4 py-4 font-bold" column="date" defaultDirection="desc">Дата</SortHeader>
+                    <SortHeader className="px-4 py-4 font-bold" column="name">Имя</SortHeader>
                     <th className="px-4 py-4 font-bold">Телефон</th>
-                    <th className="px-4 py-4 font-bold">Интерес</th>
-                    <th className="px-4 py-4 font-bold">Статус</th>
+                    <SortHeader className="px-4 py-4 font-bold" column="interest">Интерес</SortHeader>
+                    <SortHeader className="px-4 py-4 font-bold" column="status">Статус</SortHeader>
                     <th className="px-4 py-4 font-bold">Комментарий</th>
                     <th className="px-4 py-4 font-bold">Действия</th>
                   </tr>
                 </thead>
-                <tbody>
-                  {leads.map((lead) => (
+                <SortBody rows={leads.map((lead) => ({ key: lead.id, values: { date: new Date(lead.created_at).getTime(), name: lead.name, interest: interestLabels[lead.interest], status: statusLabels[lead.status] }, content: (
                     <tr key={lead.id} className="border-b border-karimoff-line last:border-b-0">
                       <td className="px-4 py-4 text-karimoff-muted">{formatDate(lead.created_at)}</td>
                       <td className="px-4 py-4 font-semibold">{lead.name}</td>
@@ -156,9 +156,8 @@ export default async function AdminLeadsPage({ searchParams }: AdminLeadsPagePro
                         </form>
                       </td>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  ) }))} />
+              </table></TableSort>
             </div>
           )}
         </section>

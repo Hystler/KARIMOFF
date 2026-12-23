@@ -11,7 +11,8 @@ import {
   type CartCustomization
 } from "@/components/cart/CartProvider";
 import type { Product, ProductCompositionItem, ProductModifierGroup } from "@/lib/product-types";
-import { getPortionGroup, getReplacementControlledIngredientIds, getServingLabel } from "@/lib/product-serving";
+import { formatServing, getPortionGroup, getReplacementControlledIngredientIds, getServingLabel } from "@/lib/product-serving";
+import { PortionNutrition } from "./PortionNutrition";
 import { getCustomizedNutrition } from "@/lib/product-nutrition";
 
 function formatPrice(value: number) {
@@ -165,6 +166,10 @@ export function ProductDetailPurchase({ product, composition = [], nutritionIngr
           </button>)}
         </div>
       </fieldset> : null}
+      {compact && portionChosen && nutrition.complete && (
+        <PortionNutrition items={nutrition.items} serving={getServingLabel(product, [...selectedOptions])}
+          changed={Boolean(customization.extras.length || customization.removed.length)} />
+      )}
       {removable.length ? (
         <fieldset>
           <legend className="text-lg font-black text-karimoff-black">Убрать из состава</legend>
@@ -186,7 +191,7 @@ export function ProductDetailPurchase({ product, composition = [], nutritionIngr
                     setExtras((current) => ({ ...current, [option.ingredient_id]: 0 }));
                     setAdded(false);
                   }}
-                  className={`flex min-h-12 items-center justify-between gap-3 rounded-lg border px-4 text-left text-sm font-bold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-karimoff-orange ${checked ? "border-amber-500 bg-amber-50 text-amber-950" : "border-karimoff-line bg-white hover:border-karimoff-orange/60"}`}
+                  className={`flex min-h-12 items-center justify-between gap-3 rounded-lg border px-4 text-left text-sm font-bold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-karimoff-orange ${checked ? "border-karimoff-orange bg-karimoff-soft text-karimoff-orange-contrast" : "border-karimoff-line bg-white hover:border-karimoff-orange/60"}`}
                   aria-pressed={checked}
                 >
                   <span>Без {option.name.toLocaleLowerCase("ru-RU")}</span>
@@ -207,8 +212,10 @@ export function ProductDetailPurchase({ product, composition = [], nutritionIngr
               return (
                 <div key={option.ingredient_id} className="flex min-h-16 items-center justify-between gap-4 rounded-lg border border-karimoff-line bg-white px-4 py-2">
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-black text-karimoff-black">{option.name}</p>
-                    <p className="mt-1 text-sm font-heading font-black text-karimoff-orange-contrast">+{formatPrice(option.extra_price)} ₽</p>
+                    <p className="overflow-wrap-anywhere text-sm font-bold text-karimoff-black">{option.name}</p>
+                    <p className="mt-1 text-sm font-heading font-black text-karimoff-orange-contrast">
+                      +{formatPrice(option.extra_price)} ₽ <span className="whitespace-nowrap font-sans text-xs font-medium text-karimoff-muted">{formatServing(option.extra_quantity, option.unit)}</span>
+                    </p>
                   </div>
                   <div className="grid shrink-0 grid-cols-[44px_36px_44px] items-center rounded-lg border border-karimoff-line">
                     <button
@@ -305,7 +312,7 @@ export function ProductDetailPurchase({ product, composition = [], nutritionIngr
             setAdded(false);
           }}
           rows={compact ? 2 : 3}
-          placeholder="Например: хорошо прожарить"
+          placeholder="Пожелания для кухни"
           className="public-field mt-4 min-h-[96px] resize-none py-3 leading-6"
         />
       </label>

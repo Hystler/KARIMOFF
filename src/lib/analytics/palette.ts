@@ -4,11 +4,11 @@ export type AnalyticsPalette = {
 };
 
 const palette: AnalyticsPalette[] = [
-  { accent: "#C84E0A", soft: "#FFF0E8" },
+  { accent: "#7042d3", soft: "#f0eaff" },
   { accent: "#0F766E", soft: "#E7F6F3" },
   { accent: "#2563A8", soft: "#EAF2FB" },
   { accent: "#A33D5F", soft: "#FCEBF1" },
-  { accent: "#9A6700", soft: "#FFF5D6" },
+  { accent: "#8b459c", soft: "#f7ebfb" },
   { accent: "#6B5B95", soft: "#F1EEF8" }
 ];
 

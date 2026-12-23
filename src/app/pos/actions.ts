@@ -9,11 +9,11 @@ import type { PosOrderActionState } from "@/lib/order-flow/pos-action-state";
 import { isStagingUiMode } from "@/lib/staging-ui-mode";
 
 const itemSchema = z.object({
-  product_id: z.string().uuid(),
+  product_id: z.guid(),
   quantity: z.number().int().min(1).max(20),
-  removed_ingredient_ids: z.array(z.string().uuid()).max(50).default([]),
+  removed_ingredient_ids: z.array(z.guid()).max(50).default([]),
   extras: z.array(z.object({
-    ingredient_id: z.string().uuid(),
+    ingredient_id: z.guid(),
     quantity: z.number().int().min(1).max(20)
   })).max(30).default([]),
   modifier_option_ids: z.array(z.string().uuid()).max(20).default([]),
@@ -21,10 +21,10 @@ const itemSchema = z.object({
 });
 
 const payloadSchema = z.object({
-  locationId: z.string().uuid(),
+  locationId: z.guid(),
   terminalDeviceId: z.string().uuid(),
   customerName: z.string().trim().max(40).default("Гость"),
-  customerId: z.union([z.string().uuid(), z.literal("")]).transform((value) => value || null),
+  customerId: z.union([z.guid(), z.literal("")]).transform((value) => value || null),
   comment: z.string().trim().max(500).default(""),
   idempotencyKey: z.string().uuid(),
   items: z.array(itemSchema).min(1).max(50)

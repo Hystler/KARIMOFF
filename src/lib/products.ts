@@ -21,7 +21,8 @@ const PRODUCT_SELECT =
   "id, created_at, updated_at, name, slug, category, description, price, image_url, is_active, sort_order, weight, tags, calories, protein, fat, carbs, allergens";
 
 export function isPublicMenuProduct(product: Pick<Product, "category">) {
-  return isPublicMenuCategory(product.category);
+  // Preserve visibility of the live catalog. The isolated bistro includes active beverages.
+  return isPublicMenuCategory(product.category, process.env.ACORE_DEMO === "1");
 }
 
 export const fallbackProducts: Product[] = demoProducts.filter(isPublicMenuProduct);
@@ -381,70 +382,79 @@ export async function getActiveProductBySlug(slug: string): Promise<Product | nu
   return product ?? null;
 }
 
-export async function getPublicProductComposition(productId: string): Promise<ProductCompositionItem[]> {
-  const database = createDatabaseServerClient();
+export type PublicComposition = {
+  composition: ProductCompositionItem[];
+  nutritionIngredients: ProductCompositionItem[];
+};
 
-  if (!database) {
-    return [];
-  }
+// Two bulk reads for the whole menu. Keep purchase prices and stock out of guest responses.
+export async function getPublicProductComposition(products: Product[]) {
+  const result = new Map<string, PublicComposition>();
+  const database = createDatabaseServerClient();
+  if (!database || !products.length || isStagingFixtureMode()) return result;
 
   const { data: lines, error } = await database
     .from("product_ingredients")
-    .select("ingredient_id, quantity, unit, sort_order")
-    .eq("product_id", productId)
+    .select("product_id, ingredient_id, quantity, unit, sort_order")
+    .in("product_id", products.map(product => product.id))
     .gt("quantity", 0)
     .order("sort_order", { ascending: true });
+  if (error || !lines?.length) return result;
 
-  if (error || !lines?.length) {
-    return [];
+  const ids = new Set(lines.map(line => String(line.ingredient_id)));
+  const references = new Map<string, Set<string>>();
+  for (const product of products) {
+    const needed = new Set<string>();
+    for (const option of product.modifier_options ?? []) {
+      if (option.is_extra_available) needed.add(option.ingredient_id);
+    }
+    for (const option of (product.modifier_groups ?? []).flatMap(group => group.options)) {
+      if (option.ingredient_id) needed.add(option.ingredient_id);
+      if (option.replacement_ingredient_id) needed.add(option.replacement_ingredient_id);
+    }
+    for (const id of needed) ids.add(id);
+    references.set(product.id, needed);
   }
-
-  const ingredientIds = Array.from(new Set(lines.map((line) => String(line.ingredient_id))));
-  const { data: ingredients, error: ingredientsError } = await database
+  const { data: ingredients, error: ingredientError } = await database
     .from("ingredients")
     .select("id, name, unit, nutrition_basis_quantity, calories_kcal, proteins_g, fats_g, carbohydrates_g")
-    .in("id", ingredientIds);
+    .in("id", [...ids]);
+  if (ingredientError || !ingredients) return result;
 
-  if (ingredientsError || !ingredients) {
-    return [];
+  const nutrients = new Map<string, ProductCompositionItem>();
+  for (const item of ingredients) {
+    const id = String(item.id);
+    nutrients.set(id, {
+      ingredient_id: id, name: String(item.name), quantity: 0, sort_order: 0,
+      unit: item.unit === "ml" || item.unit === "pcs" ? item.unit : "g",
+      nutrition_basis_quantity: Number(item.nutrition_basis_quantity ?? (item.unit === "pcs" ? 1 : 100)),
+      calories_kcal: item.calories_kcal == null ? null : Number(item.calories_kcal),
+      proteins_g: item.proteins_g == null ? null : Number(item.proteins_g),
+      fats_g: item.fats_g == null ? null : Number(item.fats_g),
+      carbohydrates_g: item.carbohydrates_g == null ? null : Number(item.carbohydrates_g)
+    });
   }
-
-  const ingredientsById = new Map(ingredients.map((ingredient) => [String(ingredient.id), ingredient]));
-
-  return lines.flatMap((line) => {
-    const ingredientId = String(line.ingredient_id);
-    const ingredient = ingredientsById.get(ingredientId);
-    return ingredient
-      ? [{
-          ingredient_id: ingredientId,
-          name: String(ingredient.name),
-          sort_order: Number(line.sort_order ?? 100),
-          quantity: Number(line.quantity ?? 0),
-          unit: line.unit === "ml" || line.unit === "pcs" ? line.unit : "g",
-          nutrition_basis_quantity: ingredient.unit === line.unit ? Number(ingredient.nutrition_basis_quantity ?? (line.unit === "pcs" ? 1 : 100)) : 0,
-          calories_kcal: ingredient.calories_kcal === null || ingredient.calories_kcal === undefined ? null : Number(ingredient.calories_kcal),
-          proteins_g: ingredient.proteins_g === null || ingredient.proteins_g === undefined ? null : Number(ingredient.proteins_g),
-          fats_g: ingredient.fats_g === null || ingredient.fats_g === undefined ? null : Number(ingredient.fats_g),
-          carbohydrates_g: ingredient.carbohydrates_g === null || ingredient.carbohydrates_g === undefined ? null : Number(ingredient.carbohydrates_g)
-        }]
-      : [{ ingredient_id: ingredientId, name: "Неизвестный ингредиент", sort_order: Number(line.sort_order ?? 100),
-          quantity: Number(line.quantity ?? 0), unit: line.unit === "ml" || line.unit === "pcs" ? line.unit : "g",
-          nutrition_basis_quantity: 0, calories_kcal: null, proteins_g: null, fats_g: null, carbohydrates_g: null }];
-  });
-}
-
-export async function getPublicModifierNutrition(product: Product): Promise<ProductCompositionItem[]> {
-  const ids = Array.from(new Set((product.modifier_groups ?? []).flatMap(group => group.options.flatMap(option =>
-    [option.ingredient_id, option.replacement_ingredient_id].filter((id): id is string => Boolean(id))))));
-  const database = createDatabaseServerClient();
-  if (!database || !ids.length) return [];
-  const { data, error } = await database.from("ingredients")
-    .select("id, name, unit, nutrition_basis_quantity, calories_kcal, proteins_g, fats_g, carbohydrates_g").in("id", ids);
-  if (error) return [];
-  return (data ?? []).map(row => ({ ingredient_id: String(row.id), name: String(row.name), quantity: 0, sort_order: 0,
-    unit: row.unit === "ml" || row.unit === "pcs" ? row.unit : "g", nutrition_basis_quantity: Number(row.nutrition_basis_quantity),
-    calories_kcal: row.calories_kcal == null ? null : Number(row.calories_kcal), proteins_g: row.proteins_g == null ? null : Number(row.proteins_g),
-    fats_g: row.fats_g == null ? null : Number(row.fats_g), carbohydrates_g: row.carbohydrates_g == null ? null : Number(row.carbohydrates_g) }));
+  for (const product of products) result.set(product.id, { composition: [], nutritionIngredients: [] });
+  for (const line of lines) {
+    const id = String(line.ingredient_id);
+    const ingredient = nutrients.get(id);
+    const productId = String(line.product_id);
+    references.get(productId)?.delete(id);
+    result.get(productId)?.composition.push({
+      ...(ingredient ?? { ingredient_id: id, name: "Неизвестный ингредиент",
+        calories_kcal: null, proteins_g: null, fats_g: null, carbohydrates_g: null }),
+      quantity: Number(line.quantity), sort_order: Number(line.sort_order ?? 100),
+      unit: line.unit === "ml" || line.unit === "pcs" ? line.unit : "g",
+      nutrition_basis_quantity: ingredient && ingredient.unit === line.unit ? ingredient.nutrition_basis_quantity : 0
+    });
+  }
+  for (const [productId, needed] of references) {
+    for (const id of needed) {
+      const ingredient = nutrients.get(id);
+      if (ingredient) result.get(productId)?.nutritionIngredients.push(ingredient);
+    }
+  }
+  return result;
 }
 
 export async function getAdminProducts() {

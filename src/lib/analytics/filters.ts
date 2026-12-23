@@ -113,9 +113,14 @@ export function parseAnalyticsFilters(params: RawParams): AnalyticsFilters {
     sort:
       sortValue === "number" ||
       sortValue === "channel" ||
+      sortValue === "fulfillment" ||
       sortValue === "location" ||
+      sortValue === "person" ||
+      sortValue === "items" ||
       sortValue === "total" ||
+      sortValue === "refund" ||
       sortValue === "net" ||
+      sortValue === "payment" ||
       sortValue === "status"
         ? sortValue
         : "date",

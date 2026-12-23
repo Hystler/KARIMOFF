@@ -109,11 +109,11 @@ export function PickupDisplay({
   }
 
   return (
-    <main className="min-h-dvh overflow-x-hidden bg-[#0D0D0F] text-white">
+    <main className="min-h-dvh overflow-x-hidden text-white" style={{ backgroundColor: "#0D0D0F" }}>
       <header className="flex min-h-[88px] items-center justify-between gap-4 border-b border-white/10 px-5 py-4 sm:px-8 lg:px-12">
         <div className="min-w-0">
           <div className="flex items-center gap-3">
-            <span className="h-3 w-3 rounded-full bg-[#FB670A]" aria-hidden="true" />
+            <span className="h-3 w-3 rounded-full bg-[#bb9aff]" aria-hidden="true" />
             <p className="flex items-center gap-1.5 truncate text-xs font-black uppercase text-white/55"><BrandWordmark inverse size="sm" /><span>{location.name.toLocaleUpperCase("ru-RU") === BRAND_NAME ? "Табло" : `· ${location.name}`}</span></p>
           </div>
           <h1 className="mt-1 truncate text-2xl font-black sm:text-3xl">Ваш заказ</h1>
@@ -126,7 +126,7 @@ export function PickupDisplay({
           <button
             type="button"
             onClick={() => void toggleSound()}
-            className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-white/15 bg-white/[0.06] px-3 font-bold transition hover:border-[#FB670A] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FB670A]/30"
+            className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-white/15 bg-white/[0.06] px-3 font-bold transition hover:border-[#bb9aff] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#bb9aff]/30"
             aria-label={soundEnabled && soundUnlocked ? "Выключить звук" : "Разрешить звук"}
           >
             {soundEnabled ? <Volume2 size={21} /> : <VolumeX size={21} />}
@@ -142,7 +142,7 @@ export function PickupDisplay({
             <div>
               <p className="text-xs font-black uppercase text-white/35">Очередь</p>
               <h2 id="display-cooking" className="mt-2 flex items-center gap-3 text-2xl font-black uppercase sm:text-3xl">
-                <Clock3 className="text-[#FB670A]" /> Готовится
+                <Clock3 className="text-[#bb9aff]" /> Готовится
               </h2>
             </div>
             <span className="grid h-11 min-w-11 place-items-center rounded-full border border-white/10 bg-white/[0.06] px-3 text-lg font-black">{cooking.length}</span>
@@ -177,15 +177,15 @@ export function PickupDisplay({
         </section>
 
         <section className="relative bg-[#171719] p-5 sm:p-8 lg:p-10" aria-labelledby="display-ready">
-          <div className="absolute inset-y-0 left-0 hidden w-1 bg-[#FB670A] lg:block" aria-hidden="true" />
+          <div className="absolute inset-y-0 left-0 hidden w-1 bg-[#bb9aff] lg:block" aria-hidden="true" />
           <div className="flex items-center justify-between gap-4">
             <div>
-              <p className="text-xs font-black uppercase text-[#FF9A5C]">Можно забирать</p>
+              <p className="text-xs font-black uppercase text-[#bb9aff]">Можно забирать</p>
               <h2 id="display-ready" className="mt-2 flex items-center gap-3 text-3xl font-black uppercase sm:text-4xl">
-                <BellRing className="text-[#FB670A]" /> Готово
+                <BellRing className="text-[#bb9aff]" /> Готово
               </h2>
             </div>
-            <span className="grid h-12 min-w-12 place-items-center rounded-full bg-[#FB670A] px-3 text-xl font-black text-[#121214]">{ready.length}</span>
+            <span className="grid h-12 min-w-12 place-items-center rounded-full bg-[#bb9aff] px-3 text-xl font-black text-[#121214]">{ready.length}</span>
           </div>
           {ready.length ? (
             <motion.div layout={!reduceMotion} className={`mt-7 grid gap-4 ${readyGrid(ready.length)}`}>
@@ -199,9 +199,9 @@ export function PickupDisplay({
                     animate={{ opacity: 1, scale: 1, y: 0 }}
                     exit={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.94 }}
                     transition={{ duration: reduceMotion ? 0 : 0.28, ease: [0.22, 1, 0.36, 1] }}
-                    className="relative flex min-h-[160px] min-w-0 items-center gap-4 overflow-hidden rounded-lg border border-[#FB670A]/40 bg-white p-4 text-[#121214] shadow-[0_18px_48px_rgba(0,0,0,0.24)] sm:p-5"
+                    className="relative flex min-h-[160px] min-w-0 items-center gap-4 overflow-hidden rounded-lg border border-[#7042d3]/40 bg-[#fff] p-4 text-[#121214] shadow-[0_18px_48px_rgba(0,0,0,0.24)] sm:p-5"
                   >
-                    <span className="absolute inset-y-0 left-0 w-1.5 bg-[#FB670A]" aria-hidden="true" />
+                    <span className="absolute inset-y-0 left-0 w-1.5 bg-[#7042d3]" aria-hidden="true" />
                     <div className="min-w-0">
                       <strong className="block text-5xl font-black leading-none tabular-nums sm:text-6xl">{order.displayNumber}</strong>
                       {order.isTest ? <span className="mt-2 inline-block rounded-md bg-sky-100 px-2 py-1 text-[10px] font-black uppercase text-sky-800">Test</span> : null}
@@ -212,7 +212,7 @@ export function PickupDisplay({
             </motion.div>
           ) : (
             <div className="mt-7 grid min-h-[280px] place-items-center rounded-lg border border-dashed border-white/15 px-5 text-center">
-              <div><BellRing className="mx-auto text-[#FB670A]/45" size={38} /><p className="mt-4 text-xl font-black text-white/45">Готовые заказы появятся здесь</p></div>
+              <div><BellRing className="mx-auto text-[#bb9aff]/45" size={38} /><p className="mt-4 text-xl font-black text-white/45">Готовые заказы появятся здесь</p></div>
             </div>
           )}
         </section>

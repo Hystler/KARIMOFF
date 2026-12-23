@@ -1,3 +1,4 @@
+import { TableSort, SortHeader, SortBody } from "@/components/admin/TableSort";
 import { BRAND_NAME } from "@/lib/brand";
 import { ArrowLeft, Link2, ShieldCheck, Unlink2 } from "lucide-react";
 import Link from "next/link";
@@ -109,19 +110,19 @@ export default async function EvotorReconciliationPage({
       <section className="admin-card mt-7 overflow-hidden">
         <div className="border-b border-karimoff-line px-5 py-5 sm:px-6">
           <p className="admin-eyebrow">Подтверждено</p>
-          <h2 className="mt-2 text-xl font-black">Связанные продажи</h2>
+          <h2 className="mt-2 text-xl font-black">Последние связанные продажи</h2>
+          <p className="mt-1 text-sm text-karimoff-muted">До 50 последних связей. Сортировка действует на этот список.</p>
         </div>
         {workspace.confirmed.length ? (
           <div className="overflow-x-auto">
-            <table className="admin-table min-w-[920px]">
-              <thead><tr><th>Заказ</th><th>Чек</th><th>Точка</th><th>Суммы</th><th>Подтверждено</th><th>Действие</th></tr></thead>
-              <tbody>
-                {workspace.confirmed.map((link) => (
+            <TableSort initialSort={{ column: "date", direction: "desc" }}><table className="admin-table min-w-[920px]">
+              <thead><tr><SortHeader column="number">Заказ</SortHeader><SortHeader column="receipt">Чек</SortHeader><SortHeader column="location">Точка</SortHeader><SortHeader column="orderTotal" defaultDirection="desc">Сумма заказа</SortHeader><SortHeader column="receiptTotal" defaultDirection="desc">Сумма чека</SortHeader><SortHeader column="date" defaultDirection="desc">Подтверждено</SortHeader><th>Действие</th></tr></thead>
+              <SortBody rows={workspace.confirmed.map((link) => ({ key: link.id, values: { number: link.orderNumber, receipt: link.receiptNumber, location: link.locationName, orderTotal: link.orderTotal, receiptTotal: link.receiptTotal, date: link.confirmedAt ? new Date(link.confirmedAt).getTime() : null }, content: (
                   <tr key={link.id}>
                     <td><strong>{link.orderNumber}</strong><p className="mt-1 text-xs text-karimoff-muted">{orderSourceLabel(link.orderSource)}</p></td>
                     <td><strong>№ {link.receiptNumber}</strong></td>
                     <td>{link.locationName}</td>
-                    <td>{money.format(link.orderTotal)} ₽ / {money.format(link.receiptTotal)} ₽</td>
+                    <td>{money.format(link.orderTotal)} ₽</td><td>{money.format(link.receiptTotal)} ₽</td>
                     <td>{link.confirmedAt ? dateTime.format(new Date(link.confirmedAt)) : "—"}</td>
                     <td>
                       <form action={removeSaleReconciliationAction}>
@@ -130,9 +131,8 @@ export default async function EvotorReconciliationPage({
                       </form>
                     </td>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                ) }))} />
+            </table></TableSort>
           </div>
         ) : <div className="admin-empty">Подтверждённых связей пока нет.</div>}
       </section>

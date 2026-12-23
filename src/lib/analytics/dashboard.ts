@@ -476,7 +476,7 @@ async function getProducts(
     if (mode === "decline") return (left.delta.percent ?? Infinity) - (right.delta.percent ?? Infinity);
     return right.revenue - left.revenue;
   });
-  return visibleRows.slice(0, 12);
+  return visibleRows;
 }
 
 type BreakdownAggregate = {

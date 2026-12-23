@@ -7,7 +7,7 @@ import { evotorPosPaymentsEnabled, getActiveEvotorPosPayment } from "@/lib/integ
 import { getTerminalBridgeDevices } from "@/lib/integrations/evotor/terminal-bridge";
 import { getAccessibleOrderLocations } from "@/lib/order-flow/access";
 import { canCreatePosOrder } from "@/lib/order-flow/permissions";
-import { getActiveProducts } from "@/lib/products";
+import { getActiveProducts, getPublicProductComposition } from "@/lib/products";
 import { logOperationalError } from "@/lib/observability";
 
 export const dynamic = "force-dynamic";
@@ -55,8 +55,11 @@ export default async function PosPage() {
       return <OperationsUnavailable title="POS временно недоступен" message="Не удалось загрузить состояние кассы. Проверьте связь и повторите." />;
     }
   }
+  // A missing recipe must never interrupt a sale or payment recovery.
+  const details = await loadPosResource("nutrition", () => getPublicProductComposition(products)).catch(() => new Map());
   return (
     <PosWorkspace
+      details={details}
       products={products}
       locations={locations}
       initialTerminals={terminals}

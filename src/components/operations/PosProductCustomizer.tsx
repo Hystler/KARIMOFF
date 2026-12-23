@@ -18,7 +18,10 @@ import {
 } from "@/lib/order-flow/pos-cart";
 import { getProductImageUrl } from "@/lib/product-image-url";
 import type { Product, ProductModifierGroup } from "@/lib/product-types";
-import { getReplacementControlledIngredientIds } from "@/lib/product-serving";
+import type { PublicComposition } from "@/lib/products";
+import { getCustomizedNutrition } from "@/lib/product-nutrition";
+import { PortionNutrition } from "@/components/products/PortionNutrition";
+import { formatServing, getServingLabel, getReplacementControlledIngredientIds } from "@/lib/product-serving";
 
 function formatRub(value: number) {
   return new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 }).format(value);
@@ -34,11 +37,13 @@ function selectedCount(group: ProductModifierGroup, selected: Set<string>) {
 
 export function PosProductCustomizer({
   product,
+  details,
   line,
   onClose,
   onSave
 }: {
   product: Product | null;
+  details?: PublicComposition;
   line: PosCartLine | null;
   onClose: () => void;
   onSave: (value: { customization: PosCartCustomization; quantity: number }) => void;
@@ -92,6 +97,13 @@ export function PosProductCustomizer({
       note
     }
   }) : null, [addable, extras, line?.lineId, note, product, quantity, removed, selectedOptions]);
+  const nutrition = product && details && draftLine && groupsValid
+    ? getCustomizedNutrition(product, details.composition, details.nutritionIngredients, {
+      removed: [...removed].map(ingredient_id => ({ ingredient_id })),
+      extras: draftLine.customization.extras.map(extra => ({ ingredient_id: extra.ingredientId, quantity: extra.quantity })),
+      modifierOptionIds: draftLine.customization.modifierOptionIds
+    })
+    : null;
   const unitPrice = draftLine ? getPosLineUnitPrice(draftLine) : 0;
 
   function toggleGroupOption(group: ProductModifierGroup, optionId: string) {
@@ -129,7 +141,7 @@ export function PosProductCustomizer({
         >
           <button type="button" className="absolute inset-0 cursor-default" onClick={onClose} aria-label="Закрыть настройку блюда" />
           <motion.aside
-            className="relative z-10 flex h-full w-full max-w-[620px] flex-col overflow-hidden bg-[#F5F3EF] shadow-2xl"
+            className="relative z-10 flex h-full w-full max-w-[620px] flex-col overflow-hidden bg-[var(--admin-bg)] shadow-2xl"
             initial={reduceMotion ? false : { x: "100%" }}
             animate={{ x: 0 }}
             exit={reduceMotion ? { x: 0 } : { x: "100%" }}
@@ -137,18 +149,18 @@ export function PosProductCustomizer({
           >
             <header className="flex items-start justify-between gap-4 border-b border-black/10 bg-white p-4 sm:p-6">
               <div className="min-w-0">
-                <p className="flex items-center gap-2 text-xs font-black uppercase text-[#C94F05]"><SlidersHorizontal size={15} /> {line ? "Изменить позицию" : "Настроить блюдо"}</p>
+                <p className="flex items-center gap-2 text-xs font-black uppercase text-[var(--admin-accent-text)]"><SlidersHorizontal size={15} /> {line ? "Изменить позицию" : "Настроить блюдо"}</p>
                 <h2 id="pos-customizer-title" className="mt-2 text-2xl font-black leading-tight sm:text-3xl">{product.name}</h2>
                 <p className="mt-2 text-sm font-bold text-black/50">Базовая цена {formatRub(product.price)} ₽</p>
               </div>
-              <button type="button" onClick={onClose} className="grid h-12 w-12 shrink-0 place-items-center rounded-lg border border-black/10 bg-white transition hover:border-[#FB670A] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FB670A]/20" aria-label="Закрыть">
+              <button type="button" onClick={onClose} className="grid h-12 w-12 shrink-0 place-items-center rounded-lg border border-black/10 bg-white transition hover:border-[var(--admin-accent-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--admin-accent-text)]" aria-label="Закрыть">
                 <X size={22} />
               </button>
             </header>
 
             <div className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
               <div className="grid gap-5 sm:grid-cols-[180px_1fr] sm:items-center">
-                <div className="aspect-[4/3] overflow-hidden rounded-lg border border-black/10 bg-[#FCF7F0]">
+                <div className="aspect-[4/3] overflow-hidden rounded-lg border border-black/10 bg-[var(--product-photo-bg)]">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={productImage(product) ?? undefined} alt={product.name} className="h-full w-full object-cover" />
                 </div>
@@ -162,6 +174,12 @@ export function PosProductCustomizer({
                 </div>
               </div>
 
+              {nutrition?.complete && draftLine && (
+                <div className="mt-4">
+                  <PortionNutrition items={nutrition.items} serving={getServingLabel(product, [...selectedOptions])}
+                    changed={Boolean(removed.size || draftLine.customization.extras.length)} />
+                </div>
+              )}
               {removable.length ? (
                 <fieldset className="mt-7">
                   <legend className="text-lg font-black">Убрать</legend>
@@ -185,11 +203,11 @@ export function PosProductCustomizer({
                             }
                             return next;
                           })}
-                          className={`flex min-h-14 items-center justify-between gap-3 rounded-lg border px-4 text-left transition ${checked ? "border-amber-500 bg-amber-50 text-amber-950" : "border-black/10 bg-white hover:border-[#FB670A]/50"}`}
+                          className={`flex min-h-14 items-center justify-between gap-3 rounded-lg border px-4 text-left transition ${checked ? "border-[var(--admin-accent-text)] bg-[var(--admin-accent-bg)] text-[var(--admin-accent-text)]" : "border-black/10 bg-white hover:border-[var(--admin-accent-text)]"}`}
                           aria-pressed={checked}
                         >
                           <span className="font-black">Без {option.name.toLocaleLowerCase("ru-RU")}</span>
-                          <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-md border ${checked ? "border-amber-600 bg-amber-600 text-white" : "border-black/20"}`}>{checked ? <Check size={16} /> : null}</span>
+                          <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-md border ${checked ? "border-[var(--admin-accent-text)] bg-[var(--admin-accent-text)] text-[var(--admin-surface)]" : "border-black/20"}`}>{checked ? <Check size={16} /> : null}</span>
                         </button>
                       );
                     })}
@@ -207,7 +225,7 @@ export function PosProductCustomizer({
                         <div key={option.ingredient_id} className="flex min-h-16 items-center justify-between gap-4 rounded-lg border border-black/10 bg-white px-4 py-2">
                           <div className="min-w-0">
                             <p className="font-black">{option.name}</p>
-                            <p className="mt-1 text-sm font-bold text-[#C94F05]">+{formatRub(option.extra_price)} ₽</p>
+                            <p className="mt-1 text-sm font-bold text-[var(--admin-accent-text)]">+{formatRub(option.extra_price)} ₽ <span className="whitespace-nowrap font-medium text-[var(--admin-muted)]">{formatServing(option.extra_quantity, option.unit)}</span></p>
                           </div>
                           <div className="grid shrink-0 grid-cols-[44px_36px_44px] items-center rounded-lg border border-black/10">
                             <button type="button" onClick={() => setExtras((current) => ({ ...current, [option.ingredient_id]: Math.max(0, value - 1) }))} className="grid h-11 place-items-center" aria-label={`Уменьшить ${option.name}`}><Minus size={18} /></button>
@@ -243,21 +261,21 @@ export function PosProductCustomizer({
                   <fieldset key={group.id} className="mt-7">
                     <legend className="flex flex-wrap items-center gap-2 text-lg font-black">
                       {group.name}
-                      <span className={`rounded-full px-2.5 py-1 text-[11px] ${group.min_selections > 0 ? "bg-[#FB670A]/10 text-[#B84704]" : "bg-black/5 text-black/50"}`}>{group.min_selections > 0 ? "Обязательно" : "По желанию"}</span>
+                      <span className={`rounded-full px-2.5 py-1 text-[11px] ${group.min_selections > 0 ? "bg-[var(--admin-accent-bg)] text-[var(--admin-accent-text)]" : "bg-black/5 text-black/50"}`}>{group.min_selections > 0 ? "Обязательно" : "По желанию"}</span>
                     </legend>
-                    <p className={`mt-1 text-sm ${invalid ? "font-bold text-red-700" : "text-black/50"}`}>
+                    <p className={`mt-1 text-sm ${invalid ? "font-bold text-[var(--admin-danger-text)]" : "text-black/50"}`}>
                       {group.selection_type === "single" ? "Выберите один вариант" : `Можно выбрать до ${group.max_selections}`}
                     </p>
                     <div className="mt-3 grid gap-2 sm:grid-cols-2">
                       {group.options.map((option) => {
                         const checked = selectedOptions.has(option.id);
                         return (
-                          <button key={option.id} type="button" onClick={() => toggleGroupOption(group, option.id)} className={`flex min-h-14 items-center justify-between gap-3 rounded-lg border px-4 text-left transition ${checked ? "border-[#FB670A] bg-[#FFF4EC]" : "border-black/10 bg-white hover:border-[#FB670A]/50"}`} aria-pressed={checked}>
+                          <button key={option.id} type="button" onClick={() => toggleGroupOption(group, option.id)} className={`flex min-h-14 items-center justify-between gap-3 rounded-lg border px-4 text-left transition ${checked ? "border-[var(--admin-accent-text)] bg-[var(--admin-accent-bg)]" : "border-black/10 bg-white hover:border-[var(--admin-accent-text)]"}`} aria-pressed={checked}>
                             <span>
                               <span className="block font-black">{option.label}</span>
-                              {option.price_delta > 0 ? <span className="mt-1 block text-sm font-bold text-[#C94F05]">+{formatRub(option.price_delta)} ₽</span> : null}
+                              {option.price_delta > 0 ? <span className="mt-1 block text-sm font-bold text-[var(--admin-accent-text)]">+{formatRub(option.price_delta)} ₽</span> : null}
                             </span>
-                            <span className={`grid h-6 w-6 shrink-0 place-items-center ${group.selection_type === "single" ? "rounded-full" : "rounded-md"} border ${checked ? "border-[#FB670A] bg-[#FB670A] text-[#121214]" : "border-black/20"}`}>{checked ? <Check size={16} /> : null}</span>
+                            <span className={`grid h-6 w-6 shrink-0 place-items-center ${group.selection_type === "single" ? "rounded-full" : "rounded-md"} border ${checked ? "border-[var(--admin-accent-text)] bg-[var(--admin-accent-text)] text-[var(--admin-surface)]" : "border-black/20"}`}>{checked ? <Check size={16} /> : null}</span>
                           </button>
                         );
                       })}
@@ -268,14 +286,14 @@ export function PosProductCustomizer({
 
               <label className="mt-7 block">
                 <span className="text-lg font-black">Комментарий к позиции</span>
-                <textarea value={note} onChange={(event) => setNote(event.target.value.slice(0, 300))} rows={3} placeholder="Например: хорошо прожарить" className="mt-3 w-full resize-none rounded-lg border border-black/10 bg-white px-4 py-3 text-base leading-6 outline-none focus:border-[#FB670A] focus:ring-4 focus:ring-[#FB670A]/10" />
+                <textarea value={note} onChange={(event) => setNote(event.target.value.slice(0, 300))} rows={3} placeholder="Пожелания для кухни" className="mt-3 w-full resize-none rounded-lg border border-black/10 bg-white px-4 py-3 text-base leading-6 outline-none focus:border-[var(--admin-accent-text)] focus:ring-2 focus:ring-[var(--admin-accent-text)]" />
                 <span className="mt-1 block text-right text-xs text-black/35">{note.length}/300</span>
               </label>
             </div>
 
             <footer className="border-t border-black/10 bg-white p-4 sm:p-6">
-              {!groupsValid ? <p className="mb-3 text-sm font-bold text-red-700">Заполните обязательные группы.</p> : null}
-              <button type="button" onClick={save} disabled={!groupsValid} className="inline-flex min-h-14 w-full items-center justify-center gap-3 rounded-lg bg-[#FB670A] px-5 text-base font-black text-[#121214] shadow-[0_14px_32px_rgba(251,103,10,0.25)] transition active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40">
+              {!groupsValid ? <p className="mb-3 text-sm font-bold text-[var(--admin-danger-text)]">Заполните обязательные группы.</p> : null}
+              <button type="button" onClick={save} disabled={!groupsValid} className="inline-flex min-h-14 w-full items-center justify-center gap-3 rounded-lg bg-[var(--admin-accent-text)] px-5 text-base font-black text-[var(--admin-surface)] shadow-[0_14px_32px_rgba(112,66,211,0.25)] transition active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40">
                 <ShoppingBag size={21} />
                 <span>{line ? "Обновить позицию" : "Добавить в заказ"} · {formatRub(unitPrice * quantity)} ₽</span>
               </button>

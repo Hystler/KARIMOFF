@@ -84,11 +84,11 @@ test("analytics exposes covered gross profit and does not invent food cost for u
   assert.match(dashboard, /coalesce\(product_cost\.is_complete, false\)/);
   assert.doesNotMatch(dashboard, /i\.product_id is not null and coalesce\(product_cost\.is_complete, false\)/);
   assert.match(dashboard, /grossProfitAvailable/);
-  assert.match(overview, /Валовая прибыль по food cost/);
+  assert.match(overview, /Валовая прибыль блюд · себестоимость/);
   assert.match(overview, /покрытие/);
-  assert.match(overview, /Food cost/);
+  assert.match(overview, /Себестоимость/);
   assert.match(overview, /Валовая прибыль/);
-  assert.match(read("src/components/admin/analytics/AnalyticsIntelligenceHub.tsx"), /Прибыль по food cost/);
+  assert.match(read("src/components/admin/analytics/AnalyticsIntelligenceHub.tsx"), /gross_profit" \}\).*?>Валовая прибыль/);
   assert.match(read("src/lib/analytics/intelligence.ts"), /getSaleFoodCostSql\(filters\.foodCostBasis\)\.join/);
   assert.doesNotMatch(overview, /Чистая прибыль/);
 });

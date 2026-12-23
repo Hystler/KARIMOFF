@@ -1,0 +1,41 @@
+.avatar {
+  --avatar-bg: #e8dff9;
+  --avatar-ink: #59418a;
+  --avatar-light: #b9a4e8;
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  overflow: hidden;
+  container-type: inline-size;
+  border-radius: 28%;
+  background: var(--avatar-bg);
+  color: var(--avatar-ink);
+}
+.avatar[data-tone="lavender"] { --avatar-bg: #d8dffb; --avatar-ink: #414b91; --avatar-light: #a8b7ed; }
+.avatar[data-tone="plum"] { --avatar-bg: #51416e; --avatar-ink: #f2e7ff; --avatar-light: #9380b6; }
+.avatar[data-tone="mauve"] { --avatar-bg: #f2e0ee; --avatar-ink: #85547c; --avatar-light: #d0a1c7; }
+.avatar[data-tone="mist"] { --avatar-bg: #ebe7f1; --avatar-ink: #5e5473; --avatar-light: #bbaccd; }
+.xs { width: 44px; height: 44px; }
+.sm { width: 72px; height: 72px; }
+.md { width: 128px; height: 128px; }
+.lg { width: 256px; height: 256px; }
+.tile { width: 100%; aspect-ratio: 1; }
+.initials { font-size: 35cqi; font-weight: 700; letter-spacing: -.055em; line-height: 1; }
+.art { position: absolute; inset: 0; }
+.art span { position: absolute; display: block; }
+.avatar[data-motif="orbit"] .art span:first-child { inset: 20%; border: 7cqi solid var(--avatar-light); border-radius: 50%; }
+.avatar[data-motif="orbit"] .art span:nth-child(2) { left: 39%; top: 39%; width: 22%; height: 22%; border-radius: 50%; background: var(--avatar-ink); }
+.avatar[data-motif="orbit"] .art span:nth-child(3) { left: 18%; top: 24%; width: 15%; height: 15%; border-radius: 50%; background: var(--avatar-ink); }
+.avatar[data-motif="ripple"] .art span { inset: 15% -12% 24%; border: 8cqi solid var(--avatar-light); border-radius: 50%; transform: rotate(-30deg); }
+.avatar[data-motif="ripple"] .art span:nth-child(2) { inset: 30% -12% 9%; border-color: var(--avatar-ink); }
+.avatar[data-motif="ripple"] .art span:nth-child(3) { inset: 45% -12% -6%; }
+.avatar[data-motif="bloom"] .art span { inset: 22% 42%; border-radius: 50%; background: var(--avatar-light); transform: rotate(60deg) scaleY(1.7); }
+.avatar[data-motif="bloom"] .art span:nth-child(2) { transform: rotate(-60deg) scaleY(1.7); }
+.avatar[data-motif="bloom"] .art span:nth-child(3) { transform: scaleY(1.7); background: var(--avatar-ink); opacity: .78; }
+.avatar[data-motif="prism"] .art span:first-child { inset: 20% 20% 20% 20%; border-radius: 12%; background: var(--avatar-light); transform: rotate(45deg); }
+.avatar[data-motif="prism"] .art span:nth-child(2) { left: 30%; top: 30%; width: 40%; height: 40%; transform: rotate(45deg); border-radius: 18%; background: var(--avatar-ink); }
+.avatar[data-motif="prism"] .art span:nth-child(3) { inset: 42%; border-radius: 50%; background: var(--avatar-bg); }
+.avatar[data-motif="horizon"] .art span:first-child { left: 34%; top: 14%; width: 33%; height: 33%; border-radius: 50%; background: var(--avatar-ink); }
+.avatar[data-motif="horizon"] .art span:nth-child(2) { top: 49%; left: -20%; width: 140%; height: 55%; background: var(--avatar-light); border-radius: 50% 50% 0 0; }
+.avatar[data-motif="horizon"] .art span:nth-child(3) { top: 67%; left: -20%; width: 140%; height: 55%; background: var(--avatar-ink); border-radius: 50% 50% 0 0; }

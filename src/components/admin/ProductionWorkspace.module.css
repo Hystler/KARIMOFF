@@ -46,7 +46,7 @@
   border-bottom: 3px solid transparent;
   margin-bottom: -1px;
 }
-.tabs a[aria-current] { color: var(--admin-text); border-color: #fb670a; }
+.tabs a[aria-current] { color: var(--admin-text); border-color: var(--admin-accent-text, #7042d3); }
 .tabs a[aria-current] svg, .tabs a:hover { color: var(--admin-accent-text); }
 
 .section, .welcome, .summary, .empty {
@@ -95,7 +95,7 @@
   padding: clamp(16px, 2.1vw, 32px);
   border-radius: 16px;
   background: color-mix(in srgb, var(--admin-accent-bg) 58%, var(--admin-surface));
-  border: 1px solid color-mix(in srgb, #fb670a 20%, var(--admin-surface));
+  border: 1px solid color-mix(in srgb, var(--admin-accent-text, #7042d3) 20%, var(--admin-surface));
 }
 .tag { display: inline-flex; padding: 4px 10px; background: var(--admin-surface); font-size: 12px; font-weight: 750; color: var(--admin-accent-text); border-radius: 20px; }
 .example h3 { margin: 20px 0 14px; font-size: 20px; }
@@ -108,7 +108,7 @@
   align-items: center;
   column-gap: 12px;
   padding: 10px 0;
-  border-top: 1px solid color-mix(in srgb, #fb670a 18%, var(--admin-border));
+  border-top: 1px solid color-mix(in srgb, var(--admin-accent-text, #7042d3) 18%, var(--admin-border));
   font-size: 13px;
 }
 .sampleCosts > div > :last-child { text-align: right; }
@@ -134,13 +134,13 @@
   cursor: pointer;
   transition: background .16s ease, border-color .16s ease;
 }
-.primary { background: #fb670a; border-color: #fb670a; color: #161719; }
-.button:hover, .iconButton:hover { border-color: #fb670a; }
-.primary:hover { background: #ff792c; }
+.primary { background: var(--admin-accent-text, #7042d3); border-color: var(--admin-accent-text, #7042d3); color: var(--admin-surface, #fff); }
+.button:hover, .iconButton:hover { border-color: var(--admin-accent-text, #7042d3); }
+.primary:hover { background: color-mix(in srgb, var(--admin-accent-text, #7042d3) 90%, var(--admin-text)); }
 .iconButton { width: 38px; min-height: 38px; flex: 0 0 38px; padding: 0; }
 .page :is(button, a, summary) > svg { flex-shrink: 0; }
 .page button:disabled { opacity: .5; cursor: not-allowed; }
-.page :is(button, a, summary, input, select, textarea):focus-visible { outline: 2px solid #dc5b10; outline-offset: 3px; }
+.page :is(button, a, summary, input, select, textarea):focus-visible { outline: 2px solid var(--admin-accent-text, #7042d3); outline-offset: 3px; }
 .notice { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 12px 14px; border-radius: 10px; font-size: 13px; }
 .notice > span { flex: 1 1 200px; }
 .notice[data-tone="error"] { background: var(--admin-danger-bg); color: var(--admin-danger-text); }
@@ -170,7 +170,7 @@
 .field > :is([readonly], [disabled]) { opacity: .7; }
 .field textarea { resize: vertical; }
 .check { display: inline-flex; align-items: center; gap: 8px; min-height: 30px; font-size: 13px; font-weight: 600; }
-.check input { flex: none; width: 16px; height: 16px; accent-color: #d65306; }
+.check input { flex: none; width: 16px; height: 16px; accent-color: var(--admin-accent-text, #7042d3); }
 .formGrid, .amount, .expense { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 16px; min-width: 0; }
 .ingredientLine .iconButton, .expense .iconButton { color: var(--admin-danger-text); }
 .amount { grid-template-columns: minmax(0, 1fr) 78px; gap: 6px; }

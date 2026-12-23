@@ -42,5 +42,8 @@ export function analyticsCategorySql(alias = "i") {
       .join(" or ");
     return `when ${matches} then ${sqlLiteral(rule.category)}`;
   }).join("\n");
-  return `coalesce(case ${clauses} end, ${alias}.category)`;
+  // Explicit cuisine categories take precedence over generic till keywords like «кревет» and «картоф».
+  const declared = ["Завтраки", "Салаты", "Супы", "Паста", "Горячее", "Гарниры", "Роллы", "Боулы", "Десерты", "Напитки"];
+  return `coalesce(case when ${alias}.category in (${declared.map(sqlLiteral).join(", ")}) then ${alias}.category
+    ${clauses} end, ${alias}.category)`;
 }

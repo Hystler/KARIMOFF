@@ -77,7 +77,7 @@ test("overview contents use existing fragment targets without losing the current
   const hub = readFileSync("src/components/admin/analytics/AnalyticsIntelligenceHub.tsx", "utf8");
   assert.match(overview, /<AnalyticsOverviewContents\s*\/>/);
   const anchors = hrefs(html);
-  assert.equal(anchors.length, 6);
+  assert.deepEqual(anchors, ["#main-analytics-chart", "#heatmap", "#fulfillment", "#payments", "#category-intelligence", "#hourly-demand", "#sales-treemap", "#products", "#locations", "#fiscal-receipts", "#basket-sizes"]);
   const current = new URL("https://example.test/admin/analytics?period=7d&category=A&category=B");
   for (const href of anchors) {
     assert.ok(href.startsWith("#"));

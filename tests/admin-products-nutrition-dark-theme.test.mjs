@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
+import * as react from 'react';
+import * as icons from 'lucide-react';
+import { loadTypeScript } from './helpers/load-typescript.mjs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import * as jsxRuntime from 'react/jsx-runtime';
 import ts from 'typescript';
@@ -62,11 +65,16 @@ const foodCost = {
   }
 };
 
+const SortComponents = loadComponent('src/components/admin/TableSort.tsx', {
+  react, 'lucide-react': icons, '@/lib/table-sort': loadTypeScript('src/lib/table-sort.ts'), './TableSort.module.css': { default: {} }
+});
+
 const AdminProductsPage = loadComponent('src/app/admin/products/page.tsx', {
   'next/link': {
     default: ({ href, children, ...props }) => createElement('a', { ...props, href: typeof href === 'string' ? href : String(href) }, children)
   },
   'next/navigation': { redirect: () => { throw new Error('Unexpected redirect'); } },
+  '@/components/admin/TableSort': SortComponents,
   '@/components/admin/ConfirmSubmitButton': {
     ConfirmSubmitButton: ({ children, ...props }) => createElement('button', props, children)
   },
@@ -91,7 +99,7 @@ test('admin menu list shows product calories and macros', async () => {
 test('dark admin analytics cards use dark theme surfaces instead of light cards', () => {
   const css = readFileSync('src/app/globals.css', 'utf8');
 
-  assert.match(css, /html\[data-theme="dark"\] \.admin-root :where\([\s\S]*\.analytics-pair-grid article/);
-  assert.match(css, /\.analytics-pair-grid article,[\s\S]*background: var\(--admin-surface-raised\) !important;/);
+  assert.match(css, /html\[data-theme="dark"\] \.admin-root :where\([\s\S]*\.analytics-category-grid > a/);
+  assert.match(css, /\.analytics-category-grid > a,[\s\S]*background: var\(--admin-surface-raised\) !important;/);
   assert.match(css, /html\[data-theme="dark"\] \.admin-root \.analytics-panel-note[\s\S]*background: rgba\(146, 64, 14, 0\.22\) !important;/);
 });

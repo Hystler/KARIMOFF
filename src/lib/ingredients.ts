@@ -119,7 +119,7 @@ function calculateMetrics(product: Product, lines: ProductIngredientLine[]): Pro
     carbohydrates_g: line.carbohydrates_g
   })));
 
-  if (!lines.length) {
+  if (!lines.some(line => line.quantity > 0)) {
     return {
       product,
       lines,
@@ -134,7 +134,7 @@ function calculateMetrics(product: Product, lines: ProductIngredientLine[]): Pro
   }
 
   const missingPriceIngredients = Array.from(
-    new Set(lines.filter((line) => line.cost_per_unit <= 0).map((line) => line.ingredient_name))
+    new Set(lines.filter((line) => line.quantity > 0 && line.cost_per_unit <= 0).map((line) => line.ingredient_name))
   );
 
   if (missingPriceIngredients.length) {

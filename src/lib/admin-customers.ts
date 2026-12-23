@@ -17,6 +17,8 @@ export type AdminCustomerListItem = {
   birthday: string | null;
   avatar: AvatarConfig;
   points_balance: number;
+  total_earned: number;
+  total_spent: number;
   order_count: number;
   order_total: number;
   identities: UserIdentityView[];
@@ -29,11 +31,16 @@ export type AdminCustomerDetail = AdminCustomerListItem & {
   transactions: LoyaltyTransaction[];
 };
 
-function normalizeCustomer(row: Record<string, unknown>): Omit<AdminCustomerListItem, "avatar" | "points_balance" | "order_count" | "order_total" | "identities"> {
+function timestamp(value: unknown) {
+  if (value instanceof Date && Number.isFinite(value.getTime())) return value.toISOString();
+  return typeof value === "string" && Number.isFinite(Date.parse(value)) ? value : null;
+}
+
+function normalizeCustomer(row: Record<string, unknown>): Omit<AdminCustomerListItem, "avatar" | "points_balance" | "total_earned" | "total_spent" | "order_count" | "order_total" | "identities"> {
   return {
     id: String(row.id),
-    created_at: String(row.created_at ?? ""),
-    last_login_at: typeof row.last_login_at === "string" ? row.last_login_at : null,
+    created_at: timestamp(row.created_at) ?? "",
+    last_login_at: timestamp(row.last_login_at),
     name: String(row.name ?? ""),
     phone: String(row.phone ?? ""),
     birthday: typeof row.birthday === "string" ? row.birthday : null
@@ -138,8 +145,8 @@ function normalizeIdentity(row: Record<string, unknown>): UserIdentityView {
     id: String(row.id),
     provider: row.provider as UserIdentityView["provider"],
     phoneVerified: Boolean(row.phone_verified),
-    linkedAt: String(row.linked_at),
-    lastLoginAt: typeof row.last_login_at === "string" ? row.last_login_at : null
+    linkedAt: timestamp(row.linked_at) ?? "",
+    lastLoginAt: timestamp(row.last_login_at)
   };
 }
 
@@ -219,6 +226,13 @@ export async function getAdminCustomers() {
   const avatars = new Map((avatarsData ?? []).map((avatar) => [String(avatar.customer_id), normalizeAvatar(avatar)]));
   const accounts = new Map((accountsData ?? []).map((account) => [String(account.customer_id), normalizeAccount(account, String(account.customer_id))]));
   const orderStats = new Map<string, { count: number; total: number }>();
+  const identities = new Map<string, UserIdentityView[]>();
+  for (const identity of identitiesData ?? []) {
+    const userId = String(identity.user_id);
+    const existing = identities.get(userId) ?? [];
+    existing.push(normalizeIdentity(identity));
+    identities.set(userId, existing);
+  }
 
   for (const order of ordersData ?? []) {
     const customerId = String(order.customer_id ?? "");
@@ -243,11 +257,11 @@ export async function getAdminCustomers() {
         ...customer,
         avatar: avatars.get(customer.id) ?? defaultAvatar,
         points_balance: account?.points_balance ?? 0,
+        total_earned: account?.total_earned ?? 0,
+        total_spent: account?.total_spent ?? 0,
         order_count: stats?.count ?? 0,
         order_total: stats?.total ?? 0,
-        identities: (identitiesData ?? [])
-          .filter((identity) => String(identity.user_id) === customer.id)
-          .map((identity) => normalizeIdentity(identity))
+        identities: identities.get(customer.id) ?? []
       };
     }),
     notConfigured: false,
@@ -384,6 +398,8 @@ export async function getAdminCustomerById(id: string) {
       avatar_settings: avatar,
       account,
       points_balance: account?.points_balance ?? 0,
+      total_earned: account?.total_earned ?? 0,
+      total_spent: account?.total_spent ?? 0,
       order_count: orders.length,
       order_total: orders.reduce((sum, order) => sum + order.total, 0),
       identities: (identitiesData ?? []).map((identity) => normalizeIdentity(identity)),

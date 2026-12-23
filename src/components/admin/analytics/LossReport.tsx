@@ -1,3 +1,4 @@
+import { TableSort, SortHeader, SortBody } from "@/components/admin/TableSort";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { formatNumber, formatRub } from "@/lib/format";
@@ -71,16 +72,15 @@ export async function LossReport(input: ReportContext) {
             <h2>Что списали со склада</h2>
             {stock.length > 0 ? (
               <div className={s.scroll}>
-                <table className={s.table}>
+                <TableSort><table className={s.table}>
                   <thead>
                     <tr>
-                      <th>Сырьё и причина</th>
-                      <th>Списано</th>
-                      <th>Стоимость</th>
+                      <SortHeader column="name">Сырьё и причина</SortHeader>
+                      <SortHeader column="quantity" defaultDirection="desc">Списано</SortHeader>
+                      <SortHeader column="value" defaultDirection="desc">Стоимость</SortHeader>
                     </tr>
                   </thead>
-                  <tbody>
-                    {stock.map((row, index) => (
+                  <SortBody rows={stock.map((row, index) => ({ key: index, values: { name: row.name, quantity: row.quantity, value: row.value }, content: (
                       <tr key={index}>
                         <td>
                           {row.name}
@@ -91,9 +91,8 @@ export async function LossReport(input: ReportContext) {
                           {row.value === null ? "—" : (row.estimated ? "≈ " : "") + formatRub(row.value, 2)}
                         </td>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    ) }))} />
+                </table></TableSort>
               </div>
             ) : (
               <p className={s.muted}>За период нет списаний и отрицательных корректировок.</p>
@@ -118,18 +117,17 @@ export async function LossReport(input: ReportContext) {
             <details open={diffs.length > 0}>
               <summary>Сверка ингредиентов · {consumption.length}</summary>
               <div className={s.scroll}>
-                <table className={s.table}>
+                <TableSort><table className={s.table}>
                   <thead>
                     <tr>
-                      <th>Ингредиент</th>
-                      <th>По карте</th>
-                      <th>Списали</th>
-                      <th>Сверх нормы</th>
-                      <th>Недосписали</th>
+                      <SortHeader column="name">Ингредиент</SortHeader>
+                      <SortHeader column="expected" defaultDirection="desc">По карте</SortHeader>
+                      <SortHeader column="actual" defaultDirection="desc">Списали</SortHeader>
+                      <SortHeader column="excess" defaultDirection="desc">Сверх нормы</SortHeader>
+                      <SortHeader column="shortage" defaultDirection="desc">Недосписали</SortHeader>
                     </tr>
                   </thead>
-                  <tbody>
-                    {consumption.map((r, i) => (
+                  <SortBody rows={consumption.map((r, i) => ({ key: i, values: { name: r.name, expected: r.expected, actual: r.actual, excess: r.excess, shortage: r.shortage }, content: (
                       <tr key={i}>
                         <td>
                           {r.name}
@@ -140,9 +138,8 @@ export async function LossReport(input: ReportContext) {
                         <td data-tone={tone(-r.excess)}>{qty(r.excess, r.unit)}</td>
                         <td>{qty(r.shortage, r.unit)}</td>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    ) }))} />
+                </table></TableSort>
               </div>
             </details>
           ) : (
@@ -157,16 +154,15 @@ export async function LossReport(input: ReportContext) {
           <h2>Возвраты и скидки по каналам</h2>
           {channels.length ? (
             <div className={s.scroll}>
-              <table className={s.table}>
+              <TableSort><table className={s.table}>
                 <thead>
                   <tr>
-                    <th>Канал</th>
-                    <th>Возвраты</th>
-                    <th>Скидки</th>
+                    <SortHeader column="channel">Канал</SortHeader>
+                    <SortHeader column="refunds" defaultDirection="desc">Возвраты</SortHeader>
+                    <SortHeader column="discounts" defaultDirection="desc">Скидки</SortHeader>
                   </tr>
                 </thead>
-                <tbody>
-                  {channels.map((c) => (
+                <SortBody rows={channels.map((c) => ({ key: c.channel, values: { channel: getChannelLabel(c.channel), refunds: c.refunds, discounts: c.discountKnown ? c.discounts : null }, content: (
                     <tr key={c.channel}>
                       <td>
                         {getChannelLabel(c.channel)}
@@ -175,9 +171,8 @@ export async function LossReport(input: ReportContext) {
                       <td>{formatRub(c.refunds, 2)}</td>
                       <td>{c.discountKnown ? formatRub(c.discounts, 2) : "—"}</td>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  ) }))} />
+              </table></TableSort>
             </div>
           ) : (
             <p className={s.muted}>За этот период продаж нет.</p>
@@ -204,24 +199,22 @@ export async function LossReport(input: ReportContext) {
             <details>
               <summary>По блюдам · {receipt.dishes.length}</summary>
               <div className={s.scroll}>
-                <table className={s.table}>
+                <TableSort><table className={s.table}>
                   <thead>
                     <tr>
-                      <th>Блюдо</th>
-                      <th>Возвраты</th>
-                      <th>Скидки</th>
+                      <SortHeader column="name">Блюдо</SortHeader>
+                      <SortHeader column="refunds" defaultDirection="desc">Возвраты</SortHeader>
+                      <SortHeader column="discounts" defaultDirection="desc">Скидки</SortHeader>
                     </tr>
                   </thead>
-                  <tbody>
-                    {receipt.dishes.map((r) => (
+                  <SortBody rows={receipt.dishes.map((r) => ({ key: r.name, values: { name: r.name, refunds: r.refunds, discounts: r.discounts }, content: (
                       <tr key={r.name}>
                         <td>{r.name}</td>
                         <td>{formatRub(r.refunds, 2)}</td>
                         <td>{formatRub(r.discounts, 2)}</td>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    ) }))} />
+                </table></TableSort>
               </div>
               <small>Только суммы, которые касса разнесла по позициям.</small>
             </details>
@@ -272,18 +265,17 @@ export async function LossReport(input: ReportContext) {
         </div>
         {prices.rows.length ? (
           <div className={s.scroll}>
-            <table className={s.table}>
+            <TableSort><table className={s.table}>
               <thead>
                 <tr>
-                  <th>Ингредиент</th>
-                  <th>Расход</th>
-                  <th>В начале</th>
-                  <th>В конце</th>
-                  <th>К затратам</th>
+                  <SortHeader column="name">Ингредиент</SortHeader>
+                  <SortHeader column="consumption" defaultDirection="desc">Расход</SortHeader>
+                  <SortHeader column="before" defaultDirection="desc">В начале</SortHeader>
+                  <SortHeader column="after" defaultDirection="desc">В конце</SortHeader>
+                  <SortHeader column="effect" defaultDirection="desc">К затратам</SortHeader>
                 </tr>
               </thead>
-              <tbody>
-                {prices.rows.map((row) => (
+              <SortBody rows={prices.rows.map((row) => ({ key: row.id, values: { name: row.name, consumption: row.consumption, before: row.before, after: row.after, effect: row.effect }, content: (
                   <tr key={row.id}>
                     <td>
                       <Link
@@ -306,9 +298,8 @@ export async function LossReport(input: ReportContext) {
                     </td>
                     <td data-tone={tone(-row.effect)}>{delta(row.effect, 2)}</td>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                ) }))} />
+            </table></TableSort>
           </div>
         ) : (
           <p className={s.muted}>
@@ -336,18 +327,17 @@ export async function LossReport(input: ReportContext) {
           </div>
           {pauses.length ? (
             <div className={s.scroll}>
-              <table className={s.table}>
+              <TableSort><table className={s.table}>
                 <thead>
                   <tr>
-                    <th>Блюдо</th>
-                    <th>Скрыто с</th>
-                    <th>Часов</th>
-                    <th>Недель для сравнения</th>
-                    <th>Оценка выручки</th>
+                    <SortHeader column="name">Блюдо</SortHeader>
+                    <SortHeader column="since" defaultDirection="desc">Скрыто с</SortHeader>
+                    <SortHeader column="hours" defaultDirection="desc">Часов</SortHeader>
+                    <SortHeader column="samples" defaultDirection="desc">Недель для сравнения</SortHeader>
+                    <SortHeader column="potential" defaultDirection="desc">Оценка выручки</SortHeader>
                   </tr>
                 </thead>
-                <tbody>
-                  {pauses.map((p, index) => (
+                <SortBody rows={pauses.map((p, index) => ({ key: index, values: { name: p.name, since: `${p.since.slice(6, 10)}-${p.since.slice(3, 5)}-${p.since.slice(0, 2)} ${p.since.slice(11)}`, hours: p.hours, samples: p.samples, potential: p.potential }, content: (
                     <tr key={index}>
                       <td>{p.name}</td>
                       <td>{p.since}</td>
@@ -355,9 +345,8 @@ export async function LossReport(input: ReportContext) {
                       <td>{p.samples}</td>
                       <td>{p.potential === null ? "—" : formatRub(p.potential, 2)}</td>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  ) }))} />
+              </table></TableSort>
             </div>
           ) : (
             <p className={s.muted}>

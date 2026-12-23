@@ -1,3 +1,4 @@
+import { TableSort, SortHeader, SortList } from "@/components/admin/TableSort";
 import { ChevronDown, Trash2 } from "lucide-react";
 import { redirect } from "next/navigation";
 import { ConfirmSubmitButton } from "@/components/admin/ConfirmSubmitButton";
@@ -122,18 +123,19 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
       </details>
 
       <section className="mt-5 max-w-full overflow-x-auto border-y border-karimoff-line bg-white" aria-label="Сотрудники">
-        <table className="admin-table min-w-[920px]">
-          <thead><tr><th>Имя / телефон</th><th>Роль</th><th>Доступные точки</th><th>Последний вход</th><th>Статус</th><th>Действия</th></tr></thead>
+        <TableSort><table className="admin-table min-w-[920px]">
+          <thead><tr><SortHeader column="name">Имя / телефон</SortHeader><SortHeader column="role">Роль</SortHeader><th>Доступные точки</th><SortHeader column="login" defaultDirection="desc">Последний вход</SortHeader><SortHeader column="status">Статус</SortHeader><th>Действия</th></tr></thead>
           <tbody>
-          {data.map((staff) => {
+          <SortList empty={<tr><td colSpan={6} className="text-karimoff-muted">Сотрудники ещё не добавлены</td></tr>} rows={data.map((staff) => {
             const editableRole: StaffRole = isStaffRole(staff.role) ? staff.role : "cook";
             const knownRole = isStaffRole(staff.role);
             const allowedLocationNames = locations
               .filter((location) => staff.location_ids.includes(location.id))
               .map((location) => location.name);
 
-            return (
-              <tr key={staff.id}>
+            return { key: staff.id, values: { name: staff.name, role: knownRole ? roleLabels[editableRole] : staff.role,
+              login: staff.last_login_at ? new Date(staff.last_login_at).getTime() : null, status: staff.is_active ? "Активен" : "Отключён" }, content: (
+              <tr>
                 <td><strong>{staff.name}</strong><p className="mt-1 text-xs text-karimoff-muted">{staff.phone}</p></td>
                 <td>{knownRole ? roleLabels[editableRole] : staff.role}</td>
                 <td className="max-w-xs text-sm">
@@ -181,11 +183,10 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
                   </div>
                 </td>
               </tr>
-            );
-          })}
-          {!data.length ? <tr><td colSpan={6} className="text-karimoff-muted">Сотрудники ещё не добавлены</td></tr> : null}
+            ) };
+          })} />
           </tbody>
-        </table>
+        </table></TableSort>
       </section>
     </main>
   );

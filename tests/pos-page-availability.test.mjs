@@ -41,7 +41,7 @@ function pageHarness({ enabled = false, failing } = {}) {
     "@/components/operations/OperationsUnavailable": { OperationsUnavailable: unavailable },
     "@/lib/admin-auth": { getCurrentStaff: async () => ({ role: "owner", name: "Synthetic staff" }) },
     "@/lib/order-flow/permissions": { canCreatePosOrder: () => true },
-    "@/lib/products": { getActiveProducts: read("products", products) },
+    "@/lib/products": { getActiveProducts: read("products", products), getPublicProductComposition: read("nutrition", new Map()) },
     "@/lib/order-flow/access": { getAccessibleOrderLocations: read("locations", locations) },
     "@/lib/integrations/evotor/pos-payments": {
       evotorPosPaymentsEnabled: () => enabled,
@@ -57,13 +57,22 @@ test("POS feature OFF renders menu/location without unavailable terminal/payment
   const h = pageHarness({ failing: ["active_payment", "terminals"] });
   const result = await h.run();
   assert.equal(result.type, h.workspace);
-  assert.deepEqual(h.calls, ["products", "locations"]);
+  assert.deepEqual(h.calls, ["products", "locations", "nutrition"]);
   assert.deepEqual(result.props.products, h.products);
   assert.deepEqual(result.props.locations, h.locations);
   assert.equal(result.props.paymentsEnabled, false);
   assert.equal(result.props.initialPayment, null);
   assert.deepEqual(result.props.initialTerminals, []);
   assert.deepEqual(h.errors, []);
+});
+
+test("POS keeps checkout and payment recovery available if nutrition cannot be loaded", async () => {
+  const h = pageHarness({ enabled: true, failing: ["nutrition"] });
+  const result = await h.run();
+  assert.equal(result.type, h.workspace);
+  assert.equal(result.props.details.size, 0);
+  assert.equal(result.props.initialPayment.intentId, h.payment.intentId);
+  assert.deepEqual(h.errors, [{ event: "pos.page_load_failed", resource: "nutrition", error_type: "Error", error_code: "42702" }]);
 });
 
 for (const resource of ["products", "locations"]) {
@@ -80,7 +89,7 @@ test("POS feature ON preserves active payment recovery and terminal loading", as
   const h = pageHarness({ enabled: true });
   const result = await h.run();
   assert.equal(result.type, h.workspace);
-  assert.deepEqual(h.calls, ["products", "locations", "active_payment", "terminals"]);
+  assert.deepEqual(h.calls, ["products", "locations", "active_payment", "terminals", "nutrition"]);
   assert.equal(result.props.paymentsEnabled, true);
   assert.deepEqual(result.props.initialTerminals, h.terminals);
   assert.equal(result.props.initialPayment.intentId, h.payment.intentId);
@@ -100,7 +109,7 @@ test("opening POS uses only read dependencies and feature OFF stops terminal pol
   for (const enabled of [false, true]) {
     const h = pageHarness({ enabled });
     await h.run();
-    assert.ok(h.calls.every(name => ["products", "locations", "active_payment", "terminals"].includes(name)));
+    assert.ok(h.calls.every(name => ["products", "locations", "active_payment", "terminals", "nutrition"].includes(name)));
   }
   const workspace = readFileSync("src/components/operations/PosWorkspace.tsx", "utf8");
   assert.match(workspace, /useEffect\(\(\) => \{\s*if \(!paymentsEnabled\) return;\s*const refresh/);

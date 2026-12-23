@@ -1,3 +1,4 @@
+import { TableSort, SortHeader, SortBody } from "@/components/admin/TableSort";
 import {
   Cable,
   CheckCircle2,
@@ -264,21 +265,22 @@ export default async function EvotorIntegrationPage({ searchParams }: PageProps)
           <div className="border-b border-karimoff-line px-5 py-5 sm:px-6">
             <p className="admin-eyebrow">Журнал</p>
             <h2 className="mt-2 text-xl font-black">Последние синхронизации</h2>
+            <p className="mt-1 text-sm text-karimoff-muted">До 20 последних событий.</p>
           </div>
           <div className="overflow-x-auto">
-            <table className="admin-table min-w-[720px]">
-              <thead><tr><th>Создана</th><th>Тип</th><th>Статус</th><th>Новые / обновлены</th><th>Попытки</th><th>Окно</th></tr></thead>
-              <tbody>{data.events.map((event) => (
-                <tr key={event.id}>
+            <TableSort initialSort={{ column: "date", direction: "desc" }}><table className="admin-table min-w-[720px]">
+              <thead><tr><SortHeader column="date" defaultDirection="desc">Создана</SortHeader><SortHeader column="type">Тип</SortHeader><SortHeader column="status">Статус</SortHeader><SortHeader column="added" defaultDirection="desc">Новые</SortHeader><SortHeader column="updated" defaultDirection="desc">Обновлены</SortHeader><SortHeader column="attempts" defaultDirection="desc">Попытки</SortHeader><th>Окно</th></tr></thead>
+              <SortBody rows={data.events.map((event) => ({ key: event.id, values: { date: new Date(event.created_at).getTime(), type: event.sync_type, status: event.status, added: event.imported_count, updated: event.updated_count, attempts: event.retry_count }, content: (
+                  <tr key={event.id}>
                   <td>{formatDate(event.created_at)}</td>
                   <td className="font-bold">{event.sync_type}</td>
                   <td>{event.status}</td>
-                  <td>{event.imported_count} / {event.updated_count}</td>
+                  <td>{event.imported_count}</td><td>{event.updated_count}</td>
                   <td>{event.retry_count}</td>
                   <td className="text-karimoff-muted">{event.cursor_before || event.cursor_after ? `${formatDate(event.cursor_before)} → ${formatDate(event.cursor_after)}` : "—"}</td>
                 </tr>
-              ))}</tbody>
-            </table>
+                ) }))} />
+            </table></TableSort>
           </div>
         </section>
       ) : null}

@@ -20,7 +20,7 @@ export const productFormSchema = z.object({
 });
 
 export const productCompositionDraftSchema = z.array(z.object({
-  ingredient_id: z.string().uuid("Выберите ингредиент"),
+  ingredient_id: z.guid("Выберите ингредиент"),
   quantity: z.coerce.number().positive("Количество ингредиента должно быть больше нуля"),
   unit: ingredientUnitSchema,
   sort_order: z.coerce.number().int().min(0).default(100),

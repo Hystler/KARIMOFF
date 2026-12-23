@@ -62,6 +62,10 @@ export default async function AdminInventoryPage({ searchParams }: AdminInventor
               minimum: card.item ? formatInventoryQuantity(card.item.min_quantity, card.item.unit) : "—",
               cost: `${formatRub(card.ingredient.cost_per_unit, 4)} / ${productionUnitLabels[card.ingredient.unit]}`,
               stockValue: formatRub(card.stock_value, 2),
+              rawQuantity: card.item?.current_quantity ?? null,
+              rawMinimum: card.item?.min_quantity ?? null,
+              rawCost: card.ingredient.cost_per_unit,
+              rawStockValue: card.item ? card.stock_value : null,
               status: card.item && card.item.current_quantity < 0 ? "deficit" : card.status
             }))}
             receiptAction={receiptInventoryAction}

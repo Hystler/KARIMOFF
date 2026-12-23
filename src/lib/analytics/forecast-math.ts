@@ -1,4 +1,5 @@
 import { addCalendarDays, addCalendarMonths, getDateKey, getZonedParts } from "./periods";
+import { analyzeDemandHistory, demandMultiplier, type DemandAssumptions } from "./demand-history";
 
 export const FORECAST_HISTORY_DAYS = 28;
 export const DEFAULT_PROFIT_SCENARIO = 300_000;
@@ -317,6 +318,21 @@ export function calculateForecast(data: ForecastData, targetProfit: number | nul
       expectedContribution: contribution === null ? null : contribution * remainingFraction };
   });
   const remainingMix = expectedMix(scheduled.map((day) => ({ revenue: day.expectedRevenue, contribution: day.expectedContribution })));
+  // Preserve refund-only profiles when changing future demand. The existing
+  // operational forecast and purchase-plan inputs continue to use the same profiles.
+  const remainingEconomics = (positive: boolean) => {
+    let revenue = 0, orders = 0, foodCost = 0, variableExpenses = 0;
+    for (const day of scheduled) {
+      if (!(day.remainingFraction > 0) || (day.expectedRevenue > 0) !== positive) continue;
+      const profile = economicsFor(day.profile.totals, data.economics);
+      const multiplier = day.profile.samples > 0 ? day.remainingFraction / day.profile.samples : 0;
+      revenue += day.expectedRevenue;
+      orders += profile.orders * multiplier;
+      foodCost += (profile.foodCost ?? 0) * multiplier;
+      variableExpenses += (profile.variableExpenses ?? 0) * multiplier;
+    }
+    return { revenue, orders, foodCost: data.economics ? foodCost : null, variableExpenses: data.economics ? variableExpenses : null };
+  };
   const expectedRemainingRevenue = remainingMix.revenue;
   const remainingWeight = remainingMix.positiveRevenue;
   const remainingMargin = remainingMix.margin ?? margin;
@@ -384,12 +400,35 @@ export function calculateForecast(data: ForecastData, targetProfit: number | nul
     historicalCostCoverage: safeDiv(history.historicalItemRevenueAbs, history.totalItemRevenueAbs),
     estimatedCostCoverage: safeDiv(history.estimatedItemRevenueAbs, history.totalItemRevenueAbs),
     monthHistoricalCostCoverage: safeDiv(actual.historicalItemRevenueAbs, actual.totalItemRevenueAbs),
+    demandHistory: analyzeDemandHistory(data.days.map((day) => ({ date: day.date,
+      revenue: day.channels.reduce((sum, row) => sum + row.revenue, 0), orders: day.channels.reduce((sum, row) => sum + row.orders, 0) })), data.today),
+    remainingSales: remainingEconomics(true),
+    remainingOther: remainingEconomics(false),
     historyDays: rolling.overall.samples,
     activeHistoryDays: data.days.filter((day) => day.date >= data.historyFrom && day.date < data.today && day.channels.some((channel) => channel.orders > 0)).length
   };
 }
 
 export type ForecastModel = ReturnType<typeof calculateForecast>;
+
+export type ForecastScenarioAssumptions = DemandAssumptions & { additionalOpex: number; capex: number };
+
+export function simulateForecastScenario(model: ForecastModel, assumptions: ForecastScenarioAssumptions) {
+  const multiplier = demandMultiplier(assumptions);
+  const { actual, remainingSales: demand, remainingOther: other } = model;
+  const sum = (actualValue: number | null, demandValue: number | null, otherValue: number | null) =>
+    !model.historyAvailable || actualValue === null || demandValue === null || otherValue === null ? null : actualValue + demandValue * multiplier + otherValue;
+  const revenue = sum(actual.revenue, demand.revenue, other.revenue);
+  const foodCost = sum(actual.foodCost, demand.foodCost, other.foodCost);
+  const variableOpex = sum(actual.variableExpenses, demand.variableExpenses, other.variableExpenses);
+  const gross = revenue !== null && foodCost !== null ? revenue - foodCost : null;
+  const contribution = gross !== null && variableOpex !== null ? gross - variableOpex : null;
+  const fixedOpex = model.fixedExpenses === null ? null : model.fixedExpenses + assumptions.additionalOpex;
+  const operating = contribution !== null && fixedOpex !== null ? contribution - fixedOpex : null;
+  return { revenue, foodCost, variableOpex, gross, contribution, fixedOpex, operating,
+    cash: operating === null ? null : operating - assumptions.capex, capex: assumptions.capex,
+    orders: sum(actual.orders, demand.orders, other.orders), multiplier };
+}
 
 export function forecastDemandFactors(model: ForecastModel, dates: string[], basis: "baseline" | "goal") {
   const byDate = new Map(model.days.map((day) => [day.date, day]));

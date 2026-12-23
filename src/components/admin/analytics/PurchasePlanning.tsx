@@ -1,3 +1,4 @@
+import { TableSort, SortHeader, SortBody } from "../TableSort";
 import Link from "next/link";
 import { AlertTriangle, ArrowRight, CalendarDays, Factory, PackageCheck, ShoppingBasket } from "lucide-react";
 import { formatRub } from "@/lib/format";
@@ -70,9 +71,9 @@ export function PurchasePlanning({ plan }: { plan: Plan }) {
       <header><h2><ShoppingBasket size={21} strokeWidth={1.8} aria-hidden="true"/>Потребность в ингредиентах</h2></header>
       <p className={styles.note}>Подтверждённые составы и добавки, спрос по дням недели. В расход включены потери при обработке и сырьё для рассчитанного выпуска полуфабрикатов.</p>
       <div className={styles.scroll} tabIndex={0} role="region" aria-label="Ингредиенты к пополнению">
-        <table className={styles.ingredients}>
-          <thead><tr>{["Ингредиент", "В день (прогноз)", "На период", "В учёте / резерв", "Доступно", "Запас, дней", "Пополнение", "Упаковка / кол-во", "Сумма закупки"].map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead>
-          <tbody>{plan.rows.map((row) => <tr key={row.id}>
+        <TableSort><table className={styles.ingredients}>
+          <thead><tr><SortHeader column="name">Ингредиент</SortHeader><SortHeader column="daily" defaultDirection="desc">В день (прогноз)</SortHeader><SortHeader column="demand" defaultDirection="desc">На период</SortHeader><SortHeader column="recorded" defaultDirection="desc">В учёте / резерв</SortHeader><SortHeader column="available">Доступно</SortHeader><SortHeader column="days">Запас, дней</SortHeader><SortHeader column="purchase" defaultDirection="desc">Пополнение</SortHeader><SortHeader column="packages" defaultDirection="desc">Упаковка / кол-во</SortHeader><SortHeader column="budget" defaultDirection="desc">Сумма закупки</SortHeader></tr></thead>
+          <SortBody rows={plan.rows.map((row) => ({ key: row.id, values: { name: row.name, daily: row.forecastPerDay, demand: row.demand, recorded: row.recordedStock, available: row.available, days: row.available === null ? null : row.daysLeft ?? 366, purchase: row.productionRecipeId ? row.plannedOutput ?? row.shortage : row.purchase, packages: row.productionRecipeId ? null : row.packages, budget: row.productionRecipeId ? null : row.budget }, content: <tr>
             <th scope="row">{row.name}</th>
             <td>{quantity(row.forecastPerDay, row.unit)}</td><td>{quantity(row.demand, row.unit)}<small>Цель с запасом: {quantity(row.target, row.unit)}</small></td>
             <td>{quantity(row.recordedStock, row.unit)}<small>Резерв: {quantity(row.reserved, row.unit)}</small>
@@ -83,8 +84,8 @@ export function PurchasePlanning({ plan }: { plan: Plan }) {
             <td>{row.productionRecipeId ? row.productionIssue ? <span className={styles.caution}>{row.productionIssue}</span> : <a className={styles.textLink} href="#planning-production">К выпуску {quantity(row.plannedOutput ?? row.shortage, row.unit)}</a> : row.purchase === null ? "Уточнить остаток" : quantity(row.purchase, row.unit)}{row.shortage !== null && !row.productionRecipeId ? <small>Не хватает: {quantity(row.shortage, row.unit)}</small> : null}</td>
             <td>{row.productionRecipeId ? "По выходу карты" : <>{row.packageSize === null ? "Размер неизвестен" : quantity(row.packageSize, row.unit)}<small>{row.packages === null ? "Без округления до упаковки" : `${number(row.packages, 0)} уп.`}</small></>}</td>
             <td>{row.productionRecipeId ? "Выпуск" : row.budget === null ? "Цена или остаток неизвестны" : formatRub(row.budget, 0)}</td>
-          </tr>)}</tbody>
-        </table>
+          </tr> }))} />
+        </table></TableSort>
       </div>
       {!plan.rows.length ? <p className={styles.note}>Нет спроса с достоверным составом за выбранный период.</p> : null}
       <p className={styles.note}>Пополнение включает страховой запас и минимальный остаток. Используем текущие закупочные цены. Позиции без цены помечаем отдельно. Сроки поставки и годности не включены.</p>
@@ -93,16 +94,16 @@ export function PurchasePlanning({ plan }: { plan: Plan }) {
     <section className={styles.section} id="planning-production">
       <header><h2><Factory size={21} strokeWidth={1.8} aria-hidden="true"/>Заготовки и выпуск</h2><Link className={styles.textLink} href="/admin/production">Карты производства <ArrowRight size={14} aria-hidden="true"/></Link></header>
       {needsProduction.length ? <div className={styles.scroll} role="region" tabIndex={0} aria-label="План производственного выпуска">
-        <table className={styles.production}>
-          <thead><tr>{["Карта выпуска", "Партий", "Выход с запасом", "Длительность", "Сырьё на выпуск"].map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead>
-          <tbody>{needsProduction.map((row) => <tr key={row.id}>
+        <TableSort><table className={styles.production}>
+          <thead><tr><SortHeader column="name">Карта выпуска</SortHeader><SortHeader column="batches" defaultDirection="desc">Партий</SortHeader><SortHeader column="output" defaultDirection="desc">Выход с запасом</SortHeader><SortHeader column="minutes" defaultDirection="desc">Длительность</SortHeader><th scope="col">Сырьё на выпуск</th></tr></thead>
+          <SortBody rows={needsProduction.map((row) => ({ key: row.id, values: { name: row.name, batches: row.batches, output: row.output, minutes: row.minutes }, content: <tr>
             <th scope="row"><Link className={styles.textLink} href={`/admin/production/${row.id}/edit`}>{row.name}</Link>{row.issue ? <small className={styles.danger}>{row.issue}</small> : null}</th>
             <td>{row.batches === null ? "—" : number(row.batches, 0)}<small>На основной период: {row.batchesInHorizon === null ? "—" : number(row.batchesInHorizon, 0)}</small></td>
             <td>{quantity(row.output, row.unit)}{row.portions !== null ? <small>{number(row.portions)} порций</small> : null}</td>
             <td>{row.minutes === null ? "—" : `${number(row.minutes, 0)} мин`}</td>
             <td>{row.raw.length ? <ul className={styles.rawList}>{row.raw.map((line) => <li key={line.ingredientId}>{line.name}: {quantity(line.quantity, line.unit)}</li>)}</ul> : "Уточнить карту"}</td>
-          </tr>)}</tbody>
-        </table>
+          </tr> }))} />
+        </table></TableSort>
       </div> : <p className={styles.note}>{plan.productionRecipeCount ? "Планируемого дефицита по действующим картам нет." : <>Нет активных производственных карт. <Link className={styles.textLink} href="/admin/production/new">Создать карту</Link></>}</p>}
       <p className={styles.note}>Партии рассчитаны по выходу действующих карт и остаткам готовых полуфабрикатов. Сырьё добавлено к общей потребности. Проведение выпуска остаётся отдельным действием в производстве.</p>
     </section>
@@ -110,16 +111,16 @@ export function PurchasePlanning({ plan }: { plan: Plan }) {
     <section className={styles.section} id="planning-products">
       <header><h2><PackageCheck size={21} strokeWidth={1.8} aria-hidden="true"/>Прогноз и диагностика по товарам</h2><span>{plan.products.length} составов · исключено {incomplete.length}</span></header>
       <div className={styles.scroll} tabIndex={0} role="region" aria-label="Прогноз по товарам и причины исключения">
-        <table className={styles.products}>
-          <thead><tr>{["Товар / SKU", "Продано", "Выручка", "В день (история)", "Прогноз", "Из предзаказов", "Сопоставление и состав"].map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead>
-          <tbody>{plan.products.map((product) => <tr key={product.key}>
+        <TableSort><table className={styles.products}>
+          <thead><tr><SortHeader column="name">Товар / SKU</SortHeader><SortHeader column="sold" defaultDirection="desc">Продано</SortHeader><SortHeader column="revenue" defaultDirection="desc">Выручка</SortHeader><SortHeader column="daily" defaultDirection="desc">В день (история)</SortHeader><SortHeader column="forecast" defaultDirection="desc">Прогноз</SortHeader><SortHeader column="confirmed" defaultDirection="desc">Из предзаказов</SortHeader><SortHeader column="status">Сопоставление и состав</SortHeader></tr></thead>
+          <SortBody rows={plan.products.map((product) => ({ key: product.key, values: { name: product.name, sold: product.preorder ? null : product.sold, revenue: product.preorder ? null : product.revenue, daily: product.preorder ? null : product.perDay, forecast: product.forecast, confirmed: product.preorder ? product.confirmed : null, status: product.issue ?? product.compositionSource }, content: <tr>
             <th scope="row">{product.name}{product.sku ? <small className={styles.sku}>SKU: {product.sku}</small> : null}{product.preorder ? <small>Подтверждённые брони</small> : null}</th>
             <td>{product.preorder ? "—" : number(product.sold)}</td><td>{product.preorder ? "—" : formatRub(product.revenue, 0)}</td><td>{product.preorder ? "—" : number(product.perDay)}</td><td>{number(product.forecast)}</td><td>{product.preorder ? number(product.confirmed, 0) : "—"}{product.confirmedWithBuffer > product.confirmed ? <small>С запасом: {number(product.confirmedWithBuffer, 0)}</small> : null}</td>
             <td className={styles.status}><span className={product.issue ? styles.caution : styles.success}>{product.issue ?? product.compositionSource}</span>
               {product.issue ? <small>{product.detail}{product.recipePresent ? " · Базовая техкарта есть" : " · Подтверждённой техкарты нет"}</small> : <details><summary>Состав брутто на единицу</summary><ul>{product.components.map((line, index) => <li key={`${line.ingredientId}-${index}`}>{line.name}: {quantity(line.gross, line.unit)}</li>)}</ul></details>}
             </td>
-          </tr>)}</tbody>
-        </table>
+          </tr> }))} />
+        </table></TableSort>
       </div>
       <p className={styles.note}>Исторические снимки заказов и подтверждённые SKU имеют приоритет над базовой техкартой. Неизвестный размер или модификация исключаются из расчёта сырья, но остаются в прогнозе и знаменателе исторического покрытия. Подтверждённые предзаказы занимают часть прогнозного спроса, а остаток распределяется по историческим составам.</p>
     </section>

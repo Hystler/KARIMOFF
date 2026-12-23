@@ -2,6 +2,7 @@ import { BRAND_NAME } from "@/lib/brand";
 import { PUBLIC_ORIGIN } from "@/lib/public-origin";
 import type { Metadata } from "next";
 import { Manrope, Rubik } from "next/font/google";
+import { Footer } from "@/components/Footer";
 import { SiteChrome } from "@/components/SiteChrome";
 import { getSiteSettings } from "@/lib/settings";
 import "./globals.css";
@@ -46,7 +47,7 @@ export default async function RootLayout({
         <SiteChrome
           defaultTheme={settings.theme}
           maintenanceMode={process.env.MAINTENANCE_MODE === "true"}
-          settings={settings}
+          footer={<Footer settings={settings} />}
         >
           {children}
         </SiteChrome>

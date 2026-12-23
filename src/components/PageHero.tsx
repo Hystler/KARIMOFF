@@ -15,7 +15,7 @@ export function PageHero({
   ctaHref,
   ctaLabel,
   eyebrow,
-  fallbackImageUrl = "/assets/hero/acore-kitchen.webp?v=92aa72c85c34",
+  fallbackImageUrl = "/assets/hero/acore-bistro.webp",
   imageUrl,
   objectPosition = "center",
   subtitle,
@@ -30,18 +30,18 @@ export function PageHero({
         src={src}
         alt=""
         aria-hidden="true"
-        width={1774}
-        height={887}
+        width={2060}
+        height={763}
         loading="eager"
         fetchPriority="high"
         decoding="async"
         className="absolute inset-0 -z-20 h-full w-full object-cover"
-        style={{ objectPosition: imageUrl ? objectPosition : "center 60%" }}
+        style={{ objectPosition: imageUrl ? objectPosition : "63% center" }}
       />
       <div className="absolute inset-0 -z-10 bg-[linear-gradient(90deg,rgba(18,18,20,0.82)_0%,rgba(18,18,20,0.58)_48%,rgba(18,18,20,0.30)_100%),linear-gradient(180deg,rgba(18,18,20,0.15)_0%,rgba(18,18,20,0.50)_100%)]" />
       <div className="container-page flex min-h-[300px] items-center py-9 sm:min-h-[370px] sm:py-14">
         <div className="min-w-0 max-w-[720px]">
-          <p className="text-sm font-bold text-karimoff-orange">{eyebrow}</p>
+          <p className="text-sm font-bold text-[#d3bfff]">{eyebrow}</p>
           <h1 className="mt-3 text-balance text-[clamp(2rem,5vw,3.6rem)] font-black leading-[1.06] sm:mt-4 sm:leading-[1.02]">
             {title}
           </h1>

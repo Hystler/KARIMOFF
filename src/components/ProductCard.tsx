@@ -5,11 +5,14 @@ import { useState } from "react";
 import { ProductCustomizationDialog } from "@/components/products/ProductCustomizationDialog";
 import { ProductCustomizer } from "@/components/products/ProductCustomizer";
 import { getProductImageUrl } from "@/lib/product-image-url";
-import type { Product } from "@/lib/product-types";
+import { calculateRecipeNutrition } from "@/lib/product-nutrition";
+import type { Product, ProductCompositionItem } from "@/lib/product-types";
 import { getPortionGroup, getServingLabel } from "@/lib/product-serving";
 
 type ProductCardProps = {
   product: Product;
+  composition?: ProductCompositionItem[];
+  nutritionIngredients?: ProductCompositionItem[];
 };
 
 function formatPrice(value: number) {
@@ -85,16 +88,17 @@ function ProductImage({ product }: { product: Product }) {
   );
 }
 
-export function ProductCard({ product }: ProductCardProps) {
+export function ProductCard({ product, composition, nutritionIngredients }: ProductCardProps) {
   const [customizationOpen, setCustomizationOpen] = useState(false);
   const [customizationVisited, setCustomizationVisited] = useState(false);
   const openCustomization = () => { setCustomizationVisited(true); setCustomizationOpen(true); };
   const servingLabel = getServingLabel(product);
+  const calories = composition?.length ? calculateRecipeNutrition(composition).items[0].value : product.calories;
 
   return (
     <>
     <article
-      className="product-card group flex h-full min-w-0 flex-col overflow-hidden rounded-lg border border-karimoff-line bg-white shadow-card transition-colors duration-200 hover:border-karimoff-orange/55"
+      className="product-card group flex h-full min-w-0 flex-col overflow-hidden rounded-panel border border-karimoff-line bg-white shadow-sm transition-colors duration-200 hover:border-karimoff-orange/55"
     >
       <button
         type="button"
@@ -105,25 +109,28 @@ export function ProductCard({ product }: ProductCardProps) {
       >
         <ProductImage product={product} />
       </button>
-      <div className="flex min-w-0 flex-1 flex-col p-2 sm:p-3 lg:p-4">
+      <div className="flex min-w-0 flex-1 flex-col p-2.5 sm:p-4">
         <div className="flex min-w-0 flex-1 flex-col">
-          <h3 className="h-9 shrink-0 text-sm font-bold leading-[18px] text-karimoff-black transition group-hover:text-karimoff-orange-contrast sm:h-12 sm:text-lg sm:leading-6">
+          <h3 className="shrink-0 text-sm font-bold leading-[18px] text-karimoff-black transition group-hover:text-karimoff-orange-contrast sm:text-lg sm:leading-6">
             <button type="button" onClick={openCustomization} className="line-clamp-2 w-full overflow-wrap-anywhere rounded-sm text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-karimoff-orange" aria-haspopup="dialog">{product.name}</button>
           </h3>
-          <p className="admin-number mt-1 font-heading text-base font-black leading-5 text-karimoff-orange-contrast sm:mt-2 sm:text-xl sm:leading-none">
-            {getPortionGroup(product) ? "от " : ""}{formatPrice(product.price)} ₽
-          </p>
-          <p className="mt-2 hidden overflow-wrap-anywhere text-sm leading-[1.5] text-karimoff-muted md:line-clamp-2 md:block md:min-h-[42px]">
+          <p className="mt-1 hidden overflow-wrap-anywhere text-sm leading-[1.5] text-karimoff-muted md:line-clamp-2 md:min-h-[42px]">
             {product.description || "Описание блюда скоро появится."}
           </p>
         </div>
-        <p className="mt-2 hidden min-h-4 text-xs font-medium leading-4 text-karimoff-muted sm:line-clamp-1 sm:block">{servingLabel}</p>
+        <p className="mt-2 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-xs font-medium leading-4 text-karimoff-muted">
+          {servingLabel && <span>{servingLabel}</span>}
+          {calories != null && !getPortionGroup(product) && <span className="whitespace-nowrap">{servingLabel ? "· " : ""}{Math.round(calories)} ккал</span>}
+        </p>
+        <p className="admin-number mt-2 font-heading text-lg font-bold leading-6 text-karimoff-black sm:text-xl">
+          {getPortionGroup(product) ? "от " : ""}{formatPrice(product.price)} ₽
+        </p>
         <div className="mt-2 sm:mt-3">
           <ProductCustomizer product={product} onCustomize={openCustomization} />
         </div>
       </div>
     </article>
-    {customizationVisited ? <ProductCustomizationDialog product={product} open={customizationOpen} onClose={() => setCustomizationOpen(false)} /> : null}
+    {customizationVisited ? <ProductCustomizationDialog product={product} composition={composition} nutritionIngredients={nutritionIngredients} open={customizationOpen} onClose={() => setCustomizationOpen(false)} /> : null}
     </>
   );
 }

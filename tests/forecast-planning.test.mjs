@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { loadTypeScript } from "./helpers/load-typescript.mjs";
 
-const { calculateForecast, forecastCalendar, forecastDemandFactors, parseForecastTarget } = loadTypeScript("src/lib/analytics/forecast-math.ts");
+const { calculateForecast, forecastCalendar, forecastDemandFactors, parseForecastTarget, simulateForecastScenario } = loadTypeScript("src/lib/analytics/forecast-math.ts");
 const { addCalendarDays } = loadTypeScript("src/lib/analytics/periods.ts");
 const { buildPurchasePlan } = loadTypeScript("src/lib/analytics/planning-math.ts");
 const approx = (actual, expected, tolerance = 1e-7) => assert.ok(Math.abs(actual - expected) < tolerance, `${actual} != ${expected}`);
@@ -85,6 +85,23 @@ test("goal scenario reconciles current partial day, monthly fixed costs, rolling
   approx(forecastDemandFactors(model,[data.today],"goal")[0],today.requiredAdditionalRevenue/100);
   assert.equal(forecastDemandFactors(model,[data.monthEnd],"goal")[0],1);
   assert.equal(JSON.stringify(data),before);
+});
+
+test("forecast seasonal scenario applies multipliers only to remaining demand and distinguishes OPEX from CAPEX", () => {
+  const data = forecastInput();
+  const model = calculateForecast(data, 300);
+  const baseline = simulateForecastScenario(model, { additionalOpex: 0, capex: 0 });
+  approx(baseline.revenue, model.projectedRevenue);
+  approx(baseline.operating, model.projectedProfit);
+  approx(baseline.orders, model.projectedOrders);
+  const scenario = simulateForecastScenario(model, { seasonality: 50, trend: -20, additionalOpex: 100, capex: 300 });
+  approx(scenario.multiplier, 1.2);
+  approx(scenario.revenue, model.actual.revenue + model.expectedRemainingRevenue * 1.2);
+  approx(scenario.operating, model.actual.contribution + model.expectedRemainingRevenue * 1.2 * .6 - 1100);
+  approx(scenario.cash, scenario.operating - 300);
+  approx(model.projectedProfit, 860);
+  assert.equal(simulateForecastScenario(calculateForecast({...data, economics: null}, 300), { additionalOpex: 0, capex: 0 }).operating, null);
+  assert.equal(simulateForecastScenario(calculateForecast({...data, days: []}, 300), { additionalOpex: 0, capex: 0 }).revenue, null);
 });
 
 test("history windows follow Moscow month boundaries and include closed zero-sale days", () => {

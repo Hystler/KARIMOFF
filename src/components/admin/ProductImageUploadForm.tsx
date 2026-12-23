@@ -131,7 +131,7 @@ export function ProductImageUploadForm({ productId }: ProductImageUploadFormProp
           accept="image/*"
           multiple
           onChange={handleFileChange}
-          className="rounded-lg border border-karimoff-line bg-white px-4 py-3 text-sm file:mr-4 file:rounded-full file:border-0 file:bg-karimoff-orange file:px-4 file:py-2 file:text-sm file:font-bold file:text-karimoff-black"
+          className="rounded-lg border border-karimoff-line bg-white px-4 py-3 text-sm file:mr-4 file:rounded-full file:border-0 file:bg-karimoff-orange file:px-4 file:py-2 file:text-sm file:font-bold file:text-white"
         />
       </label>
       {warnings.length ? (
@@ -149,7 +149,7 @@ export function ProductImageUploadForm({ productId }: ProductImageUploadFormProp
       <button
         type="submit"
         disabled={isUploading}
-        className="w-fit rounded-full border border-karimoff-orange bg-karimoff-orange px-5 py-3 text-sm font-bold text-white shadow-[0_14px_30px_rgba(251,103,10,0.18)] transition hover:-translate-y-0.5 hover:bg-[#D95405] disabled:translate-y-0 disabled:opacity-60"
+        className="w-fit rounded-full border border-karimoff-orange bg-karimoff-orange px-5 py-3 text-sm font-bold text-white shadow-[0_14px_30px_rgba(112,66,211,0.18)] transition hover:-translate-y-0.5 hover:bg-[#5d31b6] disabled:translate-y-0 disabled:opacity-60"
       >
         {isUploading ? "Загружаем..." : "Добавить фото"}
       </button>

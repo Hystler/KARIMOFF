@@ -53,6 +53,7 @@ export type HallVisitRow = {
   id: string;
   day: string;
   time: string;
+  seatedAt: number;
   locationName: string;
   roomName: string;
   timezone: string;
@@ -71,6 +72,31 @@ export type HallHeatmapCell = {
   availableSeatHours: number;
   fill: number | null;
 };
+export type HallTableRow = {
+  key: number;
+  room: string;
+  location: string;
+  label: string;
+  capacity: number;
+  active: boolean;
+  visits: number;
+  sharedVisits: number;
+  linkedVisits: number;
+  revenue: number | null;
+  averageCheck: number | null;
+  revenuePerGuest: number | null;
+  coverage: number | null;
+};
+
+type TableActivity = {
+  visits: number;
+  sharedVisits: number;
+  linkedVisits: number;
+  allocatedRevenue: number;
+  allocatedChecks: number;
+  allocatedGuests: number;
+};
+
 export type HallDashboard = {
   periodLabel: string;
   visits: number;
@@ -99,7 +125,7 @@ export type HallDashboard = {
   paidRevenueInPeriod: number;
   revpash: number | null;
   heatmap: HallHeatmapCell[];
-  tables: Array<{ key: number; room: string; location: string; label: string; capacity: number; active: boolean; visits: number }>;
+  tables: HallTableRow[];
   forecast: Array<{ day: string; visits: number; guests: number; preorderUnits: number; preorderVisits: number }>;
   forecastDishes: Array<{ id: string; name: string; units: number; visits: number }>;
   forecastTotals: { visits: number; guests: number; preorderUnits: number; preorderVisits: number };
@@ -200,7 +226,7 @@ export function buildHallDashboard({ rooms, visits, links, range, now }: {
     list.push(link);
     linksByVisit.set(link.reservationId, list);
   }
-  const tableVisits = new Map<number, number>();
+  const tableActivity = new Map<number, TableActivity>();
   const forecastDays = new Map<string, HallDashboard["forecast"][number]>();
   const forecastEnds = new Map<string, number>();
   const dishStats = new Map<string, HallDashboard["forecastDishes"][number]>();
@@ -291,11 +317,6 @@ export function buildHallDashboard({ rooms, visits, links, range, now }: {
     if (arrivalCell) arrivalCell.visits += 1;
     else outsideHoursVisits += 1;
     if (!activeRoomIds.has(visit.roomId)) archivedLayoutVisits += 1;
-    for (const tableId of new Set(visit.tableIds)) {
-      tableVisits.set(tableId, (tableVisits.get(tableId) ?? 0) + 1);
-      if (activeTables.has(tableId)) activeTableTurns += 1;
-    }
-
     const cohortLinks = validLinks.filter(link => link.paidAt! < until);
     const stale = (linksByVisit.get(visit.id)?.length ?? 0) - validLinks.length;
     const revenue = cohortLinks.reduce((sum, link) => sum + link.netRevenue!, 0);
@@ -306,7 +327,25 @@ export function buildHallDashboard({ rooms, visits, links, range, now }: {
       linkedReceipts += cohortLinks.length;
       linkedRevenue += revenue;
     }
-    visitRows.push({ id: visit.id, day, time: localTime(visit.seatedAt, room.timezone), locationName: room.locationName,
+    const assignedTables = room.tables.filter(table => visit.tableIds.includes(table.id));
+    for (const table of assignedTables) {
+      if (activeTables.has(table.id)) activeTableTurns += 1;
+      const activity = tableActivity.get(table.id) ?? { visits: 0, sharedVisits: 0, linkedVisits: 0,
+        allocatedRevenue: 0, allocatedChecks: 0, allocatedGuests: 0 };
+      activity.visits += 1;
+      if (assignedTables.length > 1) activity.sharedVisits += 1;
+      if (cohortLinks.length) {
+        // The reservation has no individual table-to-check mapping. Weight all
+        // monetary and guest/check denominators equally across assigned tables.
+        const fraction = 1 / assignedTables.length;
+        activity.linkedVisits += 1;
+        activity.allocatedRevenue += revenue * fraction;
+        activity.allocatedChecks += cohortLinks.length * fraction;
+        activity.allocatedGuests += visit.arrived * fraction;
+      }
+      tableActivity.set(table.id, activity);
+    }
+    visitRows.push({ id: visit.id, day, seatedAt: visit.seatedAt, time: localTime(visit.seatedAt, room.timezone), locationName: room.locationName,
       roomName: room.name, timezone: room.timezone, tables: room.tables.filter(table => visit.tableIds.includes(table.id)).map(table => table.label).join(", "),
       guests: visit.arrived, finished: visit.finishedAt !== null && visit.finishedAt <= until,
       linked: validLinks.length, stale, revenue: validLinks.length ? validLinks.reduce((sum, link) => sum + link.netRevenue!, 0) : null });
@@ -315,9 +354,15 @@ export function buildHallDashboard({ rooms, visits, links, range, now }: {
   for (const cell of heatmap) cell.fill = hallPercent(cell.guestHours, cell.availableSeatHours);
   const availableSeatHours = heatmap.reduce((sum, cell) => sum + cell.availableSeatHours, 0);
   const occupiedGuestHours = heatmap.reduce((sum, cell) => sum + cell.guestHours, 0);
-  const tables = rooms.flatMap(room => room.tables.map(table => ({ key: table.id, room: room.name, location: room.locationName,
-    label: table.label, capacity: table.capacity, active: activeTables.has(table.id), visits: tableVisits.get(table.id) ?? 0 })))
-    .filter(table => table.visits > 0).sort((a, b) => b.visits - a.visits || a.key - b.key);
+  const tables = rooms.flatMap(room => room.tables.flatMap(table => {
+    const activity = tableActivity.get(table.id);
+    if (!activity) return [];
+    const { visits, sharedVisits, linkedVisits, allocatedRevenue, allocatedChecks, allocatedGuests } = activity;
+    return [{ key: table.id, room: room.name, location: room.locationName,
+      label: table.label, capacity: table.capacity, active: activeTables.has(table.id), visits, sharedVisits, linkedVisits,
+      revenue: linkedVisits ? allocatedRevenue : null, averageCheck: divide(allocatedRevenue, allocatedChecks),
+      revenuePerGuest: divide(allocatedRevenue, allocatedGuests), coverage: hallPercent(linkedVisits, visits) }];
+  })).sort((a, b) => b.visits - a.visits || a.key - b.key);
   const forecast = [...forecastDays.values()].sort((a, b) => a.day.localeCompare(b.day));
   const forecastTotals = forecast.reduce((sum, day) => ({ visits: sum.visits + day.visits, guests: sum.guests + day.guests,
     preorderUnits: sum.preorderUnits + day.preorderUnits, preorderVisits: sum.preorderVisits + day.preorderVisits }),

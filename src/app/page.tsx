@@ -10,7 +10,7 @@ export default async function Home() {
   return (
     <main>
       <Hero title={settings.hero_title} subtitle={settings.hero_subtitle} imageUrl={settings.home_hero_image_url} />
-      <PopularMenu products={orderHomeMenu(products)} />
+      <PopularMenu products={orderHomeMenu(products).slice(0, 12)} />
     </main>
   );
 }

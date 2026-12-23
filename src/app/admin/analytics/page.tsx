@@ -8,6 +8,7 @@ import { AnalyticsSubnav } from "@/components/admin/analytics/AnalyticsSubnav";
 import { getCurrentStaff } from "@/lib/admin-auth";
 import { getAnalyticsDashboard } from "@/lib/analytics/dashboard";
 import { getDeliveryAnalyticsSummary } from "@/lib/analytics/delivery";
+import { getFulfillmentOverview } from "@/lib/analytics/fulfillment-overview";
 import { parseAnalyticsFilters } from "@/lib/analytics/filters";
 import { getAnalyticsScope } from "@/lib/analytics/permissions";
 import { getAnalyticsRange } from "@/lib/analytics/periods";
@@ -29,9 +30,10 @@ export default async function AnalyticsPage({ searchParams }: PageProps) {
     dateTo: filters.dateTo
   });
   const scope = await getAnalyticsScope();
-  const [dashboard, deliverySummary] = await Promise.all([
+  const [dashboard, deliverySummary, fulfillment] = await Promise.all([
     getAnalyticsDashboard({ filters, range, scope }),
-    filters.fulfillment === "pickup" ? Promise.resolve(null) : getDeliveryAnalyticsSummary({ filters, range, scope })
+    filters.fulfillment === "pickup" ? Promise.resolve(null) : getDeliveryAnalyticsSummary({ filters, range, scope }),
+    getFulfillmentOverview({ filters, range, scope }).catch(() => null)
   ]);
   const updatedLabel = dashboard.updatedAt
     ? new Intl.DateTimeFormat("ru-RU", {
@@ -86,8 +88,7 @@ export default async function AnalyticsPage({ searchParams }: PageProps) {
         <span>Показаны только назначенные точки</span>
       </div>}
 
-      <AnalyticsOverview dashboard={dashboard} />
-      {deliverySummary ? <DeliveryAnalyticsOverview summary={deliverySummary} /> : null}
+      <AnalyticsOverview dashboard={dashboard} fulfillment={fulfillment} delivery={deliverySummary ? <DeliveryAnalyticsOverview summary={deliverySummary} /> : null} />
     </main>
   );
 }
