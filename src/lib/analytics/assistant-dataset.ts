@@ -6,7 +6,7 @@ export type DatasetSpec = {
     string,
     {
       label: string;
-      unit: "rub" | "percent" | "count" | "minutes" | "number";
+      unit: "rub" | "percent" | "count" | "minutes" | "number" | "kg" | "liter" | "pcs";
       formula: string;
     }
   >;
@@ -20,5 +20,5 @@ export type DatasetRows = {
     estimated?: boolean;
   }[];
   note?: string;
-  notes?: Record<string,string>;
+  notes?: Record<string, string>;
 };

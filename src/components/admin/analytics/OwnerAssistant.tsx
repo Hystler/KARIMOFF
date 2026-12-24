@@ -44,7 +44,7 @@ const labels: Record<AssistantKind, string> = {
   menu: "Анализ меню"
 };
 const routes = {
-  openai: "Разбор вопроса · OpenAI",
+  openai: "План расчёта · OpenAI",
   busy: "Лимит запросов к OpenAI. Вопрос обработан локально.",
   private: "Возможны личные данные. Вопрос обработан локально.",
   offline: "OpenAI недоступен. Вопрос обработан локально."
@@ -445,7 +445,9 @@ export function OwnerAssistant({ data, model }: { data: Briefing; model: string 
                   placeholder={
                     turn
                       ? "Уточните ответ или задайте новый вопрос"
-                      : "У какого блюда самая большая маржа? А в процентах?"
+                      : useAI
+                        ? "Какую долю выручки за месяц съедают аренда и ФОТ вместе?"
+                        : "У какого блюда самая большая маржа? А в процентах?"
                   }
                   value={value}
                   autoComplete="off"
@@ -485,8 +487,8 @@ export function OwnerAssistant({ data, model }: { data: Briefing; model: string 
               </div>
               <p className={s.muted}>
                 {useAI && configured
-                  ? "В OpenAI передаются текст вопроса со скрытыми числами и названия показателей. Не вводите личные данные. Расчёты выполняет ACORE."
-                  : "ACORE разбирает вопросы и выполняет расчёты на своём сервере."}
+                  ? "OpenAI выбирает отчёты и формулу. ACORE скрывает числа и названия в кавычках, считает на сервере и показывает источники. Не вводите личные данные."
+                  : "Локальный режим поддерживает быстрые вопросы, готовые расчёты и простые уточнения."}
               </p>
               {!configured && (
                 <details className={a.details}>

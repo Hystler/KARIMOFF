@@ -18,7 +18,7 @@ const { operations } = load("assistant-operations", {
 const { marginAnswer } = load("assistant-margin", { "@/lib/format": format });
 const { simpleStep } = load("assistant-plan");
 const q = "На какой позиции мы зарабатываем больше всего маржи?";
-function fixture(steps = [], revenue = 12000) {
+function fixture(steps = null, revenue = 12000) {
   const rows = [
     { key: "dish-1", name: "Паста", sold: 20, profit: 1500, revenue: 3000, unitProfit: 75, margin: 50 },
     { key: "dish-2", name: "Ролл", sold: 10, profit: 900, revenue: 1000, unitProfit: 90, margin: 90 }
@@ -33,7 +33,10 @@ function fixture(steps = [], revenue = 12000) {
         {
           key: "all",
           name: "Все точки",
-          values: table === "finance" ? { revenue, averageCheck: 500 } : { writeOffs: 300 }
+          values:
+            table === "finance"
+              ? { revenue, averageCheck: 500, rent: 1200, payroll: 1800 }
+              : { writeOffs: 300 }
         }
       ]
     };
@@ -46,6 +49,7 @@ function fixture(steps = [], revenue = 12000) {
       assistantIngredients: async () => [],
       answerOwner: async (_, request) => marginAnswer(rows, request.metric, "28 дней")
     },
+    "./assistant-breakdowns": { breakdowns: {} },
     "./assistant-openai": {
       withAssistantModel: async (text, actor, plan) => ({ route: "openai", plan: await plan("stub", text) })
     },
@@ -53,14 +57,16 @@ function fixture(steps = [], revenue = 12000) {
       assistantModel: "test",
       requestStructured: async (_, guide, input) => {
         calls.push(JSON.parse(input));
-        return { steps };
+        return { steps: typeof steps === "function" ? steps(calls.length - 1) : steps };
       }
     }
   });
   return {
     calls,
     reads,
-    ask: (question, context = null, as = scope) => answerDialog(as, { question, context, useAI: true }, now)
+    ask: (question, context = null, as = scope) =>
+      answerDialog(as, { question, context, useAI: steps !== null }, now),
+    local: (question, context = null) => answerDialog(scope, { question, context, useAI: false }, now)
   };
 }
 test("уточнения сохраняют победителя в рублях, даже если по проценту лидирует другое блюдо", async () => {
@@ -80,8 +86,8 @@ test("несколько показателей за один запрос, ис
     simpleStep("losses.writeOffs", { operation: "share", base: "finance.revenue", period: "A" }),
     simpleStep("finance.averageCheck", { period: "A" })
   ];
-  const { ask, calls, reads } = fixture(steps);
-  const start = await ask(q);
+  const { ask, local, calls, reads } = fixture(steps);
+  const start = await local(q);
   const question = "Какая доля списаний в выручке за 7 дней и какой средний чек?";
   const { answer, context } = await ask(question, start.context);
   assert.equal(calls.length, 1);
@@ -94,10 +100,10 @@ test("несколько показателей за один запрос, ис
   assert.equal(share.links.length, 2);
   assert.equal(reads.length, 2);
   for (const link of share.links) assert.match(link.href, /period=custom&from=2026-12-17&to=2026-12-23$/);
-  const changed = await ask("А за 14 дней?", context);
+  const changed = await local("А за 14 дней?", context);
   assert.match(changed.answer.title, /2,5%/);
   assert.deepEqual(reads.at(-1), ["finance", "2026-12-10", "2026-12-24"]);
-  const comparison = await ask("Сравни с прошлым периодом", context);
+  const comparison = await local("Сравни с прошлым периодом", context);
   assert.equal(comparison.answer.parts.length, 2);
   assert.match(comparison.answer.parts[1].links[1].href, /from=2026-12-10&to=2026-12-16$/);
   const zero = await fixture(steps, 0).ask(question);
@@ -105,14 +111,14 @@ test("несколько показателей за один запрос, ис
   assert.match(zero.answer.parts[0].body, /положительное/);
 });
 test("неподтверждённые параметры и неизвестная позиция не дают выдуманного ответа", async () => {
-  const { ask, calls, reads } = fixture([
+  const { ask, local, calls, reads } = fixture([
     simpleStep("menu.revenue", { selection: "named", entity: "Паста" })
   ]);
   await assert.rejects(ask(q, null, { ...scope, locationIds: ["some"] }), /denied/);
-  const tampered = JSON.parse((await ask(q)).context);
+  const tampered = JSON.parse((await local(q)).context);
   tampered.refs[0].profit = 999;
   for (const context of [null, JSON.stringify(tampered), "{"]) {
-    assert.match((await ask("А в процентах?", context)).answer.title, /уточнение/);
+    assert.match((await local("А в процентах?", context)).answer.title, /уточнение/);
   }
   for (const phrase of [
     "Выручка с 1 по 31 февраля",
@@ -160,4 +166,96 @@ test("валовая прибыль и уточнение маржи одног�
   ]).ask("Какой лидер по валу за 7 дней, а его маржа за 14 дней?");
   assert.equal(both.answer.parts.length, 2);
   assert.notEqual(both.answer.parts[0].links[0].href, both.answer.parts[1].links[0].href);
+});
+
+test("при включённой модели весь диалог планируется до локального разбора, данные остаются на сервере", async () => {
+  const { ask, calls, reads } = fixture(
+    (i) =>
+      [
+        [simpleStep("menu.profit", { selection: "highest" })],
+        [{ repeat: "value", period: "A" }],
+        [simpleStep("menu.margin", { selection: "focus" })],
+        [simpleStep("menu.revenue", { selection: "named", entity: "NAME_A" })],
+        [{ unavailable: "missing_data" }]
+      ][i]
+  );
+  let first = await ask(q);
+  const long = await ask("ок, а за 3 месяца последних?", first.context);
+  assert.match(long.answer.links[0].href, /from=2026-09-24&to=2026-12-23/);
+  const rate = await ask("А в процентах?", long.context);
+  assert.match(rate.answer.title, /Паста.*50%/);
+  assert.equal(rate.answer.model, "test");
+  const named = await ask("Выручка с «Ролл»?", rate.context);
+  assert.match(named.answer.title, /Ролл.*1.000/);
+  // This phrase also matches a local report. The server must never overwrite the planner's refusal.
+  const unknown = await ask(q, named.context);
+  assert.match(unknown.answer.title, /уточнение/);
+  assert.equal(calls.length, 5);
+  assert.deepEqual(
+    reads.map((r) => r[0]),
+    Array(4).fill("menu")
+  );
+  assert.doesNotMatch(JSON.stringify(calls), /Паста|Ролл|dish-|2026|1500|3 месяца/);
+});
+test("формула из разных отчётов воспроизводится за другой период по контексту без чисел", async () => {
+  const tokens = [
+    "finance.payroll",
+    "finance.rent",
+    "add",
+    "losses.writeOffs",
+    "add",
+    "finance.revenue",
+    "share"
+  ];
+  const { ask, calls, reads } = fixture(
+    (i) =>
+      [
+        [{ tokens, selection: "all", entity: "", period: "A" }],
+        [{ repeat: "value", period: "A" }],
+        [{ repeat: "compare", period: "default" }]
+      ][i]
+  );
+  const first = await ask("Доля зарплат, аренды и списаний в обороте за 7 дней?");
+  assert.match(first.answer.title, /27,5%/);
+  assert.equal(first.answer.links.length, 2);
+  assert.equal(reads.length, 2);
+  const changed = await ask("А в ноябре?", first.context);
+  assert.match(changed.answer.title, /27,5%/);
+  assert.match(changed.answer.links[1].href, /from=2026-11-01&to=2026-11-30/);
+  const compared = await ask("Сравни с прошлым периодом", changed.context);
+  assert.match(compared.answer.parts[1].links[0].href, /from=2026-10-01&to=2026-10-31/);
+  assert.doesNotMatch(JSON.stringify(calls), /1800|1200|2026|27,5|12000/);
+});
+test("числовой фильтр применяется до сортировки и не теряется при смене периода", async () => {
+  const filtered = {
+    ...simpleStep("menu.profit", { selection: "highest" }),
+    where: { field: "menu.margin", op: "gt", value: "VALUE_A" }
+  };
+  const { ask, calls } = fixture((i) => (i === 0 ? [filtered] : [{ repeat: "value", period: "A" }]));
+  const first = await ask("Кто дал больше прибыли среди позиций с маржей выше 77%?");
+  assert.match(first.answer.title, /Ролл.*900/);
+  assert.match(first.answer.note, /Маржа > 77%/);
+  assert.match((await ask("А за месяц?", first.context)).answer.title, /Ролл.*900/);
+  assert.doesNotMatch(JSON.stringify(calls), /77|Ролл/);
+  assert.match(
+    (await fixture([filtered]).ask("Кто дал больше прибыли при пороге в 500 рублей?")).answer.title,
+    /уточнение/
+  );
+  const invalid = fixture([{ ...filtered, where: { ...filtered.where, value: "VALUE_Z" } }]);
+  await assert.rejects(invalid.ask("Маржа от 30%?"));
+  assert.deepEqual(invalid.reads, []);
+});
+
+test("процент из вопроса участвует в формуле, повтор использует его без отправки суммы модели", async () => {
+  const tokens = ["finance.revenue", "finance.rent", "VALUE_A", "multiply", "subtract"];
+  const { ask, local, calls } = fixture((i) =>
+    i ? [{ repeat: "value", period: "A" }] : [{ tokens, period: "default", selection: "all", entity: "" }]
+  );
+  const first = await ask("Вычти из выручки 17% аренды");
+  assert.match(first.answer.title, /17%.*11.796/);
+  assert.doesNotMatch(first.answer.title, /17% \/ 100/);
+  const changed = await ask("А за июнь?", first.context);
+  assert.match(changed.answer.title, /17%.*11.796/);
+  assert.match((await local("А за 7 дней?", first.context)).answer.title, /17%.*11.796/);
+  assert.doesNotMatch(JSON.stringify(calls), /17|12000|1200/);
 });

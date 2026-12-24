@@ -19,6 +19,9 @@ export type Reference = {
   limit?: number;
   operation?: "share" | "divide" | "subtract";
   base?: string;
+  tokens?: string[];
+  parameters?: Record<string, { value: number; kind: "money" | "percent" }>;
+  condition?: { field: string; op: "gt" | "lt" | "lte" | "gte" | "eq"; value: number };
 };
 export type Result = {
   answer: AssistantAnswer;
@@ -36,12 +39,14 @@ const norm = (s: string) =>
     .replaceAll("ё", "е")
     .replace(/[^а-яa-z0-9]+/gu, " ")
     .trim();
-const priced = new Set([
+export const priced = new Set([
   "profit",
   "unitProfit",
   "unitCost",
   "cost",
   "profitPerOrder",
+  "costPerDay",
+  "profitPerDay",
   "profitShare",
   "foodCost",
   "margin",
@@ -50,11 +55,13 @@ const priced = new Set([
   "profitWithDelivery",
   "breakEven"
 ]);
-function display(n: number, unit: Unit) {
+export function display(n: number, unit: Unit) {
   if (!Number.isFinite(n)) return "—";
   if (unit === "percent") return formatPercent(n, 2);
   if (unit === "rub") return formatRub(n, 2);
-  return formatNumber(n, 2) + (unit === "minutes" ? " мин" : "");
+  return (
+    formatNumber(n, 2) + { minutes: " мин", count: "", number: "", kg: " кг", liter: " л", pcs: " шт." }[unit]
+  );
 }
 
 function choose(

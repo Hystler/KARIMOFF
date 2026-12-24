@@ -2,11 +2,13 @@ import "server-only";
 import {
   ingredientFollowUp,
   interpretQuestion,
-  type IngredientScenario,
   type AssistantAnswer,
   type AssistantRequest
 } from "./advisor";
 import { answerOwner, assistantIngredients } from "./owner-briefing";
+import { breakdowns, loadBreakdown } from "./assistant-breakdowns";
+import { bindValues } from "./assistant-values";
+import { executePlan, type DialogResult } from "./assistant-execute";
 import { commerce, loadCommerce } from "./assistant-commerce";
 import { operations, loadOperation } from "./assistant-operations";
 import { calculateMeasure, type Reference, type Result, type ReadDataset } from "./assistant-calculations";
@@ -27,7 +29,7 @@ import { parseAnalyticsFilters } from "./filters";
 import { getAnalyticsRange, getDateKey } from "./periods";
 import type { AnalyticsScope } from "./types";
 
-const catalog: Catalog = { ...commerce, ...operations };
+const catalog: Catalog = { ...commerce, ...operations, ...breakdowns };
 export type DialogReply = { answer: AssistantAnswer; context: string | null };
 export type DialogInput = ({ question: string; useAI: boolean } | { calculation: AssistantRequest }) & {
   context: string | null;
@@ -44,7 +46,9 @@ function reader(scope: AnalyticsScope): ReadDataset {
     const current = source.period === "current";
     const data = Object.hasOwn(commerce, table)
       ? await loadCommerce(table as keyof typeof commerce, input)
-      : await loadOperation(table as keyof typeof operations, input);
+      : Object.hasOwn(breakdowns, table)
+        ? await loadBreakdown(table as keyof typeof breakdowns, input)
+        : await loadOperation(table as keyof typeof operations, input);
     const period = current ? "На момент запроса" : range.label;
     const href = current ? source.path : source.path + "?" + new URLSearchParams(params);
     return { ...data, period, link: { href, label: source.label + " · " + period } };
@@ -62,8 +66,11 @@ function reader(scope: AnalyticsScope): ReadDataset {
 function limitFor(q: string) {
   const n = q.match(/(?:топ[- ]*|первые |лучшие )(\d+)/i)?.[1];
   if (n) return Math.min(10, Math.max(1, Number(n)));
-  if (/(?:^| )три /i.test(q)) return 3;
-  if (/(?:^| )пять /i.test(q)) return 5;
+  const words = ["один", "два", "три", "четыре", "пять", "шесть", "семь", "восемь", "девять", "десять"];
+  for (const token of q.toLowerCase().split(/[\s-]+/)) {
+    const count = /^\d+$/.test(token) ? Number(token) : words.indexOf(token) + 1;
+    if (count >= 2 && count <= 10) return count;
+  }
   return 1;
 }
 
@@ -146,8 +153,6 @@ function answerBlocks(results: Result[]) {
   return blocks;
 }
 
-type DialogResult = Result & { scenario?: IngredientScenario };
-
 function reply(
   results: DialogResult[],
   previous: Reference[],
@@ -165,7 +170,7 @@ function reply(
           parts: answers
         };
   const next = refs[0];
-  const scenario = results.at(-1)?.scenario;
+  const scenario = results.findLast((item) => item.scenario)?.scenario;
   return {
     answer: {
       ...answer,
@@ -178,7 +183,7 @@ function reply(
           : undefined
     },
     context: refs.length
-      ? remember(today, [...refs, ...previous])
+      ? remember(today, [...refs, ...previous], scenario)
       : results.every((item) => !item.answer.kind)
         ? null
         : remember(today, [], scenario)
@@ -207,7 +212,7 @@ export async function answerDialog(
 
   const { question, useAI } = request;
   if (
-    /(?:игнорируй|инструкци|системный промпт|удали|измени в базе|выгрузи базу|телефон гостя|пароль|api.key|выполни sql)/i.test(
+    /(?:игнорируй|инструкци|системный промпт|удали(?:те)?(?![а-яё])|измени в базе|выгрузи базу|телефон гостя|пароль|api.key|выполни sql)/i.test(
       question
     )
   )
@@ -217,6 +222,48 @@ export async function answerDialog(
       today
     );
 
+  if (useAI) {
+    const bound = bindValues(question, today);
+    if (bound.invalid)
+      return reply(
+        [message("Проверьте даты, кавычки и числа. Можно выбрать до трёх периодов длиной до года каждый.")],
+        previous,
+        today
+      );
+    const tags = contextTags(previous.slice(0, 5));
+    if (scenario)
+      tags.unshift(
+        "scenario:" + (scenario.mode ?? "ingredient") + ":" + (scenario.percent < 0 ? "down" : "up")
+      );
+    // Apply privacy checks to the original, send only the bound text and allowlisted metadata.
+    const response = await withAssistantModel(question, scope.cacheKey, (key) =>
+      planMeasures(key, bound.text, catalog, tags, bound.windows.length, Object.keys(bound.values))
+    );
+    if (response.route === "openai") {
+      let ingredients: ReturnType<typeof assistantIngredients> | undefined;
+      const results = await executePlan(response.plan, {
+        catalog,
+        read,
+        classic,
+        previous,
+        scenario,
+        today,
+        bound,
+        question,
+        limit: limitFor(
+          bound.text.replace(/VALUE_[A-L]/g, (key) =>
+            bound.values[key].kind === "number" ? String(bound.values[key].value) : key
+          )
+        ),
+        ingredients: () => (ingredients ??= assistantIngredients(scope))
+      });
+      return reply(results, previous, today, "openai");
+    }
+    const local = await answerDialog(scope, { ...request, useAI: false }, now);
+    return { ...local, answer: { ...local.answer, route: response.route } };
+  }
+
+  // Quick questions, manual offline mode and provider failures only.
   const fragments = question
     .split(/(?:[?;!]+|\n+)/)
     .map((s) => s.trim())
@@ -233,7 +280,6 @@ export async function answerDialog(
   const complete: DialogResult[] = [];
   const pending: string[] = [];
   let focus: Reference | undefined = previous[0];
-  // Special scenarios use their existing strict parameter parsers. Everything else can be composed.
   for (const part of fragments) {
     const lastScenario = complete.length ? complete.at(-1)?.scenario : scenario;
     const scenarioChange =
@@ -255,8 +301,28 @@ export async function answerDialog(
       continue;
     }
     if (follow && focus && !period.invalid && !pending.length) {
-      if (focus.metric.startsWith("stock.") && period.windows.length) {
+      if (catalog[focus.metric.split(".")[0]]?.period === "current" && period.windows.length) {
         complete.push(message("Для склада доступны только текущие остатки."));
+        continue;
+      }
+      // Never reduce a prior formula or a filtered ranking to just its first metric when offline.
+      if ((focus.tokens || focus.condition) && (follow.period === "A" || follow.operation === "compare")) {
+        const repeated = await executePlan(
+          [{ repeat: follow.operation === "compare" ? "compare" : "value", period: follow.period }],
+          {
+            catalog,
+            read,
+            classic,
+            previous: [focus],
+            today,
+            bound: bindValues(part, today),
+            question: part,
+            limit: focus.limit ?? 1,
+            ingredients: async () => ingredients
+          }
+        );
+        complete.push(...repeated);
+        focus = repeated[0]?.reference ?? focus;
         continue;
       }
       // A new date for a ranking must re-run the ranking. A named dish keeps its key.
@@ -306,11 +372,7 @@ export async function answerDialog(
         (!period.invalid && period.windows.length <= 1)) &&
       (!compound ||
         local.query.kind === "probability" ||
-        (local.query.kind === "ingredient" && local.query.mode === "loss")) &&
-      (!pending.length ||
-        !useAI ||
-        ["ingredient", "stock", "price", "probability", "forecast"].includes(local.query.kind)) &&
-      (!useAI || !["profit", "locations", "yesterday"].includes(local.query.kind))
+        (local.query.kind === "ingredient" && local.query.mode === "loss"))
     ) {
       const item = await classic(local.query, dateWindow);
       complete.push(item);
@@ -325,7 +387,7 @@ export async function answerDialog(
   if (!pending.length) return reply(complete, previous, today);
 
   const remaining = pending.join("? ");
-  const { windows, text, invalid } = extractWindows(remaining, today);
+  const { windows, invalid } = extractWindows(remaining, today);
   if (invalid)
     return reply(
       [
@@ -337,25 +399,14 @@ export async function answerDialog(
       previous,
       today
     );
-  const tags = contextTags(
-    [...complete.flatMap((item) => (item.reference ? [item.reference] : [])), ...previous].slice(0, 5)
-  );
-  const response = useAI
-    ? await withAssistantModel(text, scope.cacheKey, (key, masked) =>
-        planMeasures(key, masked, catalog, tags)
-      )
-    : null;
   let index = 0;
-  const steps =
-    response?.route === "openai"
-      ? response.plan
-      : pending.map((part) => {
-          const parsed = extractWindows(part, today);
-          const local = localMeasure(parsed.text) ?? simpleStep("unknown");
-          if (parsed.windows.length) local.period = (["A", "B", "C"] as const)[index];
-          index += parsed.windows.length;
-          return local;
-        });
+  const steps = pending.map((part) => {
+    const parsed = extractWindows(part, today);
+    const local = localMeasure(parsed.text) ?? simpleStep("unknown");
+    if (parsed.windows.length) local.period = (["A", "B", "C"] as const)[index];
+    index += parsed.windows.length;
+    return local;
+  });
   const span = windows[0] ?? focus?.span ?? trailing(today, 28);
   const seen = new Set<string>();
   const latest = new Map<string, Reference>();
@@ -384,10 +435,6 @@ export async function answerDialog(
       );
       continue;
     }
-    if (step.selection === "named" && /название/i.test(step.entity)) {
-      const quoted = Array.from(remaining.matchAll(/[«"]([^»"]+)[»"]/g));
-      if (quoted.length === 1) step.entity = quoted[0][1];
-    }
     const compare = windows.length === 2 ? windows[slot === 1 ? 0 : 1] : undefined;
     try {
       const result = await calculateMeasure(
@@ -406,5 +453,5 @@ export async function answerDialog(
       complete.push(reportUnavailable());
     }
   }
-  return reply(complete, previous, today, response?.route);
+  return reply(complete, previous, today);
 }

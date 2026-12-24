@@ -24,6 +24,23 @@ const state = z.strictObject({
         limit: z.number().int().min(1).max(10).optional(),
         operation: z.enum(["share", "divide", "subtract"]).optional(),
         base: z.string().max(80).optional(),
+        condition: z
+          .strictObject({
+            field: z.string().max(80),
+            op: z.enum(["gt", "gte", "lt", "lte", "eq"]),
+            value: z.number().finite().min(-Number.MAX_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER)
+          })
+          .optional(),
+        parameters: z
+          .record(
+            z.string().regex(/^VALUE_[A-L]$/),
+            z.strictObject({
+              value: z.number().finite().min(-Number.MAX_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER),
+              kind: z.enum(["money", "percent"])
+            })
+          )
+          .optional(),
+        tokens: z.array(z.string().max(80)).min(3).max(11).optional(),
         span: z.strictObject({
           from: z.string().length(10),
           to: z.string().length(10),
@@ -46,15 +63,25 @@ export function readContext(token: string | null, day: string, catalog: Catalog)
       (ref) =>
         validWindow(ref.span, day) &&
         readMeasure(catalog, ref.metric) &&
+        (!ref.condition || readMeasure(catalog, ref.condition.field)) &&
+        (!ref.tokens ||
+          ref.tokens.every(
+            (token) =>
+              readMeasure(catalog, token) ||
+              (ref.parameters && Object.hasOwn(ref.parameters, token)) ||
+              ["add", "subtract", "divide", "multiply", "share"].includes(token)
+          )) &&
         (ref.operation ? ref.base && readMeasure(catalog, ref.base) : ref.base === undefined)
     );
-    return { refs, scenario: refs.length ? undefined : context.scenario };
+    return { refs, scenario: context.scenario };
   } catch {
     return empty;
   }
 }
 export function remember(day: string, refs: Reference[], scenario?: IngredientScenario) {
-  return JSON.stringify({ day, refs: refs.slice(0, 8), scenario });
+  const kept = refs.slice(0, 8);
+  while (kept.length > 1 && JSON.stringify(kept).length > 7900) kept.pop();
+  return JSON.stringify({ day, refs: kept, scenario });
 }
 
 export function conversationalText(text: string) {
@@ -71,11 +98,13 @@ export function conversationalText(text: string) {
 export function contextTags(refs: Reference[]) {
   return refs.map(
     (ref) =>
-      ref.metric +
+      (ref.tokens?.map((t) => ref.parameters?.[t]?.kind ?? t).join(" ") ?? ref.metric) +
       (ref.operation ? ":" + ref.operation + ":" + ref.base : "") +
       ":" +
       ref.selection +
-      (ref.key && ref.key !== "all" ? ":focus" : "")
+      (ref.key && ref.key !== "all" ? ":focus" : "") +
+      (ref.condition ? ":filter:" + ref.condition.field + ":" + ref.condition.op : "") +
+      (ref.menuReport === "menu" ? ":menu_review" : "")
   );
 }
 
@@ -171,7 +200,7 @@ export function suggestions(ref?: Reference) {
   if (!ref) return [];
   const [table, field] = ref.metric.split(".");
   const picks: string[] = [];
-  if (["menu", "categories"].includes(table) && ref.key && !ref.operation) {
+  if (["menu", "categories"].includes(table) && ref.key && !ref.operation && !ref.tokens) {
     if (field === "unitProfit") picks.push("Какой фудкост?");
     if (field === "foodCost") picks.push("А в рублях?");
     if (["profit", "unitProfit", "revenue", "sold", "cost", "unitCost"].includes(field))
@@ -180,6 +209,6 @@ export function suggestions(ref?: Reference) {
     else if (field !== "unitProfit" && field !== "unitCost") picks.push("А с порции?");
     if (field !== "sold") picks.push("Сколько продали?");
   }
-  if (table !== "stock") picks.push("Сравни с прошлым периодом");
+  if (table !== "stock" && table !== "inventory") picks.push("Сравни с прошлым периодом");
   return picks.slice(0, 3);
 }

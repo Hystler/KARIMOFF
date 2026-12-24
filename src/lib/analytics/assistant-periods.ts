@@ -122,7 +122,7 @@ function relativeWindow(value: string, today: string): Window | null {
 }
 
 // The model sees A/B/C, never invents dates or day counts.
-export function extractWindows(raw: string, today: string) {
+export function extractWindows(raw: string, today: string, planning = false) {
   const windows: Window[] = [];
   let invalid = false;
   const date = /(?:20\d\d-\d\d-\d\d|\d{1,2}\.\d{1,2}\.20\d\d)/;
@@ -154,6 +154,8 @@ export function extractWindows(raw: string, today: string) {
     invalid = true;
   const text = normalized.replace(pattern, (token) => {
     const value = token.toLowerCase();
+    // A forward purchasing horizon has no elapsed sales interval.
+    if (planning && /^на \d+ (?:день|дня|дней)$/.test(value)) return token;
     const dates = value.match(new RegExp(date.source, "g"));
     const month = value.match(monthPattern)?.[0];
     const digits = value.match(/\d+/g);
@@ -183,7 +185,8 @@ export function extractWindows(raw: string, today: string) {
   });
   if (
     /PERIOD_[ABC] (?:20\d\d|назад)|20\d\d-\d{1,2}-\d{1,2}/i.test(text) ||
-    /(?:позавчера|завтра|квартал|(?:за|прошлый|этот) год|(?:в|за|во) (?:понедельник|вторник|среду|четверг|пятницу|субботу|воскресенье)|(?:за|в) 20\d\d|(?:за|последние|последних) \d+ (?:месяц|год|лет)|(?:за|с|по) \d{1,2}\.\d{1,2}|за выходные|за смену|(?:с|по) \d{1,2} (?:PERIOD_|числ))/i.test(
+    (!planning && /завтра/i.test(text)) ||
+    /(?:позавчера|квартал|(?:за|прошлый|этот) год|(?:в|за|во) (?:понедельник|вторник|среду|четверг|пятницу|субботу|воскресенье)|(?:за|в) 20\d\d|(?:за|последние|последних) \d+ (?:месяц|год|лет)|(?:за|с|по) \d{1,2}\.\d{1,2}|за выходные|за смену|(?:с|по) \d{1,2} (?:PERIOD_|числ))/i.test(
       text
     )
   )

@@ -23,12 +23,13 @@ test("оба уточнения о фудкосте относятся к пер
     "./trade": {},
     "./menu-report": { loadMenu: async () => ({ rows }) },
     "./assistant-operations": { operations: {} },
+    "./assistant-breakdowns": { breakdowns: {} },
     "./assistant-openai": { withAssistantModel },
     "./assistant-router": {}
   });
   const scope = { role: "owner", locationIds: null, cacheKey: "owner:test" };
   const ask = (question, context = null) =>
-    answerDialog(scope, { question, context, useAI: true }, new Date("2026-12-24T08:00:00Z"));
+    answerDialog(scope, { question, context, useAI: false }, new Date("2026-12-24T08:00:00Z"));
   const leader = await ask("На какой позиции мы зарабатываем больше всего маржи за 7 дней?");
   assert.match(leader.answer.title, /Классический бургер/);
   const review = await ask("Что лучше убрать из меню?", leader.context);

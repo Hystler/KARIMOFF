@@ -9,7 +9,8 @@ const ingredient = "8203aef1-21a9-445d-a15f-e0193035dd0b";
 const ingredients = [{ id: ingredient, name: "Фарш говяжий" }];
 const lossQuestion = "Если говяжий фарш подорожает на 10%, то какие позиции будут продаваться в минус?";
 
-function dialog() {
+function dialog(plans = null) {
+  const calls = [];
   const scenarios = [];
   const { answerDialog } = loadTypeScript("src/lib/analytics/assistant-dialog.ts", {
     "server-only": {},
@@ -50,13 +51,25 @@ function dialog() {
       }
     },
     "./assistant-operations": { operations: {} },
+    "./assistant-breakdowns": { breakdowns: {} },
     "./assistant-openai": {
-      withAssistantModel: () => assert.fail("Эти уточнения должны рассчитываться без вызова модели")
+      withAssistantModel: async (_, __, request) => {
+        assert.ok(plans, "В локальном режиме не должно быть обращений к модели");
+        return { route: "openai", plan: await request("test") };
+      }
     },
-    "./assistant-router": {}
+    "./assistant-router": {
+      assistantModel: "test",
+      requestStructured: async (_key, _guide, payload) => {
+        const steps = plans[calls.length];
+        calls.push(JSON.parse(payload));
+        return { steps };
+      }
+    }
   });
-  const ask = (question, context = null) => answerDialog(scope, { question, context, useAI: true }, now);
-  return { ask, scenarios };
+  const ask = (question, context = null) =>
+    answerDialog(scope, { question, context, useAI: Boolean(plans) }, now);
+  return { ask, scenarios, calls };
 }
 
 test("смена периода пересчитывает рейтинг, а просьба «по нему» оставляет конкретное блюдо", async () => {
@@ -137,4 +150,43 @@ test("запятая перед «что» не превращает оценк�
     assert.equal(answer.kind, "probability", question);
     assert.equal(answer.title, threshold);
   }
+});
+
+test("Terra выбирает отчёт или сценарий, ACORE связывает только данные из вопроса и контекста", async () => {
+  const loss = { scenario: "loss", entity: "говяжий фарш", parameter: "VALUE_A", direction: "up" };
+  const { ask, calls, scenarios } = dialog([
+    [loss],
+    [{ ...loss, entity: "previous", direction: "same" }],
+    [{ ...loss, scenario: "ingredient", parameter: "previous", entity: "previous", direction: "same" }],
+    [{ scenario: "probability", parameter: "VALUE_A" }],
+    [{ ...loss, entity: "NAME_A" }],
+    [loss],
+    [loss],
+    [loss],
+    [loss]
+  ]);
+  const start = await ask(lossQuestion);
+  const next = await ask("А на 20%?", start.context);
+  await ask("А что с себестоимостью?", next.context);
+  assert.equal(
+    (await ask("Какой шанс, что завтра выручка превысит 90,5 тысяч рублей?")).answer.title,
+    "90500"
+  );
+  await ask("Что будет с «Фарш говяжий» при росте цены на 15%?");
+  for (const bad of [
+    "Если говяжий фарш подорожает на 200 рублей?",
+    "Если говяжий фарш подорожает на -5%?",
+    "Если говяжий фарш подорожает на 501%?",
+    "Если молоко подорожает на 5%?"
+  ]) {
+    assert.match((await ask(bad)).answer.title, /уточнение/);
+  }
+  assert.deepEqual(scenarios, [
+    [ingredient, 10, "loss"],
+    [ingredient, 20, "loss"],
+    [ingredient, 20, undefined],
+    [ingredient, 15, "loss"]
+  ]);
+  assert.deepEqual(calls[1].previous, ["scenario:loss:up"]);
+  assert.doesNotMatch(JSON.stringify(calls), /\d|Фарш говяжий/);
 });

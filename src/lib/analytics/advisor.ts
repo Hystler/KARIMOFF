@@ -52,7 +52,7 @@ export function comparisonMonths(today: string) {
   return { current, previous, count };
 }
 
-function findIngredient(q: string, ingredients: IngredientOption[]): IngredientOption | { help: string } {
+export function findIngredient(q: string, ingredients: IngredientOption[]): IngredientOption | { help: string } {
   const quoted = Array.from(q.matchAll(/[«"]([^»"]+)[»"]/g), (m) => m[1]);
   const tokens = q.match(/[а-яa-z0-9]+/g) ?? [];
   const hits = ingredients
