@@ -245,6 +245,7 @@ export async function answerOwner(
       const first = candidates.at(0);
       const pair = first?.pairs[0];
       return {
+        focusKey: first?.key,
         title:
           result.comparable < 2
             ? "Пока мало данных для сравнения блюд"

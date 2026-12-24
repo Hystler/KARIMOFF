@@ -55,6 +55,20 @@ export function asksPercentage(q: string) {
   );
 }
 
+// Drop conversational filler only for short metric lookups. Explicit names,
+// filters, modifiers and compound questions must still reach the planner.
+function metricTerm(text: string) {
+  return text
+    .replace(/,/g, " ")
+    .replace(/(?:^|\s)(?:(?:за|на|в) )?period_a(?=\s|$)/, " ")
+    .replace(
+      /(?:^|\s)(?:како[йе]|какая|каков[ао]?|покажи|скажи|там|тут|получается|получился|составляет|у него|у нее|у этого блюда|по нему|по ней|по этому блюду)(?=\s|$)/g,
+      " "
+    )
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 export function followUp(q: string, last?: Reference): MeasureStep | null {
   if (!last) return null;
   const text = q
@@ -74,6 +88,7 @@ export function followUp(q: string, last?: Reference): MeasureStep | null {
       operating: "operatingMargin",
       cost: "foodCost",
       unitCost: "foodCost",
+      foodCost: "foodCost",
       returningGuests: "returningShare",
       noShows: "noShowRate"
     };
@@ -97,16 +112,24 @@ export function followUp(q: string, last?: Reference): MeasureStep | null {
       operation: last.operation ?? "value",
       base: last.base ?? "none"
     });
-  if (!["menu", "categories"].includes(table)) return null;
+  if (!["menu", "categories"].includes(table) || selected !== "focus") return null;
+  const term = metricTerm(text);
+  const cost = ["cost", "unitCost", "foodCost"].includes(field);
   const next = [
-    [/^(?:в рублях|деньгами|по валу|валовая прибыль)$/, "profit"],
-    [/^(?:с (?:одной )?порции|прибыль с порции|на порцию)$/, "unitProfit"],
+    [/^(?:фуд[ -]?кост|food[ -]?cost)(?: в процентах|(?: в)? %)?$/, "foodCost"],
+    [/^себестоимость (?:в процентах|(?:в )?%)$/, "foodCost"],
+    [/^себестоимость(?: в рублях)?$/, "cost"],
+    [/^себестоимость (?:порции|на порцию|за порцию)$/, "unitCost"],
+    [/^(?:в рублях|деньгами)$/, cost ? "cost" : field === "revenueShare" ? "revenue" : "profit"],
+    [/^(?:по валу|валовая прибыль)$/, "profit"],
+    [/^(?:с (?:одной )?порции|на порцию)$/, cost ? "unitCost" : "unitProfit"],
+    [/^прибыль с порции$/, "unitProfit"],
     [/^(?:сколько (?:его |ее )?(?:продали|порций|продано)|продажи в штуках)$/, "sold"],
-    [/^(?:выручка|какая выручка)$/, "revenue"],
-    [/^(?:себестоимость порции|какая себестоимость порции)$/, "unitCost"],
+    [/^выручка$/, "revenue"],
+    [/^маржа(?: в процентах)?$/, "margin"],
     [/^(?:вклад в валовую прибыль|доля в прибыли)$/, "profitShare"]
   ] as const;
-  const match = next.find(([pattern]) => pattern.test(text.replace(/\s+(?:за |в |на )?period_a$/, "")));
+  const match = next.find(([pattern]) => pattern.test(term));
   return match ? simpleStep(table + "." + match[1], { selection: selected }) : null;
 }
 
@@ -115,9 +138,12 @@ export function suggestions(ref?: Reference) {
   const [table, field] = ref.metric.split(".");
   const picks: string[] = [];
   if (["menu", "categories"].includes(table) && ref.key && !ref.operation) {
+    if (field === "unitProfit") picks.push("Какой фудкост?");
+    if (field === "foodCost") picks.push("А в рублях?");
     if (["profit", "unitProfit", "revenue", "sold", "cost", "unitCost"].includes(field))
       picks.push("А в процентах?");
-    if (field !== "unitProfit") picks.push("А с порции?");
+    if (field === "foodCost" || field === "cost") picks.push("Себестоимость порции?");
+    else if (field !== "unitProfit" && field !== "unitCost") picks.push("А с порции?");
     if (field !== "sold") picks.push("Сколько продали?");
   }
   if (table !== "stock") picks.push("Сравни с прошлым периодом");

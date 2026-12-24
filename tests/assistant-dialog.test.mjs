@@ -143,3 +143,21 @@ test("при ранжировании долей лидирует максима
   const { answer } = await ask("У какой позиции выше доля валовой прибыли в выручке?");
   assert.match(answer.title, /Ролл.*90%/);
 });
+
+test("валовая прибыль и уточнение маржи одного блюда используют общую таблицу только за один период", async () => {
+  const profit = simpleStep("menu.profit", { selection: "highest" });
+  const rate = simpleStep("menu.margin", { selection: "focus" });
+  const { answer } = await fixture([profit, rate]).ask("У какого блюда самый большой вал, а маржа в %?");
+  assert.match(answer.title, /Паста.*1.500/);
+  assert.equal(answer.parts, undefined);
+  assert.equal(answer.rows.filter((row) => row.label === "Выручка").length, 1);
+  assert.equal(answer.rows.find((row) => row.label === "Маржа").value, "50%");
+  assert.match(answer.rows.at(-1).label, /Лидер по проценту.*Ролл/);
+  assert.equal(answer.links.length, 1);
+  const both = await fixture([
+    { ...profit, period: "A" },
+    { ...rate, period: "B" }
+  ]).ask("Какой лидер по валу за 7 дней, а его маржа за 14 дней?");
+  assert.equal(both.answer.parts.length, 2);
+  assert.notEqual(both.answer.parts[0].links[0].href, both.answer.parts[1].links[0].href);
+});

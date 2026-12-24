@@ -18,7 +18,11 @@ export type Reference = {
   operation?: "share" | "divide" | "subtract";
   base?: string;
 };
-export type Result = { answer: AssistantAnswer; reference?: Reference };
+export type Result = {
+  answer: AssistantAnswer;
+  reference?: Reference;
+  menuValue?: { group: string; label: string; value: string; notes: string[] };
+};
 type Metric = NonNullable<ReturnType<typeof readMeasure>>;
 
 const explanation = (text: string, links?: AssistantAnswer["links"]): Result => ({
@@ -305,9 +309,12 @@ export async function calculateMeasure(
     for (const row of selected) details.push({ label: row.name, value: value(row) });
   } else if (
     (table === "menu" || table === "categories") &&
-    ["profit", "margin", "unitProfit"].includes(field)
+    ["profit", "margin", "unitProfit", "cost", "foodCost"].includes(field)
   ) {
-    for (const id of ["revenue", "cost", "sold", "margin", "profit"]) {
+    const fields = ["cost", "foodCost"].includes(field)
+      ? ["cost", "revenue", "foodCost", "sold"]
+      : ["revenue", "cost", "sold", "margin", "profit"];
+    for (const id of fields) {
       if (id !== field && first.values[id] != null && spec.measures[id])
         details.push({
           label: spec.measures[id].label,
@@ -326,6 +333,15 @@ export async function calculateMeasure(
   }
   return {
     answer: { title, body: period, rows: details, note: [...new Set(notes)].join(" "), links },
-    reference: ref
+    reference: ref,
+    menuValue:
+      single && table === "menu" && step.operation === "value"
+        ? {
+            group: JSON.stringify([first.key, span.from, span.to]),
+            label: column.label,
+            value: value(first),
+            notes
+          }
+        : undefined
   };
 }

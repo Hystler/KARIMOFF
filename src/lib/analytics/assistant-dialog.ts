@@ -83,6 +83,13 @@ function localMeasure(text: string): MeasureStep | null {
 }
 
 function summary(request: AssistantRequest, answer: AssistantAnswer, today: string): Reference | undefined {
+  if (request.kind === "menu" && answer.focusKey)
+    return {
+      metric: "menu.unitProfit",
+      key: answer.focusKey,
+      selection: "focus",
+      span: trailing(today, 28)
+    };
   if (request.kind === "margin" && answer.focusKey) {
     const field = { total: "profit", rate: "margin", unit: "unitProfit" }[request.metric];
     return {
@@ -96,6 +103,35 @@ function summary(request: AssistantRequest, answer: AssistantAnswer, today: stri
     return { metric: "finance.revenue", key: "all", selection: "all", span: trailing(today, 1) };
 }
 
+// Within one turn, keep one breakdown per dish and period. Retain independent
+// rankings, comparisons and the full set of references for later questions.
+function answerBlocks(results: Result[]) {
+  const blocks: AssistantAnswer[] = [];
+  type Breakdown = AssistantAnswer & { rows: NonNullable<AssistantAnswer["rows"]> };
+  const groups = new Map<string, { answer: Breakdown; primary: string; notes: Set<string> }>();
+  for (const { answer, menuValue, reference } of results) {
+    if (!menuValue) {
+      blocks.push(answer);
+      continue;
+    }
+    const { group, label, value, notes } = menuValue;
+    const existing = groups.get(group);
+    if (!existing || reference?.selection !== "focus") {
+      const block = { ...answer, rows: [...(answer.rows ?? [])] };
+      blocks.push(block);
+      groups.set(group, { answer: block, primary: label, notes: new Set(notes) });
+      continue;
+    }
+    const rows = existing.answer.rows;
+    for (const row of [{ label, value }, ...(answer.rows ?? [])]) {
+      if (row.label !== existing.primary && !rows.some((r) => r.label === row.label)) rows.push(row);
+    }
+    for (const note of notes) existing.notes.add(note);
+    existing.answer.note = [...existing.notes].join(" ");
+  }
+  return blocks;
+}
+
 function reply(
   results: Result[],
   previous: Reference[],
@@ -103,7 +139,7 @@ function reply(
   route?: AssistantAnswer["route"]
 ): DialogReply {
   const refs = results.flatMap((result) => (result.reference ? [result.reference] : []));
-  const answers = results.map((item) => item.answer);
+  const answers = answerBlocks(results);
   const answer =
     answers.length === 1
       ? answers[0]
