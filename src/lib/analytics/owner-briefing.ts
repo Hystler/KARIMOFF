@@ -3,6 +3,8 @@ import "server-only";
 import { people, plural } from "@/lib/reservations/model";
 import { getPostgresSql } from "@/lib/postgres/server";
 import { formatNumber, formatPercent, formatRub } from "@/lib/format";
+import { revenueProbability } from "./assistant-probability";
+import { ingredientScenario } from "./assistant-ingredient";
 import { getForecastData } from "./forecast";
 import { calculateForecast, type ForecastData } from "./forecast-math";
 import {
@@ -64,15 +66,20 @@ async function reservations(today: string, now: Date) {
   return booking;
 }
 
+export async function assistantIngredients(scope: AnalyticsScope) {
+  checkAccess(scope);
+  return getPostgresSql()<
+    IngredientOption[]
+  >`select id::text,name from public.ingredients where is_active order by name`;
+}
+
 export async function ownerBriefing(scope: AnalyticsScope, now = new Date()) {
   checkAccess(scope);
   const today = getDateKey(now);
   const [finance, booking, ingredients] = await Promise.all([
     getForecastData(scope, now),
     reservations(today, now),
-    getPostgresSql()<
-      IngredientOption[]
-    >`select id::text,name from public.ingredients where is_active order by name`
+    assistantIngredients(scope)
   ]);
   const forecast = calculateForecast(finance, finance.savedGoal);
   const yesterday = daySales(finance, addCalendarDays(today, -1));
@@ -185,29 +192,21 @@ async function compareLocations(input: ReportInput): Promise<AssistantAnswer> {
     body:
       input.range.label +
       ". Сравниваю валовую прибыль блюд на одну продажу после скидок и возвратов. Общие расходы сети между точками не распределены.",
-    rows: known
-      .slice(0, 8)
-      .map((r) => ({
-        label:
-          r.name +
-          " · " +
-          formatNumber(r.t.sales) +
-          " " +
-          plural(r.t.sales, ["продажа", "продажи", "продаж"]),
-        value: formatRub(r.perSale, 2)
-      })),
+    rows: known.slice(0, 8).map((r) => ({
+      label:
+        r.name + " · " + formatNumber(r.t.sales) + " " + plural(r.t.sales, ["продажа", "продажи", "продаж"]),
+      value: formatRub(r.perSale, 2)
+    })),
     note:
       (locations.length > known.length
         ? "Точек без сопоставимых данных — " + (locations.length - known.length) + ". "
         : "") +
       (known.some((l) => l.t.estimated > 0) ? "Есть оценочные затраты. " : "") +
       "Выручка доставки исключена.",
-    links: known
-      .slice(0, 3)
-      .map((r) => ({
-        label: "Прибыль · " + r.name,
-        href: report("", "profit", input).href + "&location=" + encodeURIComponent(r.id)
-      }))
+    links: known.slice(0, 3).map((r) => ({
+      label: "Прибыль · " + r.name,
+      href: report("", "profit", input).href + "&location=" + encodeURIComponent(r.id)
+    }))
   };
 }
 
@@ -220,6 +219,10 @@ export async function answerOwner(
   const today = getDateKey(now);
   const input = rangeInput(scope, addCalendarDays(today, -28), 28);
   switch (request.kind) {
+    case "probability":
+      return revenueProbability(scope, today, request.threshold);
+    case "ingredient":
+      return ingredientScenario(scope, request.ingredient, request.percent);
     case "profit":
       return compareProfit(scope, today);
     case "locations":
@@ -254,12 +257,10 @@ export async function answerOwner(
                   "."
                 : "Проверьте, были ли они доступны весь период.")
             : "Для отбора нужны блюда с низкой популярностью и низкой прибылью с порции."),
-        rows: candidates
-          .slice(0, 4)
-          .map((row) => ({
-            label: row.name + " · " + formatNumber(row.sold, 2) + " порц.",
-            value: formatRub(row.unitProfit, 2) + " / порц."
-          })),
+        rows: candidates.slice(0, 4).map((row) => ({
+          label: row.name + " · " + formatNumber(row.sold, 2) + " порц.",
+          value: formatRub(row.unitProfit, 2) + " / порц."
+        })),
         note:
           "Порог популярности — " +
           formatNumber(result.cutoff, 1) +
@@ -294,7 +295,7 @@ export async function answerOwner(
           links
         };
       return {
-        title: "Изменение результата за 28 дней составит " + signed(model.change),
+        title: "Результат за 28 дней изменился бы на " + signed(model.change),
         body:
           "Если изменить все цены на " +
           formatPercent(request.percent) +
@@ -304,12 +305,24 @@ export async function answerOwner(
         rows: [
           { label: "До изменения", value: rub(model.baseline.operating) },
           { label: "После изменения", value: rub(model.operating) },
+          ...(model.baseline.operating > 0
+            ? [
+                {
+                  label: "Изменение к исходному результату",
+                  value: formatPercent((model.change * 100) / model.baseline.operating, 2)
+                }
+              ]
+            : []),
           { label: "Продаж для сохранения результата", value: formatNumber(model.toMaintain) }
         ],
         note:
           "По текущей себестоимости для " +
           formatPercent(data.totals.coverage) +
           " оборота. Спрос может измениться. " +
+          (data.totals.missing ? "Позиции без себестоимости исключены. " : "") +
+          (model.baseline.operating <= 0
+            ? "Процент изменения результата не рассчитан из-за нулевой или отрицательной базы. "
+            : "") +
           (data.expenses
             ? "Ставки расходов взяты из экономики заведения."
             : "Расходы не заданы, в расчёте они равны нулю."),
@@ -397,7 +410,16 @@ export async function answerOwner(
             ? "Разница с тем же днём прошлой недели — " + signed(current.revenue - prev.revenue) + "."
             : "Для сравнения нужны данные обеих недель.",
         rows: [
-          { label: "Продаж вчера", value: formatNumber(current.sales) },
+          { label: "Выручка неделей ранее", value: prev.available ? rub(prev.revenue) : "—" },
+          ...(current.available && prev.available && prev.revenue > 0
+            ? [
+                {
+                  label: "Изменение выручки",
+                  value: formatPercent(((current.revenue - prev.revenue) * 100) / prev.revenue)
+                }
+              ]
+            : []),
+          { label: "Продаж вчера", value: current.available ? formatNumber(current.sales) : "—" },
           { label: "Продаж неделей ранее", value: prev.available ? formatNumber(prev.sales) : "—" }
         ],
         links: [{ label: "Сверить выручку", href: "/admin/analytics?period=yesterday&compare=previous_week" }]
@@ -421,7 +443,10 @@ export async function answerOwner(
               ? "До сохранённой цели по прибыли не хватает " + rub(model.goalGap) + "."
               : "По прогнозу цель достижима."),
         rows: [
-          { label: "Выручка с начала месяца", value: rub(model.actual.revenue) },
+          {
+            label: "Выручка с начала месяца",
+            value: data.days.some((d) => d.date >= data.monthStart) ? rub(model.actual.revenue) : "—"
+          },
           { label: "Прогноз выручки", value: rub(model.projectedRevenue) },
           ...(data.savedGoal !== null
             ? [
