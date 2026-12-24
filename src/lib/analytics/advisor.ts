@@ -4,7 +4,7 @@ export type AssistantRequest =
   | { kind: "profit" | "menu" | "locations" | "forecast" | "yesterday" | "hall" }
   | { kind: "margin"; metric: "total" | "unit" | "rate"; days: number }
   | { kind: "probability"; threshold: number | null }
-  | { kind: "ingredient"; ingredient: string; percent: number }
+  | { kind: "ingredient"; ingredient: string; percent: number; mode?: "loss" }
   | { kind: "price"; percent: number }
   | { kind: "stock"; horizon: number; ingredient: string };
 export type AssistantKind = AssistantRequest["kind"];
@@ -126,12 +126,43 @@ function probabilityQuestion(q: string): Interpretation {
   return { query: { kind: "probability", threshold } };
 }
 
+export type IngredientScenario = Extract<AssistantRequest, { kind: "ingredient" }>;
+
+const lossTerms =
+  /в минус(?:е|ах)?(?=[\s?!.:,]|$)|убыт(?:ок|к[а-я]*)|убыточн|отрицательн[а-я]* (?:марж|прибыл)|ниже себестоимости|себестоимость (?:будет )?(?:выше|больше) цены/;
+
+export function ingredientFollowUp(question: string, previous: IngredientScenario): Interpretation | null {
+  const q = clean(question).trim();
+  if (
+    /^(?:что |кто |какие (?:блюда|товары|позиции) )(?:тогда |при этом )?(?:(?:будут |станут |уйдут |уйдет |окажутся |продаваться )+)?(?:в минусе?|в убыток|убыточны(?:ми)?|ниже себестоимости)$/.test(
+      q
+    )
+  )
+    return { query: { ...previous, mode: "loss" } };
+  if (/^(?:покажи |как изменится |какая будет )?себестоимость(?: порции| блюд)?$/.test(q))
+    return { query: { kind: "ingredient", ingredient: previous.ingredient, percent: previous.percent } };
+  const change = q.match(
+    /^(?:если )?(?:(подорожает|подешевеет|вырастет|снизится|плюс|минус) )?(?:на )?([+-]?)\s*(\d+(?:[.,]\d+)?)\s*(?:%|процент[а-я]*)$/
+  );
+  if (!change) return null;
+  const [, word, sign, amount] = change;
+  const direction = word ? (/подешев|сниз|минус/.test(word) ? -1 : 1) : 0;
+  const explicit = sign ? (sign === "-" ? -1 : 1) : 0;
+  if (direction && explicit && direction !== explicit)
+    return { help: "Уточните направление изменения закупочной цены." };
+  const percent = Number(amount.replace(",", ".")) * (direction || explicit || Math.sign(previous.percent));
+  if (!percent || percent < -90 || percent > 500)
+    return { help: "Для закупочной цены укажите изменение от −90% до +500%." };
+  return { query: { ...previous, percent } };
+}
+
 function scenario(q: string, ingredients: IngredientOption[]): Interpretation {
   const help = {
     help: "Задайте одно изменение в процентах. Например, «Поднять цены всего меню на 7%» или «Что если фарш говяжий подорожает на 15%?»"
   };
   // Quoted ingredient names may contain their own percentages (e.g. Сливки 20%).
   const text = q.replace(/[«"][^»"]+[»"]/g, "сырьё");
+  const losses = lossTerms.test(text);
   const amounts = [...text.matchAll(/([+-]?\s*\d+(?:[.,]\d+)?)\s*(?:%|процент[а-я]*)/g)];
   if (
     amounts.length !== 1 ||
@@ -141,20 +172,26 @@ function scenario(q: string, ingredients: IngredientOption[]): Interpretation {
     )
   )
     return help;
-  if (/(?:^| )(?:не|или|и|кроме|без|вместо) |послезавтра|ровно до|до [+-]?\d/.test(text)) return help;
+  const condition = losses ? text.replace(/ и (?=что |какие |кто )/g, " ") : text;
+  if (/(?:^| )(?:не|или|и|кроме|без|вместо) |послезавтра|ровно до|до [+-]?\d/.test(condition)) return help;
   const raw = amounts[0][1].replace(/\s/g, "").replace(",", ".");
-  const down = /сниз|сниж|дешев|опуст|уменьш|упад|пада|минус|сброс|уреж/.test(text);
+  // «В минус» describes the outcome. Only «минус 10%» describes a price change.
+  const down = /сниз|сниж|дешев|опуст|уменьш|упад|пада|минус\s*[+-]?\s*\d|сброс|уреж/.test(text);
   const up = /подним|повыс|повыш|поднят|подорож|выраст|увелич|плюс|дороже/.test(text);
   if ((down && (up || raw.startsWith("+"))) || (up && raw.startsWith("-"))) return help;
   if (!down && !up && !/^[+-]/.test(raw)) return help;
   const percent = down ? -Math.abs(Number(raw)) : Number(raw);
   if (!percent || !Number.isFinite(percent)) return help;
   const allMenu = /вс[её] (?:цены|меню)|всего меню|по всему меню|на все меню|всем (?:блюд|позиц)/.test(text);
-  const ingredient = findIngredient(q, ingredients);
+  const ingredient = findIngredient(losses ? q.replace(/ и (?=что |какие |кто )/g, " ") : q, ingredients);
   const menuPrice = /(?:^|\s)цены(?=\s|$)/.test(text) && !/закуп|сырь|ингредиент|себестои/.test(text);
   if (allMenu && (/закуп|сырь|ингредиент|только|отдельн|наценк/.test(text) || !("help" in ingredient)))
     return help;
   if (allMenu || (menuPrice && !/[«"]/.test(q))) {
+    if (losses)
+      return {
+        help: "Для проверки убыточных блюд укажите, как изменится закупочная цена одного ингредиента."
+      };
     if (
       !allMenu &&
       (!/(?:^|\s)цены\s+(?:(?:на|вырастут|упадут|повысятся|снизятся)\s+)*(?:[+\-\d]|плюс|минус)/.test(text) ||
@@ -166,12 +203,23 @@ function scenario(q: string, ingredients: IngredientOption[]): Interpretation {
       return { help: "Для всего меню укажите целое изменение цен от −30% до +60%." };
     return { query: { kind: "price", percent } };
   }
-  if (/в (?:меню|зале)|прода[жт]|рознич|накрутк/.test(text)) return help;
+  if (
+    /продажн|рознич|накрутк|цен[ауы] продаж/.test(text) ||
+    (!losses && /в (?:меню|зале)|прода[жт]/.test(text))
+  )
+    return help;
   if (/цену на/.test(text) && !/закуп|ингредиент|сырь/.test(text)) return help;
   if ("help" in ingredient) return ingredient;
   if (percent < -90 || percent > 500)
     return { help: "Для закупочной цены укажите изменение от −90% до +500%." };
-  return { query: { kind: "ingredient", ingredient: ingredient.id, percent } };
+  return {
+    query: {
+      kind: "ingredient",
+      ingredient: ingredient.id,
+      percent,
+      ...(losses ? { mode: "loss" as const } : {})
+    }
+  };
 }
 
 // Keep accidental credentials out of the UI transcript as well as the provider request.

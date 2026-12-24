@@ -1,11 +1,18 @@
 import "server-only";
-import { interpretQuestion, type AssistantAnswer, type AssistantRequest } from "./advisor";
+import {
+  ingredientFollowUp,
+  interpretQuestion,
+  type IngredientScenario,
+  type AssistantAnswer,
+  type AssistantRequest
+} from "./advisor";
 import { answerOwner, assistantIngredients } from "./owner-briefing";
 import { commerce, loadCommerce } from "./assistant-commerce";
 import { operations, loadOperation } from "./assistant-operations";
 import { calculateMeasure, type Reference, type Result, type ReadDataset } from "./assistant-calculations";
 import {
   readContext,
+  conversationalText,
   remember,
   contextTags,
   asksPercentage,
@@ -82,21 +89,28 @@ function localMeasure(text: string): MeasureStep | null {
   return result ? simpleStep(result) : null;
 }
 
-function summary(request: AssistantRequest, answer: AssistantAnswer, today: string): Reference | undefined {
+function summary(
+  request: AssistantRequest,
+  answer: AssistantAnswer,
+  today: string,
+  span?: Window
+): Reference | undefined {
   if (request.kind === "menu" && answer.focusKey)
     return {
       metric: "menu.unitProfit",
       key: answer.focusKey,
       selection: "focus",
-      span: trailing(today, 28)
+      menuReport: "menu",
+      span: span ?? trailing(today, 28)
     };
-  if (request.kind === "margin" && answer.focusKey) {
+  if (request.kind === "margin") {
     const field = { total: "profit", rate: "margin", unit: "unitProfit" }[request.metric];
     return {
       metric: "menu." + field,
-      key: answer.focusKey,
+      key: answer.focusKey ?? null,
       selection: "highest",
-      span: trailing(today, request.days)
+      menuReport: request.metric,
+      span: span ?? trailing(today, request.days)
     };
   }
   if (request.kind === "yesterday")
@@ -132,8 +146,10 @@ function answerBlocks(results: Result[]) {
   return blocks;
 }
 
+type DialogResult = Result & { scenario?: IngredientScenario };
+
 function reply(
-  results: Result[],
+  results: DialogResult[],
   previous: Reference[],
   today: string,
   route?: AssistantAnswer["route"]
@@ -149,18 +165,23 @@ function reply(
           parts: answers
         };
   const next = refs[0];
+  const scenario = results.at(-1)?.scenario;
   return {
     answer: {
       ...answer,
       route,
       model: route === "openai" ? assistantModel : undefined,
-      followUps: next ? suggestions(next) : undefined
+      followUps: next
+        ? suggestions(next)
+        : scenario
+          ? [scenario.mode === "loss" ? "Как изменится себестоимость?" : "Какие позиции уйдут в минус?"]
+          : undefined
     },
     context: refs.length
       ? remember(today, [...refs, ...previous])
       : results.every((item) => !item.answer.kind)
         ? null
-        : remember(today, [])
+        : remember(today, [], scenario)
   };
 }
 
@@ -172,11 +193,15 @@ export async function answerDialog(
   if (scope.locationIds !== null || !["owner", "admin"].includes(scope.role))
     throw new Error("assistant_denied");
   const today = getDateKey(now);
-  const previous = readContext(request.context, today, catalog);
+  const { refs: previous, scenario } = readContext(request.context, today, catalog);
   const read = reader(scope);
-  const classic = async (query: AssistantRequest): Promise<Result> => {
-    const answer = await answerOwner(scope, query, now);
-    return { answer: { ...answer, kind: query.kind }, reference: summary(query, answer, today) };
+  const classic = async (query: AssistantRequest, span?: Window): Promise<DialogResult> => {
+    const answer = await answerOwner(scope, query, now, span);
+    return {
+      answer: { ...answer, kind: query.kind },
+      reference: summary(query, answer, today, span),
+      scenario: query.kind === "ingredient" && answer.rows?.length ? query : undefined
+    };
   };
   if ("calculation" in request) return reply([await classic(request.calculation)], previous, today);
 
@@ -205,14 +230,23 @@ export async function answerDialog(
     )
       ? await assistantIngredients(scope)
       : [];
-  const complete: Result[] = [];
+  const complete: DialogResult[] = [];
   const pending: string[] = [];
   let focus: Reference | undefined = previous[0];
   // Special scenarios use their existing strict parameter parsers. Everything else can be composed.
   for (const part of fragments) {
+    const lastScenario = complete.length ? complete.at(-1)?.scenario : scenario;
+    const scenarioChange =
+      lastScenario && !pending.length ? ingredientFollowUp(conversationalText(part), lastScenario) : null;
+    if (scenarioChange) {
+      complete.push(
+        "query" in scenarioChange ? await classic(scenarioChange.query) : message(scenarioChange.help)
+      );
+      continue;
+    }
     const period = extractWindows(part, today);
     const follow = followUp(period.text, focus);
-    if (!pending.length && asksPercentage(part) && !follow && !/марж/i.test(part)) {
+    if (!pending.length && asksPercentage(conversationalText(part)) && !follow && !/марж/i.test(part)) {
       complete.push(
         message(
           "Уточните, какой показатель перевести в проценты и от какой суммы считать долю. Например, «Какую долю выручки составляют списания?»"
@@ -225,35 +259,66 @@ export async function answerDialog(
         complete.push(message("Для склада доступны только текущие остатки."));
         continue;
       }
+      // A new date for a ranking must re-run the ranking. A named dish keeps its key.
+      if (follow.period === "A" && focus.menuReport && period.windows.length === 1) {
+        const query: AssistantRequest =
+          focus.menuReport === "menu"
+            ? { kind: "menu" }
+            : { kind: "margin", metric: focus.menuReport, days: 28 };
+        const ranked: DialogResult = await classic(query, period.windows[0]);
+        complete.push(ranked);
+        focus = ranked.reference;
+        continue;
+      }
       const item: Result = await calculateMeasure(
         catalog,
         read,
         follow,
         part,
         period.windows[0] ?? focus.span,
-        focus
+        focus,
+        focus.limit
       ).catch(reportUnavailable);
       complete.push(item);
       if (item.reference) focus = item.reference;
       continue;
     }
-    const local = interpretQuestion(part, ingredients, today);
+    let local = interpretQuestion(part, ingredients, today);
+    const dateWindow = !period.invalid && period.windows.length === 1 ? period.windows[0] : undefined;
+    if (dateWindow && /блюд|позиц|товар|меню|порци/i.test(part)) {
+      const withoutDates = interpretQuestion(
+        period.text.replace(/PERIOD_A/i, " ").trim(),
+        ingredients,
+        today
+      );
+      if ("query" in withoutDates && ["margin", "menu"].includes(withoutDates.query.kind))
+        local = withoutDates;
+    }
+    // Only a recognised request with its own strict input grammar may bypass
+    // the compound-report check (e.g. the subordinate clause after «шанс, что»).
     const compound =
       /(?:,\s*| и | а )(?:сколько|как|что|покаж|выруч|марж|списан|себест|фудкост|прибыл|средн|заказ|гост|брон|сравн|како|чек|отмен|прод|расход|дол[яю])/i.test(
         part
       );
     if (
       "query" in local &&
-      !compound &&
+      (!(local.query.kind === "margin" || local.query.kind === "menu") ||
+        (!period.invalid && period.windows.length <= 1)) &&
+      (!compound ||
+        local.query.kind === "probability" ||
+        (local.query.kind === "ingredient" && local.query.mode === "loss")) &&
       (!pending.length ||
         !useAI ||
         ["ingredient", "stock", "price", "probability", "forecast"].includes(local.query.kind)) &&
       (!useAI || !["profit", "locations", "yesterday"].includes(local.query.kind))
     ) {
-      const item = await classic(local.query);
+      const item = await classic(local.query, dateWindow);
       complete.push(item);
       focus = item.reference;
-    } else if ("help" in local && /(?:вероятн|шанс|подорож|подешев|если.*[%]|заказать.*до )/i.test(part)) {
+    } else if (
+      "help" in local &&
+      /(?:вероятн|шанс|подорож|подешев|если.*(?:\d\s*%|процент)|заказать.*до )/i.test(part)
+    ) {
       complete.push(message(local.help));
     } else pending.push(part);
   }

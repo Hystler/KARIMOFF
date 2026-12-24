@@ -1,42 +1,72 @@
 import { z } from "zod";
 import { readMeasure, simpleStep, type Catalog, type MeasureStep } from "./assistant-plan";
 import { validWindow } from "./assistant-periods";
+import type { IngredientScenario } from "./advisor";
 import type { Reference } from "./assistant-calculations";
 
 const state = z.strictObject({
   day: z.string().length(10),
+  scenario: z
+    .strictObject({
+      kind: z.literal("ingredient"),
+      ingredient: z.string().regex(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/),
+      percent: z.number().min(-90).max(500),
+      mode: z.literal("loss").optional()
+    })
+    .optional(),
   refs: z
     .array(
       z.strictObject({
         metric: z.string().max(80),
         key: z.string().max(240).nullable(),
         selection: z.enum(["all", "highest", "lowest", "focus", "named"]),
+        menuReport: z.enum(["menu", "total", "rate", "unit"]).optional(),
+        limit: z.number().int().min(1).max(10).optional(),
         operation: z.enum(["share", "divide", "subtract"]).optional(),
         base: z.string().max(80).optional(),
-        span: z.strictObject({ from: z.string().length(10), to: z.string().length(10) })
+        span: z.strictObject({
+          from: z.string().length(10),
+          to: z.string().length(10),
+          months: z.number().int().min(1).max(12).optional()
+        })
       })
     )
     .max(8)
 });
 
-// Remember identifiers and periods only. Never accept financial values from a client.
-export function readContext(token: string | null, day: string, catalog: Catalog): Reference[] {
-  if (!token) return [];
+// Only store report references or explicit scenario inputs. Never trust a calculated value.
+type DialogContext = { refs: Reference[]; scenario?: IngredientScenario };
+export function readContext(token: string | null, day: string, catalog: Catalog): DialogContext {
+  const empty: DialogContext = { refs: [] };
+  if (!token) return empty;
   try {
     const context = state.parse(JSON.parse(token));
-    if (context.day !== day) return [];
-    return context.refs.filter(
+    if (context.day !== day) return empty;
+    const refs = context.refs.filter(
       (ref) =>
         validWindow(ref.span, day) &&
         readMeasure(catalog, ref.metric) &&
         (ref.operation ? ref.base && readMeasure(catalog, ref.base) : ref.base === undefined)
     );
+    return { refs, scenario: refs.length ? undefined : context.scenario };
   } catch {
-    return [];
+    return empty;
   }
 }
-export function remember(day: string, refs: Reference[]) {
-  return JSON.stringify({ day, refs: refs.slice(0, 8) });
+export function remember(day: string, refs: Reference[], scenario?: IngredientScenario) {
+  return JSON.stringify({ day, refs: refs.slice(0, 8), scenario });
+}
+
+export function conversationalText(text: string) {
+  return text
+    .trim()
+    .replace(/\s+/g, " ")
+    .replace(
+      /^(?:(?:ну|и|а|ок|ok|окей|ладно|хорошо|понял[ао]?|тогда|теперь|давай|спасибо|пожалуйста)[\s,.!–—-]+)+/i,
+      ""
+    )
+    .replace(/[, ]+пожалуйста$/i, "")
+    .trim();
 }
 export function contextTags(refs: Reference[]) {
   return refs.map(
@@ -71,10 +101,9 @@ function metricTerm(text: string) {
 
 export function followUp(q: string, last?: Reference): MeasureStep | null {
   if (!last) return null;
-  const text = q
+  const text = conversationalText(q)
     .toLowerCase()
     .replaceAll("ё", "е")
-    .replace(/^(?:ну |и |а )+/, "")
     .replace(/[?!.]+$/, "")
     .trim();
   const [table, field] = last.metric.split(".");
@@ -105,13 +134,18 @@ export function followUp(q: string, last?: Reference): MeasureStep | null {
     )
   )
     return simpleStep(last.metric, { selection: selected, operation: "compare" });
-  if (/^(?:period_a|за period_a|на period_a|в period_a)$/.test(text))
+  if (/^(?:покажи |посчитай |посмотри |если )?(?:(?:за|на|в) )?period_a$/.test(text))
     return simpleStep(last.metric, {
-      selection: selected,
+      selection: last.selection === "highest" || last.selection === "lowest" ? last.selection : selected,
       period: "A",
       operation: last.operation ?? "value",
       base: last.base ?? "none"
     });
+  if (
+    selected === "focus" &&
+    /^(?:по нему|у него|по этой позиции|по этому блюду) (?:(?:за|на|в) )?period_a$/.test(text)
+  )
+    return simpleStep(last.metric, { selection: selected });
   if (!["menu", "categories"].includes(table) || selected !== "focus") return null;
   const term = metricTerm(text);
   const cost = ["cost", "unitCost", "foodCost"].includes(field);

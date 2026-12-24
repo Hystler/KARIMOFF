@@ -19,7 +19,12 @@ const calculation = z.discriminatedUnion("kind", [
   }),
   z.strictObject({ kind: z.literal("price"), percent: z.number().int().min(-30).max(60) }),
   z.strictObject({ kind: z.literal("stock"), ingredient, horizon: z.number().int().min(1).max(7) }),
-  z.strictObject({ kind: z.literal("ingredient"), ingredient, percent: z.number().min(-90).max(500) }),
+  z.strictObject({
+    kind: z.literal("ingredient"),
+    ingredient,
+    percent: z.number().min(-90).max(500),
+    mode: z.literal("loss").optional()
+  }),
   z.strictObject({
     kind: z.literal("probability"),
     threshold: z.number().positive().max(1_000_000_000).multipleOf(0.01).nullable()

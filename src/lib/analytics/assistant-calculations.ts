@@ -15,6 +15,8 @@ export type Reference = {
   key: string | null;
   selection: MeasureStep["selection"];
   span: Window;
+  menuReport?: "menu" | "total" | "rate" | "unit";
+  limit?: number;
   operation?: "share" | "divide" | "subtract";
   base?: string;
 };
@@ -212,6 +214,7 @@ export async function calculateMeasure(
     metric: step.metric,
     selection: step.selection,
     key: single ? first.key : null,
+    limit: limit > 1 && ["highest", "lowest"].includes(step.selection) ? limit : undefined,
     span
   };
   const isEstimate = priced.has(field) && selected.some((r) => r.estimated);

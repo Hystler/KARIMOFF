@@ -4,6 +4,7 @@ import { people, plural } from "@/lib/reservations/model";
 import { getPostgresSql } from "@/lib/postgres/server";
 import { formatNumber, formatPercent, formatRub } from "@/lib/format";
 import { revenueProbability } from "./assistant-probability";
+import type { Window } from "./assistant-periods";
 import { marginAnswer } from "./assistant-margin";
 import { ingredientScenario } from "./assistant-ingredient";
 import { getForecastData } from "./forecast";
@@ -37,8 +38,8 @@ const quantity = (q: number | null, unit: string) =>
     : formatNumber(q / (unit === "pcs" ? 1 : 1000), 3) +
       " " +
       (unit === "g" ? "кг" : unit === "ml" ? "л" : "шт.");
-const rangeInput = (scope: AnalyticsScope, start: string, count: number): ReportInput => {
-  const end = addCalendarDays(start, count - 1);
+const rangeInput = (scope: AnalyticsScope, start: string, daysOrEnd: number | string): ReportInput => {
+  const end = typeof daysOrEnd === "number" ? addCalendarDays(start, daysOrEnd - 1) : daysOrEnd;
   const filters = parseAnalyticsFilters({ period: "custom", from: start, to: end });
   return { filters, scope, range: getAnalyticsRange({ period: "custom", dateFrom: start, dateTo: end }) };
 };
@@ -214,17 +215,21 @@ async function compareLocations(input: ReportInput): Promise<AssistantAnswer> {
 export async function answerOwner(
   scope: AnalyticsScope,
   request: AssistantRequest,
-  now = new Date()
+  now = new Date(),
+  menuWindow?: Window
 ): Promise<AssistantAnswer> {
   checkAccess(scope);
   const today = getDateKey(now);
   const days = request.kind === "margin" ? request.days : 28;
-  const input = rangeInput(scope, addCalendarDays(today, -days), days);
+  const input =
+    menuWindow && (request.kind === "margin" || request.kind === "menu")
+      ? rangeInput(scope, menuWindow.from, menuWindow.to)
+      : rangeInput(scope, addCalendarDays(today, -days), days);
   switch (request.kind) {
     case "probability":
       return revenueProbability(scope, today, request.threshold);
     case "ingredient":
-      return ingredientScenario(scope, request.ingredient, request.percent);
+      return ingredientScenario(scope, request.ingredient, request.percent, request.mode);
     case "profit":
       return compareProfit(scope, today);
     case "locations":
