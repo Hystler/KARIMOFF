@@ -64,8 +64,10 @@ test("PG17 repairs missing pgcrypto and preserves an existing non-public extensi
       const [definition] = await migrator`select pg_get_functiondef(${signature}::regprocedure) as body`;
       assert.ok(definition.body.includes(`encode(${schema}.digest(jsonb_build_object(`));
       assert.equal(definition.body,
-        original.body.replace("encode(digest(jsonb_build_object(", `encode(${schema}.digest(jsonb_build_object(`),
-        "only qualify digest; preserve all order/payment/idempotency logic");
+        original.body
+          .replace("encode(digest(jsonb_build_object(", `encode(${schema}.digest(jsonb_build_object(`)
+          .replaceAll("location_key = 'karimoff-main' and is_default and is_active", "is_default and is_active"),
+        "runtime migrations only qualify digest and select the active default, preserving payment and idempotency logic");
       await migrator.begin(tx => tx.unsafe(migrationSql));
       const [repeat] = await migrator`select pg_get_functiondef(${signature}::regprocedure) as body`;
       assert.equal(repeat.body, definition.body, "repeat application preserves the function");
@@ -140,6 +142,7 @@ test("checkout failure logs stage/type/SQLSTATE, not error messages, SQL paramet
     },
     "@/lib/legal": { LEGAL_VERSION: "test" },
     "@/lib/order-schema": schema,
+    "@/lib/products": { getActiveProductsByIds: async ids => ids.map(id => ({ id, is_active: true, price: 499 })) },
     "@/lib/settings": { getSiteSettings: async () => ({ pickup_enabled: true }) },
     "@/lib/payments/yookassa/config": { isYooKassaCheckoutEnabled: () => true },
     "@/lib/staging-ui-mode": { isStagingUiMode: () => false, isStagingDeliveryUiEnabled: () => false,
@@ -158,7 +161,7 @@ test("checkout failure logs stage/type/SQLSTATE, not error messages, SQL paramet
   const { createOrderAction } = loadTypeScript("src/app/actions/orders.ts", imports);
   const form = new FormData();
   for (const [key, value] of Object.entries({ delivery_type: "pickup", fulfillment_mode: "asap",
-    cart: JSON.stringify([{ product_id: randomUUID(), quantity: 1 }]), receipt_email: "customer@example.test",
+    cart: JSON.stringify([{ product_id: randomUUID(), quantity: 1 }]), cart_prices: "[49900]", checkout_total: "49900", receipt_email: "customer@example.test",
     personal_data_consent: "on", offer_acceptance: "on", idempotency_key: randomUUID() })) form.set(key, value);
   assert.equal((await createOrderAction(undefined, form)).status, "error");
   assert.equal(providerCalls, 0, "no provider request after DB failure");

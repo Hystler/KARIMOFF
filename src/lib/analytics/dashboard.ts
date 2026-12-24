@@ -2,6 +2,7 @@ import "server-only";
 
 import { unstable_cache } from "next/cache";
 import { getPostgresSql } from "@/lib/postgres/server";
+import { combineHours, operatingHours, readOperatingWindow, siteOperatingWindow } from "./operating-hours";
 import { analyticsCategorySql } from "./categories";
 import { channelLabels } from "./channels";
 import { calculateMetricDelta, foodCostCoveragePercent, safeAverage } from "./metrics";
@@ -346,12 +347,27 @@ async function loadAnalyticsFilterOptions(scope: AnalyticsScope): Promise<Analyt
       ).values()
     ).sort((left, right) => left.label.localeCompare(right.label, "ru"));
 
+  const locations = unique(saleOptions.map(row => ({ value: row.location_id, label: row.location_name })));
+  // Only fetch schedules for locations already visible to this staff member.
+  const windows = await query<{ id: string | null; hours: unknown; working_hours: string | null }>(`
+    select 'order:location:' || l.id::text as id, l.metadata -> 'operating_hours' as hours,
+      s.working_hours
+    from public.site_settings s left join public.order_locations l
+      on 'order:location:' || l.id::text = any($1::text[])
+    where s.id = 'main'
+  `, [locations.map(item => item.value)]);
+  const shared = siteOperatingWindow(windows[0]?.working_hours);
+  const hoursByLocation = Object.fromEntries(locations.map(({ value }) => [
+    value, operatingHours(readOperatingWindow(windows.find(window => window.id === value)?.hours) ?? shared)
+  ]));
   return {
+    hours: locations.length ? combineHours(Object.values(hoursByLocation)) : operatingHours(shared),
+    hoursByLocation,
     hasPreviousYear: Boolean(history[0]?.has_previous_year),
     channels: unique(
       saleOptions.map((row) => ({ value: row.source, label: channelLabels[row.source] ?? row.source }))
     ),
-    locations: unique(saleOptions.map((row) => ({ value: row.location_id, label: row.location_name }))),
+    locations,
     terminals: unique(saleOptions.map((row) => ({ value: row.terminal_id, label: row.terminal_name }))),
     employees: unique(saleOptions.map((row) => ({ value: row.employee_id, label: row.employee_name }))),
     payments: unique(
@@ -760,7 +776,6 @@ async function getHeatmap(filters: AnalyticsFilters, range: AnalyticsRange, scop
       from public.canonical_analytics_sales s
       join public.analytics_sale_items i on i.sale_id = s.sale_id
       where ${where.text}
-        and extract(hour from s.analytics_at at time zone 'Europe/Moscow')::integer between 11 and 20
       group by 1, 2
       order by 1, 2
     `, where.values);
@@ -782,7 +797,6 @@ async function getHeatmap(filters: AnalyticsFilters, range: AnalyticsRange, scop
       coalesce(sum(s.items_count) filter (where s.sale_count_eligible), 0)::numeric as items
     from public.canonical_analytics_sales s
     where ${where.text}
-      and extract(hour from s.analytics_at at time zone 'Europe/Moscow')::integer between 11 and 20
     group by 1, 2
     order by 1, 2
   `, where.values);
@@ -885,8 +899,14 @@ async function loadAnalyticsDashboard(params: {
       getUpdatedAt(filters, range, scope)
     ]);
 
-  const currentKeys = buildBucketKeys(range, granularity);
-  const previousKeys = buildBucketKeys(comparisonRange, granularity);
+  const hours = options.hoursByLocation[filters.location ?? ""] ?? options.hours;
+  // Daily totals and trends must still include late checks and checks from an
+  // earlier schedule. Working-hour charts are explicitly labelled separately.
+  const timelineHours = granularity === "hour"
+    ? combineHours([hours, [...currentTimelineRows, ...previousTimelineRows].map(row => Number(row.bucket.slice(-2)))])
+    : hours;
+  const currentKeys = buildBucketKeys(range, granularity, timelineHours);
+  const previousKeys = buildBucketKeys(comparisonRange, granularity, timelineHours);
   const currentTimeline = mergeTimelineRows(currentTimelineRows, currentKeys, granularity, filters.metric);
   const previousTimeline = mergeTimelineRows(previousTimelineRows, previousKeys, granularity, filters.metric);
   const timeline: TimeSeriesPoint[] = currentTimeline.map((point, index) => ({
@@ -967,6 +987,7 @@ async function loadAnalyticsDashboard(params: {
     getFiscalOperations(filters, range, scope)
   ]);
   const intelligence = await getAnalyticsIntelligence({
+    hours,
     filters,
     range,
     comparisonRange,
@@ -1025,7 +1046,9 @@ async function loadAnalyticsDashboard(params: {
     },
     timeline,
     revenueMix,
-    heatmap,
+    operatingHours: hours,
+    hasOutsideSales: heatmap.some(cell => !hours.includes(cell.hour)),
+    heatmap: heatmap.filter(cell => hours.includes(cell.hour)),
     weekdays,
     products,
     categories,
@@ -1045,19 +1068,19 @@ async function loadAnalyticsDashboard(params: {
 
 export const getAnalyticsFilterOptions = unstable_cache(
   loadAnalyticsFilterOptions,
-  ["karimoff-analytics-filter-options-v1"],
+  ["karimoff-analytics-filter-options-v2"],
   { revalidate: 60, tags: ["karimoff-analytics"] }
 );
 
 const getCurrentDashboard = unstable_cache(
   loadAnalyticsDashboard,
-  ["karimoff-analytics-dashboard-current-v1"],
+  ["karimoff-analytics-dashboard-current-v2"],
   { revalidate: 30, tags: ["karimoff-analytics"] }
 );
 
 const getHistoricalDashboard = unstable_cache(
   loadAnalyticsDashboard,
-  ["karimoff-analytics-dashboard-history-v1"],
+  ["karimoff-analytics-dashboard-history-v2"],
   { revalidate: 300, tags: ["karimoff-analytics"] }
 );
 

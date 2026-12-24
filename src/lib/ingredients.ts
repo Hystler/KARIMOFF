@@ -34,11 +34,13 @@ export type ProductIngredientLine = {
   ingredient_unit: "g" | "ml" | "pcs";
   quantity: number;
   unit: "g" | "ml" | "pcs";
+  unit_matches: boolean;
+  recorded_unit: string;
   cost_per_unit: number;
   effective_cost_per_unit: number;
   waste_percent: number;
   gross_quantity: number;
-  line_cost: number;
+  line_cost: number | null;
   sort_order: number;
   is_removable: boolean;
   is_extra_available: boolean;
@@ -62,6 +64,7 @@ export type ProductFoodCost = {
   lines: ProductIngredientLine[];
   is_complete: boolean;
   missing_price_ingredients: string[];
+  mismatched_unit_ingredients: string[];
   food_cost: number | null;
   food_cost_percent: number | null;
   gross_profit: number | null;
@@ -105,6 +108,7 @@ export function getEffectiveIngredientCostPerUnit(costPerUnit: number, wastePerc
 }
 
 function calculateMetrics(product: Product, lines: ProductIngredientLine[]): ProductFoodCost {
+  const mismatchedUnits = [...new Set(lines.filter((line) => !line.unit_matches).map((line) => line.ingredient_name))];
   const nutrition = calculateRecipeNutrition(lines.map((line) => ({
     ingredient_id: line.ingredient_id,
     name: line.ingredient_name,
@@ -112,7 +116,7 @@ function calculateMetrics(product: Product, lines: ProductIngredientLine[]): Pro
     quantity: line.quantity,
     unit: line.unit,
     is_extra_available: line.is_extra_available,
-    nutrition_basis_quantity: line.nutrition_basis_quantity,
+    nutrition_basis_quantity: line.unit_matches ? line.nutrition_basis_quantity : 0,
     calories_kcal: line.calories_kcal,
     proteins_g: line.proteins_g,
     fats_g: line.fats_g,
@@ -125,6 +129,7 @@ function calculateMetrics(product: Product, lines: ProductIngredientLine[]): Pro
       lines,
       is_complete: false,
       missing_price_ingredients: [],
+      mismatched_unit_ingredients: mismatchedUnits,
       food_cost: null,
       food_cost_percent: null,
       gross_profit: null,
@@ -137,12 +142,13 @@ function calculateMetrics(product: Product, lines: ProductIngredientLine[]): Pro
     new Set(lines.filter((line) => line.quantity > 0 && line.cost_per_unit <= 0).map((line) => line.ingredient_name))
   );
 
-  if (missingPriceIngredients.length) {
+  if (missingPriceIngredients.length || mismatchedUnits.length) {
     return {
       product,
       lines,
       is_complete: false,
       missing_price_ingredients: missingPriceIngredients,
+      mismatched_unit_ingredients: mismatchedUnits,
       food_cost: null,
       food_cost_percent: null,
       gross_profit: null,
@@ -151,7 +157,7 @@ function calculateMetrics(product: Product, lines: ProductIngredientLine[]): Pro
     };
   }
 
-  const foodCost = lines.reduce((sum, line) => sum + line.line_cost, 0);
+  const foodCost = lines.reduce((sum, line) => sum + (line.line_cost ?? 0), 0);
   const foodCostPercent = product.price > 0 ? (foodCost / product.price) * 100 : null;
   const grossProfit = product.price - foodCost;
   const grossMarginPercent = product.price > 0 ? (grossProfit / product.price) * 100 : null;
@@ -161,6 +167,7 @@ function calculateMetrics(product: Product, lines: ProductIngredientLine[]): Pro
     lines,
     is_complete: true,
     missing_price_ingredients: [],
+    mismatched_unit_ingredients: [],
     food_cost: foodCost,
     food_cost_percent: foodCostPercent,
     gross_profit: grossProfit,
@@ -279,11 +286,13 @@ export async function getProductFoodCost(product: Product) {
         ingredient_unit: ingredient.unit,
         quantity,
         unit: normalizeUnit(line.unit),
+        unit_matches: line.unit === ingredient.unit,
+        recorded_unit: String(line.unit),
         cost_per_unit: costPerUnit,
         effective_cost_per_unit: effectiveCostPerUnit,
         waste_percent: ingredient.waste_percent,
         gross_quantity: grossQuantity,
-        line_cost: grossQuantity * costPerUnit,
+        line_cost: line.unit === ingredient.unit ? grossQuantity * costPerUnit : null,
         sort_order: Number(line.sort_order ?? 100),
         is_removable: Boolean(line.is_removable),
         is_extra_available: Boolean(line.is_extra_available),
@@ -373,11 +382,13 @@ export async function getProductsFoodCosts(products: Product[]) {
       ingredient_unit: ingredient.unit,
       quantity,
       unit: normalizeUnit(line.unit),
+      unit_matches: line.unit === ingredient.unit,
+      recorded_unit: String(line.unit),
       cost_per_unit: ingredient.cost_per_unit,
       effective_cost_per_unit: getEffectiveIngredientCostPerUnit(ingredient.cost_per_unit, ingredient.waste_percent),
       waste_percent: ingredient.waste_percent,
       gross_quantity: grossQuantity,
-      line_cost: grossQuantity * ingredient.cost_per_unit,
+      line_cost: line.unit === ingredient.unit ? grossQuantity * ingredient.cost_per_unit : null,
       sort_order: Number(line.sort_order ?? 100),
       is_removable: Boolean(line.is_removable),
       is_extra_available: Boolean(line.is_extra_available),

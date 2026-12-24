@@ -133,7 +133,7 @@ function ProductWarnings({ foodCost, product }: { foodCost?: ProductFoodCost; pr
 
 function ProductActions({ product }: { product: Product }) {
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="admin-product-actions flex flex-wrap items-center gap-2">
       <Link
         href={`/admin/products/${product.id}/edit`}
         className="inline-flex min-h-11 items-center justify-center rounded-full border border-karimoff-line px-3.5 py-2 text-xs font-bold transition hover:border-karimoff-orange hover:text-karimoff-orange"
@@ -265,9 +265,9 @@ export default async function AdminProductsPage({ searchParams }: AdminProductsP
                   const foodCost = foodCostsByProduct.get(product.id);
 
                   return { ...sortProduct(product, foodCost), content: (
-                    <article className="min-w-0 overflow-hidden rounded-lg border border-karimoff-line bg-white p-4">
-                      <div className="flex min-w-0 items-start gap-3">
-                        <div className="relative aspect-[4/3] w-20 shrink-0 overflow-hidden rounded-lg border border-karimoff-line bg-[#F4F5F6]">
+                    <article className="admin-product-mobile min-w-0 overflow-hidden rounded-lg border border-karimoff-line bg-white p-4 [overflow-wrap:anywhere]">
+                      <div className="flex min-w-0 flex-wrap items-start gap-3">
+                        <div className="relative aspect-[4/3] w-[clamp(56px,18vw,80px)] shrink-0 overflow-hidden rounded-lg border border-karimoff-line bg-[#F4F5F6]">
                           {product.image_url ? (
                             // eslint-disable-next-line @next/next/no-img-element
                             <img src={getProductImageUrl(product.image_url) ?? undefined} alt={product.name} className="h-full w-full object-cover" />
@@ -275,10 +275,10 @@ export default async function AdminProductsPage({ searchParams }: AdminProductsP
                             <span className="text-[11px] font-semibold text-karimoff-muted">нет фото</span>
                           )}
                         </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-start justify-between gap-3">
-                            <div className="min-w-0">
-                              <h2 className="text-base font-black leading-5">{product.name}</h2>
+                        <div className="min-w-0 grow basis-[8em]">
+                          <div className="flex flex-col items-start justify-between gap-2 sm:flex-row sm:gap-3">
+                            <div className="min-w-0 max-w-full">
+                              <h2 className="text-base font-black leading-5 [overflow-wrap:anywhere]">{product.name}</h2>
                               <p className="mt-1 truncate text-xs text-karimoff-muted">
                                 {product.category} · {product.slug}
                               </p>

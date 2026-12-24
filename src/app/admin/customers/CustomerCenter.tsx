@@ -35,11 +35,12 @@ type CustomerCenterProps = {
   customers: AdminCustomerListItem[];
   notConfigured: boolean;
   error: string | null;
+  loyaltyTerms?: string;
   transactions?: LoyaltyTransaction[];
   transactionsError?: string | null;
 };
 
-export function CustomerCenter({ path, query, customers, notConfigured, error, transactions = [], transactionsError }: CustomerCenterProps) {
+export function CustomerCenter({ path, query, customers, notConfigured, error, loyaltyTerms, transactions = [], transactionsError }: CustomerCenterProps) {
   const loyalty = path === "/admin/loyalty";
   const result = filterCustomerPage(customers, query);
   const current = { ...query, page: result.page };
@@ -71,9 +72,10 @@ export function CustomerCenter({ path, query, customers, notConfigured, error, t
             <div className={styles.metric}><dt>Баллов на счетах</dt><dd>{number.format(balances)}</dd></div>
           </dl>
           {loyalty ? <section className={`${styles.panel} ${styles.program}`} aria-labelledby="loyalty-program">
-            <div><h2 id="loyalty-program">Как работает программа</h2>{process.env.ACORE_DEMO === "1"
-              ? <p>В демо начисляем 5% от стоимости блюд без доставки. Примеры списаний и подарков видны в журнале.</p>
-              : <p><strong>10% от суммы покупки</strong> по базовым правилам, включая доставку. Начисление после выполненного заказа и допустимого статуса оплаты.</p>}<p><Link href="/legal/loyalty">Правила программы</Link></p></div>
+            <div><h2 id="loyalty-program">Как работает программа</h2>
+              <p>{loyaltyTerms}</p>
+              {process.env.ACORE_DEMO === "1" && <p>В журнале есть примеры начислений, списаний и подарков за прошлые периоды.</p>}
+              <p><Link href="/legal/loyalty">Правила программы</Link></p></div>
             <div><p>Гость вступает добровольно и получает QR-карту для кассы. Баллы пока можно накапливать, оплата ими ещё недоступна.</p><p>По текущим правилам баллы не сгорают. При возврате или отмене начисление корректируется в журнале.</p></div>
           </section> : null}
           <section className={styles.panel} aria-labelledby="customer-directory">

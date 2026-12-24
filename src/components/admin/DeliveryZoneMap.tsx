@@ -47,7 +47,7 @@ export function DeliveryZoneMap({ settings }: { settings: DeliveryLocationSettin
   }, [settings]);
 
   return <div className={styles.frame}>
-    <div ref={container} className={styles.map} role="region" aria-label="Карта зоны доставки: улицы, радиус и исключённая территория" />
+    <div ref={container} className={styles.map} role="region" aria-label="Карта зоны доставки" />
     {unavailable ? <p className={styles.notice} role="status">Карта улиц временно недоступна. Для сверки воспользуйтесь ссылкой на внешнюю карту.</p> : null}
   </div>;
 }

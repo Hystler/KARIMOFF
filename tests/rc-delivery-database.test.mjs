@@ -33,7 +33,9 @@ test('combined order service uses the real named PostgreSQL adapter for pickup a
         'server-only':{},'@/lib/postgres/server':adapter
       },{DATABASE_URL:dsn});
       const service=loadWithEnvironment('src/lib/order-flow/service.ts',{
-        'server-only':{},'@/lib/database/server':database,'@/lib/postgres/server':adapter,
+        'server-only':{},'@/lib/database/server':database,
+        // The outer test already owns the transaction. Use a real savepoint for each attempt.
+        '@/lib/postgres/server':{getPostgresSql:()=>({begin:fn=>tx.savepoint(fn)})},
         '@/lib/observability':{logOperationalEvent(){}}
       },{TEST_ORDER_MODE:'false'});
       await tx`update site_settings set delivery_enabled=true,delivery_coverage_enabled=true where id='main'`;
@@ -41,7 +43,7 @@ test('combined order service uses the real named PostgreSQL adapter for pickup a
       const [customer]=await tx`insert into customers(name,phone) values('Synthetic adapter guest',${`+7${String(Date.now()).slice(-10)}`}) returning id`;
       const [product]=await tx`insert into products(name,slug,category,price,is_active)
         values('Synthetic adapter meal',${randomUUID()},'Бургеры',2499,true) returning id`;
-      const [location]=await tx`select id from order_locations where is_default and is_active`;
+      const [location]=await tx`update order_locations set location_key=${`qa-${randomUUID()}`} where is_default and is_active returning id`;
       const [address]=await tx`insert into delivery_addresses(location_id,street,street_normalized,house,house_normalized,
         latitude,longitude,distance_meters,is_available,source)
         values(${location.id},'Adapter street','adapterstreet','1','1',55.909221,38.055708,0,true,'synthetic') returning id`;
@@ -53,8 +55,14 @@ test('combined order service uses the real named PostgreSQL adapter for pickup a
           personalDataGranted:true,offerAccepted:true,marketingGranted:false,documentVersion:'rc',
           sourcePath:'/rc',userAgentShort:'rc',fulfillmentMode:'asap',requestedAt:null,
           receiptEmail:'mock@example.test',requiresPayment:true};
-        const first=await service.createOrder(input);
-        const retry=await service.createOrder(input);
+        const expectedTotalKopecks = deliveryType === 'delivery' ? 269900 : 249900;
+        const [before] = await tx`select count(*) as orders from orders where customer_id=${customer.id}`;
+        await assert.rejects(service.createOrder({ ...input, expectedTotalKopecks: expectedTotalKopecks - 1 }),
+          /CHECKOUT_TOTAL_CHANGED/);
+        const [after] = await tx`select count(*) as orders from orders where customer_id=${customer.id}`;
+        assert.equal(after.orders, before.orders, "unconfirmed price must roll back the order");
+        const first=await service.createOrder({ ...input, expectedTotalKopecks });
+        const retry=await service.createOrder({ ...input, expectedTotalKopecks });
         assert.equal(first.orderId,retry.orderId);assert.equal(first.paymentId,retry.paymentId);
         assert.equal(first.total,deliveryType==='delivery'?2699:2499);
       }
@@ -75,7 +83,7 @@ test('RC PG17 runtime: delivery pricing, payment gating, immutable address and t
     await sql.begin(async tx=> {
       await tx`update site_settings set delivery_enabled=true,delivery_coverage_enabled=true where id='main'`;
       await tx`update delivery_location_settings set enabled=true,acceptance_start='00:00',acceptance_end='23:59'`;
-      const [location]=await tx`select id from order_locations where is_default and is_active`;
+      const [location]=await tx`update order_locations set location_key=${`qa-${randomUUID()}`} where is_default and is_active returning id`;
       const [address]=await tx`insert into delivery_addresses(location_id,street,street_normalized,house,house_normalized,
         latitude,longitude,distance_meters,is_available,source)
         values(${location.id},'Synthetic street','syntheticstreet','1','1',55.909221,38.055708,0,true,'synthetic') returning id`;

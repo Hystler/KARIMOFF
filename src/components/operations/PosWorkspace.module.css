@@ -1,5 +1,24 @@
 .workspace { min-width: 0; }
 .workspace :is(h1, h2, p, button, label) { overflow-wrap: anywhere; letter-spacing: 0; }
+.topBar { container: pos-top-bar / inline-size; }
+.navLink {
+  display: inline-flex;
+  min-width: 44px;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border: 1px solid rgb(255 255 255 / 15%);
+  border-radius: 0.5rem;
+  padding-inline: 11px;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+.navLink:hover { border-color: #bb9aff; color: #bb9aff; }
+.navLabel { display: none; }
+@container pos-top-bar (min-width: 48rem) {
+  .navLabel { display: inline; }
+}
 .catalog {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 168px), 1fr));

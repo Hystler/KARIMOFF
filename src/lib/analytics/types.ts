@@ -130,6 +130,8 @@ export type TimeSeriesPoint = {
 export type AnalyticsOption = { value: string; label: string };
 
 export type AnalyticsFilterOptions = {
+  hours: number[];
+  hoursByLocation: Record<string, number[]>;
   hasPreviousYear: boolean;
   channels: AnalyticsOption[];
   locations: AnalyticsOption[];
@@ -351,6 +353,8 @@ export type RevenueMixRow = {
 };
 
 export type AnalyticsDashboard = {
+  operatingHours: number[];
+  hasOutsideSales: boolean;
   filters: AnalyticsFilters;
   range: AnalyticsRange;
   comparisonRange: AnalyticsRange;

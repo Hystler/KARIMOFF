@@ -2,6 +2,7 @@ import "server-only";
 
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { cookies, headers } from "next/headers";
+import { isLocalDemoRequest } from "./demo-guest";
 import { normalizeRussianPhone } from "@/lib/phone";
 import { createDatabaseServerClient } from "@/lib/database/server";
 import { verifyPassword } from "@/lib/password-auth";
@@ -116,7 +117,7 @@ async function setSession(params: {
   cookieStore.set(ADMIN_COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: "strict",
-    secure: process.env.NODE_ENV === "production",
+    secure: process.env.NODE_ENV === "production" && !isLocalDemoRequest(process.env, headerStore.get("host")),
     path: "/",
     maxAge: SESSION_TTL_SECONDS
   });
@@ -149,7 +150,7 @@ export async function clearAdminSession() {
   cookieStore.set(ADMIN_COOKIE_NAME, "", {
     httpOnly: true,
     sameSite: "strict",
-    secure: process.env.NODE_ENV === "production",
+    secure: process.env.NODE_ENV === "production" && !isLocalDemoRequest(process.env, (await headers()).get("host")),
     path: "/",
     maxAge: 0
   });

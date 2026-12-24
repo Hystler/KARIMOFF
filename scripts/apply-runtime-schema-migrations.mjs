@@ -999,6 +999,32 @@ migrations.push({
     return Boolean(row?.ready);
   }
 });
+migrations.push({
+  name: "20261224000100_inventory_purchase_cost_and_recipe_units",
+  applied: async (sql) => {
+    const [row] = await sql`
+      select to_regprocedure('public.apply_inventory_movement_atomic(uuid,text,numeric,numeric,text,text,text,numeric,boolean)') is not null
+        and exists (select 1 from pg_trigger where tgrelid = to_regclass('public.product_ingredients')
+          and tgname = 'check_product_ingredient_unit' and tgenabled = 'O')
+        and exists (select 1 from pg_trigger where tgrelid = to_regclass('public.ingredients')
+          and tgname = 'check_ingredient_unit_change' and tgenabled = 'O') as ready
+    `;
+    return Boolean(row?.ready);
+  }
+});
+migrations.push({
+  name: "20261224000200_delivery_active_default_location",
+  applied: async (sql) => {
+    const [row] = await sql`
+      select count(distinct proname) = 3
+        and bool_and(prosrc not like '%karimoff-main%') as ready
+      from pg_proc where pronamespace = 'public'::regnamespace
+        and proname in ('create_site_order_from_whitelist',
+          'create_site_order_with_payment_from_whitelist', 'create_site_order_with_payment')
+    `;
+    return Boolean(row?.ready);
+  }
+});
 const readOnly = process.env.RUNTIME_MIGRATIONS_READ_ONLY === "true";
 if (process.env.STAGING_DATA_MODE === "fixture") {
   if (process.env.STAGING_UI_MODE !== "true") {

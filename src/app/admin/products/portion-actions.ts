@@ -1,5 +1,5 @@
 "use server";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getAdminActorHash, getCurrentStaff } from "@/lib/admin-auth";
@@ -18,6 +18,7 @@ export async function saveProductPortionsAction(data: FormData) {
     const result = await saveProductPortions(parsed.data.id, parsed.data.quantities.map((quantity, i) => ({ quantity, price: parsed.data.prices[i] })));
     await writeAuditLog({ actorType: "admin", actorRefHash: getAdminActorHash(), action: "product.portions.update", entityType: "product", entityId: parsed.data.id, metadata: result });
   } catch { error = true; }
+  if (!error) updateTag("karimoff-analytics");
   for (const path of ["/menu", "/pos", "/admin/products", "/admin/analytics", "/admin/economics"]) revalidatePath(path, "layout");
   redirect(`/admin/products/${parsed.data.id}/edit?${error ? "error=Не+удалось+сохранить+порции.+Проверьте+рецептуру+и+цены." : "saved=portions"}`);
 }

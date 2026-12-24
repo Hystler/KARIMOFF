@@ -8,8 +8,9 @@ import { isStagingUiMode } from "@/lib/staging-ui-mode";
 import { buildHallDashboard, hallForecastEnd, HALL_RECEIPT_GRACE_MINUTES, type HallReceiptLink,
   type HallRoom, type HallVisit, type HallVisitReceipts } from "./hall-model";
 import type { AnalyticsFilters, AnalyticsRange, AnalyticsScope } from "./types";
+import { readOperatingWindow, siteOperatingWindow } from "./operating-hours";
 
-type RoomRow = Omit<HallRoom, "tables"> & { tableId: number | null; tableLabel: string | null; capacity: number | null; tableActive: boolean | null };
+type RoomRow = Omit<HallRoom, "tables" | "schedule"> & { configured: unknown; shared: string | null; tableId: number | null; tableLabel: string | null; capacity: number | null; tableActive: boolean | null };
 type VisitRow = Omit<HallVisit, "startsAt" | "seatedAt" | "finishedAt" | "preorder"> & {
   startsAt: Date; seatedAt: Date | null; finishedAt: Date | null; preorder: unknown;
 };
@@ -32,6 +33,8 @@ export async function getHallDashboard({ filters, range, scope }: {
     const rows = await sql<RoomRow[]>`
       select r.id, r.name, r.location_id as "locationId", l.name as "locationName", l.timezone,
         (not r.archived and l.is_active) as active,
+        l.metadata -> 'operating_hours' as configured,
+        (select working_hours from public.site_settings where id = 'main') as shared,
         t.id as "tableId", t.label as "tableLabel", t.capacity, not t.archived as "tableActive"
       from public.dining_rooms r join public.order_locations l on l.id = r.location_id
       left join public.dining_tables t on t.room_id = r.id
@@ -40,8 +43,11 @@ export async function getHallDashboard({ filters, range, scope }: {
       order by r.id, t.id
     `;
     const grouped = new Map<string, HallRoom>();
-    for (const { id, name, locationId, locationName, timezone, active, tableId, tableLabel, capacity, tableActive } of rows) {
-      const room = grouped.get(id) ?? { id, name, locationId, locationName, timezone, active, tables: [] };
+    for (const { id, name, locationId, locationName, timezone, active, configured, shared, tableId, tableLabel, capacity, tableActive } of rows) {
+      const room: HallRoom = grouped.get(id) ?? {
+        id, name, locationId, locationName, timezone, active, tables: [],
+        schedule: readOperatingWindow(configured) ?? siteOperatingWindow(shared)
+      };
       if (tableId !== null && tableLabel !== null && capacity !== null) {
         room.tables.push({ id: tableId, label: tableLabel, capacity, active: Boolean(tableActive) });
       }

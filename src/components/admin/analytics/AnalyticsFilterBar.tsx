@@ -2,11 +2,11 @@
 
 import { CalendarDays, ChevronDown, Clock3, Filter, LoaderCircle, RotateCcw, ShoppingBag, Tags, Truck, X } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useOptimistic, useRef, useTransition } from "react";
 import { channelLabels } from "@/lib/analytics/channels";
-import { analyticsFiltersToParams } from "@/lib/analytics/filters";
+import { analyticsFiltersToParams, parseAnalyticsFilters } from "@/lib/analytics/filters";
 import { paymentMethodLabels } from "@/lib/analytics/metrics";
-import { OPERATING_HOURS, RESTAURANT_CLOSE_HOUR } from "@/lib/analytics/operating-hours";
+import { formatHour, hourEnds } from "@/lib/analytics/operating-hours";
 import type { AnalyticsFilterOptions, AnalyticsFilters } from "@/lib/analytics/types";
 import { RussianDateRangePicker } from "@/components/admin/RussianDateRangePicker";
 
@@ -37,38 +37,52 @@ type Props = {
   showSearch?: boolean;
 };
 
-export function AnalyticsFilterBar({ filters, options, showSearch = false }: Props) {
+export function AnalyticsFilterBar({ filters: applied, options, showSearch = false }: Props) {
   const pathname = usePathname();
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const [dateFrom, setDateFrom] = useState(filters.dateFrom ?? "");
-  const [dateTo, setDateTo] = useState(filters.dateTo ?? "");
-  const [search, setSearch] = useState(filters.search);
+  const [filters, showSelection] = useOptimistic(applied);
   const filtersRef = useRef<HTMLDetailsElement>(null);
+  const inFlight = useRef<URLSearchParams | null>(null);
+
+  useEffect(() => {
+    if (!pending) inFlight.current = null;
+  }, [pending, applied]);
+
+  // Another click may arrive before the server has returned the previous selection.
+  const nextParams = () => new URLSearchParams(inFlight.current ?? analyticsFiltersToParams(applied));
+  const apply = (params: URLSearchParams) => {
+    params.delete("page");
+    inFlight.current = params;
+    startTransition(() => {
+      showSelection(parseAnalyticsFilters(params));
+      router.push(`${pathname}?${params.toString()}`, { scroll: false });
+    });
+  };
 
   const navigate = (patch: Record<string, string | null>, keepFiltersOpen = false) => {
     if (filtersRef.current?.open && !keepFiltersOpen) filtersRef.current.open = false;
-    const params = analyticsFiltersToParams(filters);
+    const params = nextParams();
     for (const [key, value] of Object.entries(patch)) {
       if (!value) params.delete(key);
       else params.set(key, value);
     }
-    params.delete("page");
-    startTransition(() => router.push(`${pathname}?${params.toString()}`, { scroll: false }));
+    apply(params);
   };
 
   const toggleRepeated = (key: "category" | "weekday", value: string, maximum = 7) => {
-    const params = analyticsFiltersToParams(filters);
+    const params = nextParams();
     const current = params.getAll(key);
     const next = current.includes(value)
       ? current.filter((item) => item !== value)
       : [...current, value].slice(0, maximum);
     params.delete(key);
     for (const item of next) params.append(key, item);
-    params.delete("page");
-    startTransition(() => router.push(`${pathname}?${params.toString()}`, { scroll: false }));
+    apply(params);
   };
 
+  const hours = options.hoursByLocation[filters.location ?? ""] ?? options.hours;
+  const ends = filters.hourFrom === null ? [] : hourEnds(hours, filters.hourFrom);
   const hasDetailedFilters = Boolean(
     filters.location || filters.terminal || filters.employee || filters.payment || filters.provider || filters.categories.length ||
     filters.product || filters.weekdays.length || filters.hourFrom !== null
@@ -165,14 +179,10 @@ export function AnalyticsFilterBar({ filters, options, showSearch = false }: Pro
         {filters.period === "custom" ? (
           <div className="analytics-custom-range">
             <RussianDateRangePicker
-              key={`${dateFrom}:${dateTo}`}
-              from={dateFrom}
-              to={dateTo}
-              onApply={(from, to) => {
-                setDateFrom(from);
-                setDateTo(to);
-                navigate({ from, to });
-              }}
+              key={`${filters.dateFrom}:${filters.dateTo}`}
+              from={filters.dateFrom ?? ""}
+              to={filters.dateTo ?? ""}
+              onApply={(from, to) => navigate({ from, to })}
             />
           </div>
         ) : null}
@@ -190,7 +200,12 @@ export function AnalyticsFilterBar({ filters, options, showSearch = false }: Pro
               <strong>Фильтры</strong>
               <button type="button" aria-label="Закрыть фильтры" onClick={() => filtersRef.current?.removeAttribute("open")}><X size={19} /></button>
             </div>
-            <FilterSelect label="Точка" value={filters.location} options={options.locations} onChange={(value) => navigate({ location: value, terminal: null })} />
+            <FilterSelect label="Точка" value={filters.location} options={options.locations} onChange={(value) => {
+              const nextHours = options.hoursByLocation[value ?? ""] ?? options.hours;
+              const keepTime = filters.hourFrom !== null && filters.hourTo !== null &&
+                nextHours.includes(filters.hourFrom) && hourEnds(nextHours, filters.hourFrom).includes(filters.hourTo);
+              navigate({ location: value, terminal: null, ...(!keepTime && { hourFrom: null, hourTo: null }) });
+            }} />
             <FilterSelect label="Касса" value={filters.terminal} options={options.terminals} onChange={(value) => navigate({ terminal: value })} />
             <FilterSelect label="Сотрудник" value={filters.employee} options={options.employees} onChange={(value) => navigate({ employee: value })} />
             <FilterSelect
@@ -249,12 +264,15 @@ export function AnalyticsFilterBar({ filters, options, showSearch = false }: Pro
                   value={filters.hourFrom ?? ""}
                   onChange={(event) => {
                     const from = event.target.value;
-                    const currentTo = filters.hourTo ?? Math.min(RESTAURANT_CLOSE_HOUR, Number(from) + 1);
-                    navigate({ hourFrom: from || null, hourTo: from ? String(Math.max(Number(from) + 1, currentTo)) : null }, true);
+                    const choices = hourEnds(hours, Number(from));
+                    const end = filters.hourTo && choices.includes(filters.hourTo) ? filters.hourTo : choices[0];
+                    navigate({ hourFrom: from || null, hourTo: from ? String(end) : null }, true);
                   }}
                 >
                   <option value="">С любого</option>
-                  {OPERATING_HOURS.map((hour) => <option value={hour} key={hour}>{String(hour).padStart(2, "0")}:00</option>)}
+                  {filters.hourFrom !== null && !hours.includes(filters.hourFrom) &&
+                    <option value={filters.hourFrom}>{formatHour(filters.hourFrom)}</option>}
+                  {hours.map(hour => <option value={hour} key={hour}>{formatHour(hour)}</option>)}
                 </select>
                 <span>—</span>
                 <select
@@ -264,14 +282,13 @@ export function AnalyticsFilterBar({ filters, options, showSearch = false }: Pro
                   onChange={(event) => navigate({ hourTo: event.target.value || null }, true)}
                 >
                   <option value="">До любого</option>
-                  {Array.from(
-                    { length: RESTAURANT_CLOSE_HOUR - (filters.hourFrom ?? RESTAURANT_CLOSE_HOUR - 1) },
-                    (_, index) => (filters.hourFrom ?? RESTAURANT_CLOSE_HOUR - 1) + index + 1
-                  ).map((hour) => (
-                    <option value={hour} key={hour}>{String(hour).padStart(2, "0")}:00</option>
-                  ))}
+                  {filters.hourTo !== null && !ends.includes(filters.hourTo) &&
+                    <option value={filters.hourTo}>{formatHour(filters.hourTo)}</option>}
+                  {ends.map(hour => <option value={hour} key={hour}>{formatHour(hour)}</option>)}
                 </select>
               </div>
+              {filters.hourTo !== null && filters.hourTo > 24 &&
+                <small>Интервал через полночь. Дата и день недели определяются по чеку.</small>}
             </div>
             {hasDetailedFilters ? (
               <button
@@ -294,13 +311,15 @@ export function AnalyticsFilterBar({ filters, options, showSearch = false }: Pro
             className="analytics-search"
             onSubmit={(event) => {
               event.preventDefault();
-              navigate({ search });
+              navigate({ search: String(new FormData(event.currentTarget).get("search") ?? "").trim() });
             }}
           >
             <input
               type="search"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
+              name="search"
+              key={applied.search}
+              defaultValue={applied.search}
+              maxLength={120}
               placeholder="Чек, заказ, товар, сотрудник"
               aria-label="Поиск по продажам"
             />
@@ -329,7 +348,7 @@ export function AnalyticsFilterBar({ filters, options, showSearch = false }: Pro
           ))}
           {filters.hourFrom !== null && filters.hourTo !== null ? (
             <button type="button" onClick={() => navigate({ hourFrom: null, hourTo: null })}>
-              {String(filters.hourFrom).padStart(2, "0")}:00–{String(filters.hourTo).padStart(2, "0")}:00<X size={13} />
+              {formatHour(filters.hourFrom)}–{formatHour(filters.hourTo)}<X size={13} />
             </button>
           ) : null}
           {filters.location ? <FilterChip label={options.locations.find((item) => item.value === filters.location)?.label ?? "Точка"} onRemove={() => navigate({ location: null, terminal: null })} /> : null}

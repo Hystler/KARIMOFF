@@ -88,8 +88,11 @@ export function buildSalesWhere(
     clauses.push(`extract(isodow from ${alias}.analytics_at at time zone 'Europe/Moscow')::integer = any(${parameters.add(filters.weekdays, "::integer[]")})`);
   }
   if (filters.hourFrom !== null && filters.hourTo !== null) {
-    clauses.push(`extract(hour from ${alias}.analytics_at at time zone 'Europe/Moscow')::integer >= ${parameters.add(filters.hourFrom, "::integer")}`);
-    clauses.push(`extract(hour from ${alias}.analytics_at at time zone 'Europe/Moscow')::integer < ${parameters.add(filters.hourTo, "::integer")}`);
+    const hour = `extract(hour from ${alias}.analytics_at at time zone 'Europe/Moscow')::integer`;
+    const start = parameters.add(filters.hourFrom, "::integer");
+    const overnight = filters.hourTo > 24;
+    const end = parameters.add(overnight ? filters.hourTo - 24 : filters.hourTo, "::integer");
+    clauses.push(`(${hour} >= ${start} ${overnight ? "or" : "and"} ${hour} < ${end})`);
   }
 
   if (scope.locationIds !== null) {

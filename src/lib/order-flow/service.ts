@@ -57,6 +57,7 @@ type WebOrderInput = {
   requestedAt: string | null;
   receiptEmail: string;
   requiresPayment: boolean;
+  expectedTotalKopecks?: number;
 };
 
 type PosOrderInput = {
@@ -92,40 +93,48 @@ export async function createOrder(input: CreateOrderInput): Promise<CreateOrderR
   const isTest = process.env.TEST_ORDER_MODE === "true";
 
   if (input.source === "web") {
-    const { data, error } = await database.rpc(
-      input.requiresPayment
-        ? "create_site_order_with_payment_from_whitelist"
-        : "create_site_order_from_whitelist",
-      {
-        p_delivery_address_id: input.deliveryType === "delivery" ? input.deliveryAddressId : null,
-        p_delivery_details: input.deliveryType === "delivery" ? input.deliveryDetails : null,
-        p_comment: input.comment,
-        p_customer_id: input.customerId,
-        p_delivery_type: input.deliveryType,
-        p_document_version: input.documentVersion,
-        p_idempotency_key: input.idempotencyKey,
-        p_items: input.items,
-        p_fulfillment_mode: input.fulfillmentMode,
-        p_requested_at: input.fulfillmentMode === "scheduled" ? input.requestedAt : null,
-        p_marketing_granted: input.marketingGranted,
-        p_offer_accepted: input.offerAccepted,
-        p_personal_data_granted: input.personalDataGranted,
-        p_source_path: input.sourcePath,
-        p_user_agent_short: input.userAgentShort,
-        ...(input.requiresPayment
-          ? {
-              p_receipt_email: input.receiptEmail,
-              p_payment_idempotency_key: input.idempotencyKey
-            }
-          : { p_is_test: isTest })
+    const rpc = input.requiresPayment ? "create_site_order_with_payment_from_whitelist" : "create_site_order_from_whitelist";
+    const args = {
+      p_delivery_address_id: input.deliveryType === "delivery" ? input.deliveryAddressId : null,
+      p_delivery_details: input.deliveryType === "delivery" ? input.deliveryDetails : null,
+      p_comment: input.comment,
+      p_customer_id: input.customerId,
+      p_delivery_type: input.deliveryType,
+      p_document_version: input.documentVersion,
+      p_idempotency_key: input.idempotencyKey,
+      p_items: input.items,
+      p_fulfillment_mode: input.fulfillmentMode,
+      p_requested_at: input.fulfillmentMode === "scheduled" ? input.requestedAt : null,
+      p_marketing_granted: input.marketingGranted,
+      p_offer_accepted: input.offerAccepted,
+      p_personal_data_granted: input.personalDataGranted,
+      p_source_path: input.sourcePath,
+      p_user_agent_short: input.userAgentShort,
+      ...(input.requiresPayment
+        ? {
+            p_receipt_email: input.receiptEmail,
+            p_payment_idempotency_key: input.idempotencyKey
+          }
+        : { p_is_test: isTest })
+    };
+    const readOrder = ({ data, error }: Awaited<ReturnType<typeof database.rpc>>) => {
+      const order = firstRow(data);
+      if (error || !order?.order_id) {
+        const failure = new Error(error?.message || "Не удалось создать заказ.");
+        Object.assign(failure, { code: error?.code });
+        throw failure;
       }
-    );
-    const order = firstRow(data);
-    if (error || !order?.order_id) {
-      const failure = new Error(error?.message || "Не удалось создать заказ.");
-      Object.assign(failure, { code: error?.code });
-      throw failure;
-    }
+      return order;
+    };
+    const order = input.expectedTotalKopecks === undefined
+      ? readOrder(await database.rpc(rpc, args))
+      : await getPostgresSql().begin(async transaction => {
+        const order = readOrder(await database.rpc(rpc, args, transaction));
+        if (Math.round(Number(order.total) * 100) !== input.expectedTotalKopecks) {
+          throw new Error("CHECKOUT_TOTAL_CHANGED");
+        }
+        return order;
+      });
     const result = {
       orderId: String(order.order_id),
       total: Number(order.total ?? 0),

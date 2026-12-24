@@ -11,6 +11,7 @@ import { isYooKassaCheckoutEnabled } from "@/lib/payments/yookassa/config";
 import { safeYooKassaErrorCode } from "@/lib/payments/yookassa/errors";
 import { createYooKassaPaymentForOrder } from "@/lib/payments/yookassa/service";
 import { validateSameDayMoscowRequestedAt } from "@/lib/order-time";
+import { cartPriceReviewMessage, cartPricesMatch, resolveCartQuote, toKopecks } from "../../lib/cart-quote";
 import { getSiteSettings } from "@/lib/settings";
 import { assessDeliveryZone } from "@/lib/delivery/geo";
 import {
@@ -42,7 +43,7 @@ export async function getCheckoutContextAction() {
   let whitelistReady = false;
   try {
     const locationId = await getDefaultDeliveryLocationId();
-    whitelistReady = Boolean(locationId && await hasAvailableDeliveryAddresses(locationId));
+    whitelistReady = Boolean(locationId && deliveryConfig?.locationId === locationId && await hasAvailableDeliveryAddresses(locationId));
   } catch {
     whitelistReady = false;
   }
@@ -149,7 +150,7 @@ export async function validateDeliveryAddressAction(input: { deliveryAddressId?:
     const address = await findDeliveryAddressById(addressId, locationId);
     const config = await getDeliveryLocationSettings();
     const deliveryEnabled = stagingUiMode ? isStagingDeliveryUiEnabled() : Boolean(config?.enabled);
-    const available = Boolean(deliveryEnabled && config && address
+    const available = Boolean(deliveryEnabled && config?.locationId === locationId && address
       && isAvailableDeliveryAddress(address, addressId, locationId)
       && assessDeliveryZone({ address: [Number(address.longitude), Number(address.latitude)],
         center: config.center, radiusMeters: config.radiusMeters, excludedAreas: config.excludedAreas }).available);
@@ -262,6 +263,7 @@ export async function createOrderAction(
   }
 
   let deliveryAddressId: string | null = null;
+  let deliveryPricing: { fee: number; freeThreshold: number } | null = null;
   let deliveryDetails: {
     apartment: string;
     entrance: string;
@@ -283,13 +285,14 @@ export async function createOrderAction(
     const address = locationId
       ? await findDeliveryAddressById(parsed.data.delivery_address_id, locationId).catch(() => null)
       : null;
-    if (!locationId || !address
+    if (!locationId || config.locationId !== locationId || !address
       || !isAvailableDeliveryAddress(address, parsed.data.delivery_address_id, locationId)
       || !assessDeliveryZone({ address: [Number(address.longitude), Number(address.latitude)],
         center: config.center, radiusMeters: config.radiusMeters, excludedAreas: config.excludedAreas }).available) {
       return { status: "error", message: unavailableDeliveryAddressMessage() };
     }
     deliveryAddressId = address.id;
+    deliveryPricing = { fee: config.deliveryFee, freeThreshold: config.freeThreshold };
     deliveryDetails = {
       apartment: parsed.data.delivery_apartment,
       entrance: parsed.data.delivery_entrance,
@@ -299,18 +302,40 @@ export async function createOrderAction(
     };
   }
 
-  if (stagingUiMode) {
-    if (process.env.STAGING_DATA_MODE === "fixture") {
-      const { validateFixtureCart } = await import("@/lib/staging-fixtures");
-      const subtotal = validateFixtureCart(parsed.data.cart);
-      if (subtotal === null) return { status: "error", message: "Корзина содержит неизвестный тестовый товар или модификатор. Обновите корзину." };
-      const fee = parsed.data.delivery_type === "delivery" && subtotal < 2500 ? 200 : 0;
-      return {
-        status: "success",
-        message: `Тестовая проверка оформления завершена. Товары: ${subtotal} ₽; доставка: ${fee} ₽; итого: ${subtotal + fee} ₽. Заказ и платёж не создавались.`,
-        stagingPreview: true
-      };
+  if (stagingUiMode && process.env.STAGING_DATA_MODE === "fixture") {
+    const { validateFixtureCart } = await import("@/lib/staging-fixtures");
+    const subtotal = validateFixtureCart(parsed.data.cart);
+    if (subtotal === null) return { status: "error", message: "Корзина содержит неизвестный тестовый товар или модификатор. Обновите корзину." };
+    const fee = deliveryPricing && subtotal < deliveryPricing.freeThreshold ? deliveryPricing.fee : 0;
+    if (formData.has("checkout_total") && formData.get("checkout_total") !== String(toKopecks(subtotal + fee))) {
+      return { status: "error", priceReviewRequired: true, message: cartPriceReviewMessage };
     }
+    return {
+      status: "success",
+      message: `Тестовая проверка оформления завершена. Товары: ${subtotal} ₽; доставка: ${fee} ₽; итого: ${subtotal + fee} ₽. Заказ и платёж не создавались.`,
+      stagingPreview: true
+    };
+  }
+
+  let expectedTotalKopecks: number | undefined;
+  if (!stagingUiMode || formData.has("checkout_total")) {
+    try {
+      const { getActiveProductsByIds } = await import("@/lib/products");
+      const products = await getActiveProductsByIds(parsed.data.cart.map(line => line.product_id));
+      const { entries, prices, subtotal } = resolveCartQuote(parsed.data.cart, products);
+      if (entries.some(entry => entry.issue)) {
+        return { status: "error", priceReviewRequired: true, message: "Состав меню изменился. Проверьте блюда и добавки в корзине." };
+      }
+      const fee = deliveryPricing && subtotal < toKopecks(deliveryPricing.freeThreshold) ? toKopecks(deliveryPricing.fee) : 0;
+      expectedTotalKopecks = subtotal + fee;
+      if (!cartPricesMatch(formData.get("cart_prices"), prices) || formData.get("checkout_total") !== String(expectedTotalKopecks)) {
+        return { status: "error", priceReviewRequired: true, message: cartPriceReviewMessage };
+      }
+    } catch {
+      return { status: "error", message: "Не удалось сверить корзину с меню. Попробуйте ещё раз." };
+    }
+  }
+  if (stagingUiMode) {
     return {
       status: "success",
       message: "Тестовая проверка оформления завершена. Заказ и платёж не создавались.",
@@ -350,6 +375,7 @@ export async function createOrderAction(
         parsed.data.fulfillment_mode === "scheduled" ? parsed.data.requested_at || null : null,
       receiptEmail: parsed.data.receipt_email,
       requiresPayment: true,
+      expectedTotalKopecks,
       marketingGranted: isChecked(formData.get("marketing_consent")),
       offerAccepted: true,
       personalDataGranted: false,
@@ -369,6 +395,9 @@ export async function createOrderAction(
       paymentId: order.paymentId
     };
   } catch (error) {
+    if (error instanceof Error && error.message === "CHECKOUT_TOTAL_CHANGED") {
+      return { status: "error", priceReviewRequired: true, message: cartPriceReviewMessage };
+    }
     const failure = error as { code?: string; message?: string };
     logOperationalError("checkout.failed", {
       stage,

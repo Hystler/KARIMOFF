@@ -21,6 +21,8 @@ async function withEnv(values, run) {
   }
 }
 
+const primaryLocationId = "00000000-0000-4000-8000-000000000001";
+
 function checkoutHarness({
   staging = true,
   fixture = false,
@@ -28,7 +30,7 @@ function checkoutHarness({
   deliveryFlag = "true",
   customer = { id: randomUUID(), name: "Обычный клиент", phone: "+79990000000", birthday: null },
   settings = { delivery_enabled: false, delivery_coverage_enabled: false, pickup_enabled: true },
-  deliveryConfig = { enabled: false, center: [38.05, 55.90], radiusMeters: 3000,
+  deliveryConfig = { locationId: primaryLocationId, enabled: false, center: [38.05, 55.90], radiusMeters: 3000,
     excludedAreas: [], deliveryFee: 200, freeThreshold: 2500, etaMinutes: 60,
     acceptanceStart: "11:00", acceptanceEnd: "20:30", timezone: "Europe/Moscow" },
   address = null,
@@ -57,6 +59,7 @@ function checkoutHarness({
     },
     "@/lib/legal": { LEGAL_VERSION: "test-version" },
     "@/lib/order-schema": schema,
+    "@/lib/products": { getActiveProductsByIds: async ids => ids.map(id => ({ id, price: 350, is_active: true })) },
     "@/lib/order-flow/service": { createOrder: async () => {
       calls.order += 1;
       return { orderId: randomUUID(), paymentId: randomUUID() };
@@ -78,7 +81,7 @@ function checkoutHarness({
         calls.addressLookup.push({ id, locationId });
         return address;
       },
-      getDefaultDeliveryLocationId: async () => "00000000-0000-4000-8000-000000000001",
+      getDefaultDeliveryLocationId: async () => primaryLocationId,
       hasAvailableDeliveryAddresses: async () => whitelistReady,
       isAvailableDeliveryAddress: (row, id, locationId) => Boolean(row
         && row.id === id && row.location_id === locationId && row.is_available),
@@ -106,6 +109,7 @@ function orderForm({ deliveryType = "pickup", addressId = "", cart = [{ product_
   form.set("comment", "synthetic UI preview");
   form.set("receipt_email", "demo-checkout@invalid.example");
   form.set("idempotency_key", randomUUID());
+  form.set("cart_prices", JSON.stringify(cart.map(() => 35_000)));
   return form;
 }
 
@@ -126,7 +130,7 @@ test("fixture checkout validates cart on server and returns trusted totals witho
 });
 
 test("fixture delivery preview uses the server subtotal for the free-delivery threshold", async () => {
-  const locationId = "00000000-0000-4000-8000-000000000001";
+  const locationId = primaryLocationId;
   const addressId = randomUUID();
   for (const [subtotal, fee] of [[2499, 200], [2500, 0], [2501, 0]]) {
     const harness = checkoutHarness({ fixture: true, fixtureValidator: () => subtotal,
@@ -224,7 +228,7 @@ test("delivery UI override ignores shared availability flags but still requires 
     staging: false,
     deliveryFlag: "false",
     settings: { delivery_enabled: true, delivery_coverage_enabled: true, pickup_enabled: true },
-    deliveryConfig: { enabled: false, center: [38.05, 55.90], radiusMeters: 3000,
+    deliveryConfig: { locationId: primaryLocationId, enabled: false, center: [38.05, 55.90], radiusMeters: 3000,
       excludedAreas: [], deliveryFee: 200, freeThreshold: 2500, etaMinutes: 60,
       acceptanceStart: "11:00", acceptanceEnd: "20:30", timezone: "Europe/Moscow" },
     customer: null
@@ -240,11 +244,26 @@ test("production checkout keeps its existing order and payment path", async () =
     customer: { id: randomUUID(), name: "Клиент", phone: "+79990000000", birthday: null },
     consentState: { document_version: "test-version" }
   });
-  const result = await h.run(() => h.api.createOrderAction(undefined, orderForm()));
+  const form = orderForm();
+  form.set("checkout_total", "35000");
+  const result = await h.run(() => h.api.createOrderAction(undefined, form));
   assert.equal(result.status, "success");
   assert.ok(result.orderId);
   assert.equal(h.calls.order, 1);
   assert.equal(h.calls.payment, 1);
+});
+
+test("production requires confirmation of current catalog prices before creating an order", async () => {
+  const h = checkoutHarness({ staging: false });
+  const form = orderForm();
+  form.set("cart_prices", "[34000]");
+  form.set("checkout_total", "34000");
+  const result = await h.run(() => h.api.createOrderAction(undefined, form));
+  assert.equal(result.status, "error");
+  assert.equal(result.priceReviewRequired, true);
+  assert.equal(h.calls.consentWrite, 0);
+  assert.equal(h.calls.order, 0);
+  assert.equal(h.calls.payment, 0);
 });
 
 test("staging pickup submit returns preview before consent, order, event, or provider writes", async () => {
@@ -262,7 +281,7 @@ test("staging pickup submit returns preview before consent, order, event, or pro
 });
 
 test("staging delivery preview validates address availability and server coordinates", async () => {
-  const locationId = "00000000-0000-4000-8000-000000000001";
+  const locationId = primaryLocationId;
   const addressId = randomUUID();
   const validAddress = { id: addressId, location_id: locationId, is_available: true,
     longitude: 38.05, latitude: 55.90 };
@@ -291,8 +310,28 @@ test("staging delivery preview validates address availability and server coordin
   assert.equal(outside.calls.order, 0);
 });
 
+test("delivery refuses an address when the default location changes during checkout", async () => {
+  const addressId = randomUUID();
+  const h = checkoutHarness({
+    address: { id: addressId, location_id: primaryLocationId, is_available: true, longitude: 38.05, latitude: 55.90 },
+    deliveryConfig: { locationId: randomUUID(), enabled: true, center: [38.05, 55.90], radiusMeters: 3000,
+      excludedAreas: [], deliveryFee: 200, freeThreshold: 2500 }
+  });
+  await h.run(async () => {
+    const context = await h.api.getCheckoutContextAction();
+    assert.equal(context.settings.delivery_enabled, false);
+    const address = await h.api.validateDeliveryAddressAction({ deliveryAddressId: addressId });
+    assert.equal(address.available, false);
+    const result = await h.api.createOrderAction(undefined, orderForm({ deliveryType: "delivery", addressId }));
+    assert.equal(result.status, "error");
+  });
+  assert.equal(h.calls.zonePoints.length, 0);
+  assert.equal(h.calls.order, 0);
+  assert.equal(h.calls.payment, 0);
+});
+
 test("forged address coordinates are ignored; only the server-resolved whitelist record is checked", async () => {
-  const locationId = "00000000-0000-4000-8000-000000000001";
+  const locationId = primaryLocationId;
   const addressId = randomUUID();
   const address = { id: addressId, location_id: locationId, is_available: true,
     longitude: 38.05, latitude: 55.90 };

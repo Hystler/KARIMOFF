@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
 import {
@@ -46,10 +46,12 @@ function getReturnPath(formData: FormData, fallback = "/admin/inventory") {
 }
 
 function revalidateInventoryViews() {
+  updateTag("karimoff-analytics");
   revalidatePath("/admin");
   revalidatePath("/admin/inventory");
   revalidatePath("/admin/inventory/movements");
   revalidatePath("/admin/ingredients");
+  revalidatePath("/admin/ingredients/prices");
   revalidatePath("/admin/economics");
 }
 
@@ -104,7 +106,8 @@ export async function receiptInventoryAction(formData: FormData) {
     updateCostPerUnit: formData.get("update_cost_per_unit") === "on"
   });
 
-  redirectWithResult("/admin/inventory", result);
+  if (result.ok) revalidateInventoryViews();
+  return result;
 }
 
 export async function writeOffInventoryAction(formData: FormData) {
@@ -118,7 +121,8 @@ export async function writeOffInventoryAction(formData: FormData) {
     reason: String(formData.get("reason") || "Другое")
   });
 
-  redirectWithResult("/admin/inventory", result);
+  if (result.ok) revalidateInventoryViews();
+  return result;
 }
 
 export async function correctInventoryAction(formData: FormData) {
@@ -131,5 +135,6 @@ export async function correctInventoryAction(formData: FormData) {
     newQuantity: parsePositiveNumber(formData.get("new_quantity"))
   });
 
-  redirectWithResult("/admin/inventory", result);
+  if (result.ok) revalidateInventoryViews();
+  return result;
 }

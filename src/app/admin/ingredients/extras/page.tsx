@@ -1,13 +1,13 @@
 import { TableSort, SortHeader, SortBody } from "@/components/admin/TableSort";
-import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ChevronDown, Pencil, Plus, Save } from "lucide-react";
+import { ChevronDown, Plus } from "lucide-react";
 import { IngredientNutritionSource, IngredientNutritionValues } from "@/components/admin/IngredientNutritionDisplay";
 import { getCurrentStaff } from "@/lib/admin-auth";
 import { listExtrasCatalog } from "@/lib/extras-service";
 import { getAdminIngredients } from "@/lib/ingredients";
 import { formatNutritionUnit, getIngredientNutritionDisplay } from "@/lib/ingredient-nutrition-display";
-import { installExtrasAction, updateExtraPriceAction } from "./actions";
+import { installExtrasAction } from "./actions";
+import { ExtraPriceDrafts, ExtraPriceEditor } from "./ExtraPriceEditor";
 
 export const dynamic = "force-dynamic";
 
@@ -54,6 +54,7 @@ export default async function ExtrasPage({ searchParams }: { searchParams: Promi
 
       <section className="admin-card mt-5 overflow-hidden">
         {!extras.length ? <p className="p-8 text-karimoff-muted">Допы ещё не добавлены.</p> : (
+          <ExtraPriceDrafts>
           <TableSort searchLabel="Поиск по добавке или категории">
           <div className="relative overflow-x-auto" role="region" aria-label="Список допов" tabIndex={0}>
             <table className="admin-table min-w-[1240px] table-fixed [&_td]:!px-2 [&_td]:!py-2 [&_th]:!px-2 [&_th]:!py-2">
@@ -78,7 +79,7 @@ export default async function ExtrasPage({ searchParams }: { searchParams: Promi
                   const quantity = Number(extra.quantity);
                   const price = Number(extra.price);
                   const rawCost = Number(extra.cost) * quantity / (1 - Number(extra.waste) / 100);
-                  const cost = Number(extra.cost) > 0 && quantity > 0 && Number.isFinite(rawCost) && rawCost > 0 ? rawCost : null;
+                  const cost = ingredient?.unit === extra.unit && Number(extra.cost) > 0 && quantity > 0 && Number.isFinite(rawCost) && rawCost > 0 ? rawCost : null;
                   const foodCostPercent = cost !== null && Number.isFinite(price) && price > 0 ? cost / price * 100 : null;
                   const nutrition = getIngredientNutritionDisplay(ingredient, quantity, extra.unit);
                   const pricesDiffer = price !== Number(extra.price_max);
@@ -100,25 +101,12 @@ export default async function ExtrasPage({ searchParams }: { searchParams: Promi
                     <td><IngredientNutritionValues nutrition={nutrition.perPortion} issue={nutrition.issue ?? "Порция не задана"} /></td>
                     <td><IngredientNutritionValues nutrition={nutrition.per100g} issue={nutrition.massIssue ?? nutrition.issue} /></td>
                     <td className="text-xs leading-5 tabular-nums">
-                      <p className={cost === null ? "font-semibold text-amber-800" : "font-semibold"}>{cost === null ? "Нет закупочной цены" : rub(cost)}</p>
+                      <p className={cost === null ? "font-semibold text-amber-800" : "font-semibold"}>{cost === null ? (ingredient && ingredient.unit !== extra.unit ? "Уточните единицу" : "Нет закупочной цены") : rub(cost)}</p>
                       <p className="text-karimoff-muted">Food cost: {foodCostPercent === null ? "Нет данных" : `${foodCostPercent.toFixed(1)}%`}</p>
                     </td>
                     <td className="text-xs tabular-nums">{extra.product_count}</td>
                     <td>
-                      <form action={updateExtraPriceAction} className="flex items-center gap-1">
-                        <input type="hidden" name="ingredient_id" value={extra.ingredient_id} />
-                        <input type="hidden" name="label" value={extra.label} />
-                        <label className="min-w-0 flex-1">
-                          <span className="sr-only">Цена для гостя: {extra.label}, ₽</span>
-                          <input name="price" required inputMode="decimal" defaultValue={extra.price} className="h-10 w-full rounded-md border border-karimoff-line bg-white px-2 text-sm tabular-nums" />
-                        </label>
-                        <button type="submit" title="Сохранить цену для всех блюд" aria-label={`Сохранить цену: ${extra.label}`} className="h-10 w-10 shrink-0 rounded-md bg-karimoff-black text-white hover:bg-black/80">
-                          <Save size={16} aria-hidden="true" />
-                        </button>
-                        <Link href={`/admin/ingredients/${extra.ingredient_id}/edit`} title="Закупочная стоимость ингредиента" aria-label={`Редактировать ингредиент: ${extra.name}`} className="h-10 w-10 shrink-0 rounded-md border border-karimoff-line hover:text-karimoff-orange">
-                          <Pencil size={16} aria-hidden="true" />
-                        </Link>
-                      </form>
+                      <ExtraPriceEditor ingredientId={extra.ingredient_id} name={extra.name} label={extra.label} unit={extra.unit} price={extra.price} />
                       {pricesDiffer ? <p className="mt-1 text-xs leading-4 text-amber-800">Цены: {rub(price)}–{rub(Number(extra.price_max))}. Сохранение установит единую цену.</p> : null}
                     </td>
                   </tr> };
@@ -126,6 +114,7 @@ export default async function ExtrasPage({ searchParams }: { searchParams: Promi
             </table>
           </div>
           </TableSort>
+          </ExtraPriceDrafts>
         )}
       </section>
     </div>

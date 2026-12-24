@@ -861,15 +861,26 @@ button:not(:disabled),
   }
 
   .admin-mobile-header {
-    @apply sticky top-0 z-40 flex h-[64px] items-center gap-3 border-b border-karimoff-line bg-white/95 px-4 backdrop-blur-xl lg:hidden;
+    @apply sticky top-0 z-40 flex min-h-[64px] items-center border-b border-karimoff-line bg-white/95 backdrop-blur-xl lg:hidden;
+    gap: clamp(8px, 2.5vw, 12px);
+    padding: 8px clamp(10px, 3vw, 16px);
+  }
+
+  .admin-mobile-header > svg {
+    width: 32px;
+    height: 32px;
+  }
+
+  .admin-mobile-header p {
+    overflow-wrap: anywhere;
   }
 
   .admin-mobile-menu {
-    @apply flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-karimoff-line bg-white text-karimoff-black shadow-sm;
+    @apply flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-lg border border-karimoff-line bg-white text-karimoff-black shadow-sm;
   }
 
   .admin-mobile-theme {
-    @apply ml-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-karimoff-line bg-white text-karimoff-black shadow-sm;
+    @apply ml-auto flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-lg border border-karimoff-line bg-white text-karimoff-black shadow-sm;
   }
 
   .admin-content {
@@ -1537,7 +1548,6 @@ button:not(:disabled),
 
   .analytics-heatmap {
     display: grid;
-    grid-template-columns: 34px repeat(10, minmax(52px, 1fr));
     gap: 4px;
     min-width: 620px;
     align-items: center;
@@ -2503,10 +2513,49 @@ button:not(:disabled),
   .admin-root .analytics-drivers span { display: flex; justify-content: space-between; }
   .admin-root .analytics-panel-heading { padding: 15px; }
 }
-@media (max-width: 369px) {
+@media (max-width: 25em) and (max-width: 760px) {
+  .admin-root :is(.analytics-mix-list, .analytics-breakdown-list, .analytics-bridge, .analytics-dayparts, .analytics-calendar-wrap) { padding-inline: 15px; }
+  .admin-root .analytics-dayparts > a { grid-template-columns: minmax(0, 1fr); }
+  .admin-root .analytics-dayparts > a > div { flex-wrap: wrap; gap: 4px 10px; }
+  .admin-root .analytics-bridge > div strong { margin-left: auto; overflow-wrap: anywhere; }
+  .admin-root .analytics-calendar-grid > a { padding: 3px; }
+  .admin-root :is(.analytics-calendar-grid,.analytics-calendar-head,.analytics-calendar-scale) { gap: 4px; }
+  .admin-root .analytics-calendar-scale i { width: 20px; height: 10px; }
+  .admin-root .analytics-mix-list i { width: 10px; height: 10px; }
+  .admin-root .analytics-mix-list > div {
+    grid-template-columns: 10px minmax(0,1fr) auto;
+    gap: 4px 8px;
+  }
+  .admin-root .analytics-mix-list span {
+    grid-column: 2 / -1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .admin-root .analytics-mix-list > div > strong { grid-column: 2; overflow-wrap: anywhere; }
+  .admin-root .analytics-mix-list em { min-width: 0; }
+  .admin-root :is(.analytics-breakdown-list, .analytics-bridge) > div { flex-wrap: wrap; gap: 4px 12px; }
+  .admin-root .analytics-breakdown-list > div > div { max-width: 100%; overflow-wrap: anywhere; }
+  .admin-root .analytics-breakdown-list > div > div:last-child { margin-left: auto; }
+}
+@media (max-width: 369px) and (min-width: 16.01em) {
   .admin-root .analytics-selection-mobile, .admin-root .analytics-filter-main { grid-template-columns: minmax(0, 1fr); }
   .admin-root .analytics-filter-main .analytics-select-control > span { display: inline; }
   .admin-root .analytics-filter-main .analytics-select-control select { width: auto; }
+}
+/* A larger browser font needs enough room for the full role and filter controls. */
+@media (max-width: 16em) {
+  .admin-root .admin-mobile-header {
+    display: grid;
+    grid-template-columns: 44px 32px minmax(0, 1fr) 44px;
+    row-gap: 2px;
+  }
+  .admin-mobile-header > div { display: contents; }
+  .admin-mobile-header p:last-child { grid-column: 1 / -1; grid-row: 2; text-align: center; }
+  .admin-root :is(.analytics-selection-mobile, .analytics-filter-main) { grid-template-columns: minmax(0,1fr); }
+  .admin-root .analytics-more-filters { grid-column: 1 / -1; min-width: 0; }
+  .admin-root .analytics-more-filters summary { gap: 8px; padding-inline: 12px; }
+  .admin-root .analytics-time-filter > div { flex-wrap: wrap; }
+  .admin-root .analytics-time-filter select { min-width: 0; }
 }
 html[data-theme="dark"] .admin-root :where(.admin-heading, .analytics-panel-heading, section > header, article > header, .admin-workspace main > header, .admin-content > div > header) {
   background: transparent !important;
@@ -2595,13 +2644,34 @@ html[data-theme="dark"] .admin-root .analytics-demand-chart svg line { stroke: r
 .admin-product-nutrition {
   display: grid;
   width: fit-content;
-  min-width: 136px;
+  min-width: min(100%, 136px);
+  max-width: 100%;
+  overflow-wrap: anywhere;
   gap: 2px;
   border: 1px solid var(--admin-border);
   border-radius: 9px;
   background: var(--admin-surface-raised);
   padding: 8px 10px;
   color: var(--admin-text);
+}
+
+@media (max-width: 21em) {
+  .admin-product-mobile dl { grid-template-columns: minmax(0, 1fr); }
+  .admin-product-mobile dl > div {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 2px 8px;
+  }
+  .admin-product-mobile dd + dd {
+    width: 100%;
+    text-align: right;
+    color: var(--admin-muted);
+  }
+  .admin-product-mobile dl > div:last-child dt { display: none; }
+  .admin-product-mobile dl > div:last-child dd, .admin-product-mobile .admin-product-nutrition { width: 100%; }
+  .admin-product-mobile .admin-product-actions :is(a,button) { max-width: 100%; padding-inline: 8px; }
 }
 
 .admin-product-nutrition span {

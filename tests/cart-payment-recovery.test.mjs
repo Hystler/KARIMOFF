@@ -35,6 +35,16 @@ test("a cart modified while payment creation is in flight is not erased by the o
   assert.equal(cart.finishVerifiedCheckoutPayment(paymentId), false);
   assert.match(window.localStorage.getItem(cart.CART_STORAGE_KEY), /changed-in-flight/);
 });
+test("updated catalog prices do not retain an otherwise unchanged paid cart", () => {
+  fixture();
+  const original = { lineId: "roll:|||", quantity: 2, product: { price: 649 } };
+  window.localStorage.setItem(cart.CART_STORAGE_KEY, JSON.stringify([original]));
+  const key = cart.getOrCreateCheckoutRequestId("repriced-order");
+  window.localStorage.setItem(cart.CART_STORAGE_KEY, JSON.stringify([{ ...original, product: { price: 799 } }]));
+  cart.rememberCheckoutPayment({ cartPayload: "repriced-order", idempotencyKey: key, paymentId });
+  assert.equal(cart.finishVerifiedCheckoutPayment(paymentId), true);
+  assert.equal(window.localStorage.getItem(cart.CART_STORAGE_KEY), null);
+});
 test("lost attempt storage cannot authorize cart deletion", () => {
   const key = fixture();
   window.sessionStorage = new Storage();

@@ -1,6 +1,7 @@
 "use client";
 
 import { BRAND_NAME } from "@/lib/brand";
+import { getCartCatalogAction } from "@/app/actions/cart";
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
 import { useActionState, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -13,7 +14,9 @@ import {
 } from "@/app/actions/orders";
 import { AuthDocumentLink } from "@/components/auth/AuthDocumentLink";
 import { getDeliveryAcceptanceState } from "@/lib/delivery/hours";
-import { initialOrderActionState } from "@/lib/order-schema";
+import { initialOrderActionState, ORDER_COMMENT_LIMIT, orderCommentLimitMessage } from "@/lib/order-schema";
+import { CART_LINE_LIMIT } from "@/lib/cart-line-key";
+import { cartPriceReviewMessage, toKopecks } from "@/lib/cart-quote";
 import {
   getOrCreateCheckoutRequestId,
   rememberCheckoutPayment
@@ -90,10 +93,18 @@ function CartCustomizationSummary({ line, compact = false }: { line: CartLine; c
 }
 
 export function CartDrawer() {
-  const { clearCart, closeCart, decrement, increment, isOpen, lines, openCart, removeItem, totalPrice, checkout, repeatOrderIssues } = useCart();
+  const { applyCatalogUpdates, clearCart, closeCart, decrement, increment, isOpen, lines, openCart, removeItem, totalPrice, checkout, repeatOrderIssues } = useCart();
   const dialogRef = useRef<HTMLElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const drawerSession = useRef(0);
   const [mode, setMode] = useState<"cart" | "auth" | "checkout" | "success">("cart");
+  const [comment, setComment] = useState("");
+  const [showOrderResult, setShowOrderResult] = useState(false);
+  const [catalogRevision, setCatalogRevision] = useState(0);
+  const [catalogStatus, setCatalogStatus] = useState<{
+    payload: string; checkout: boolean; revision: number; error?: string; issues: Record<string, string>;
+  } | null>(null);
+  const [reviewPriceChange, setReviewPriceChange] = useState(false);
   const [customer, setCustomer] = useState<CustomerProfile | null>(null);
   const [deliveryType, setDeliveryType] = useState<"pickup" | "delivery">("pickup");
   const [deliveryStreetQuery, setDeliveryStreetQuery] = useState("");
@@ -130,7 +141,7 @@ export function CartDrawer() {
   const [checkoutContextError, setCheckoutContextError] = useState<string | null>(null);
   const [checkoutRequestId, setCheckoutRequestId] = useState("");
   const checkoutContextPending = useRef(false);
-  const [orderState, orderFormAction, isOrderPending] = useActionState(createOrderAction, initialOrderActionState);
+  const catalogReviewMode = mode === "checkout";
   const cartPayload = useMemo(
     () =>
       JSON.stringify(
@@ -150,9 +161,47 @@ export function CartDrawer() {
   );
   const isCheckoutDisabled = !checkoutSettings.pickup_enabled && !checkoutSettings.delivery_enabled;
   const deliveryFee = deliveryType === "delivery"
-    ? (totalPrice >= checkoutSettings.free_delivery_threshold ? 0 : checkoutSettings.delivery_fee)
+    ? (toKopecks(totalPrice) >= toKopecks(checkoutSettings.free_delivery_threshold) ? 0 : checkoutSettings.delivery_fee)
     : 0;
   const checkoutTotal = totalPrice + deliveryFee;
+  const commentTooLong = comment.length > ORDER_COMMENT_LIMIT;
+  const catalogIsCurrent = catalogStatus?.payload === cartPayload
+    && catalogStatus.checkout === catalogReviewMode && catalogStatus.revision === catalogRevision;
+  const catalogIssues = catalogIsCurrent ? catalogStatus.issues : {};
+  const catalogError = catalogIsCurrent ? catalogStatus.error : undefined;
+  const cartNeedsEditing = Object.keys(catalogIssues).length > 0;
+  const [orderState, orderFormAction, isOrderPending] = useActionState(async (previous: typeof initialOrderActionState, formData: FormData) => {
+    const session = drawerSession.current;
+    if (commentTooLong || !catalogIsCurrent || catalogError || reviewPriceChange || cartNeedsEditing) return previous;
+    const submittedRequestId = getOrCreateCheckoutRequestId(cartPayload);
+    formData.set("idempotency_key", submittedRequestId);
+    const result = await createOrderAction(previous, formData);
+    if (result.paymentConfirmationUrl) {
+      if (result.paymentId) {
+        rememberCheckoutPayment({ cartPayload, idempotencyKey: submittedRequestId, paymentId: result.paymentId });
+      }
+      window.location.assign(result.paymentConfirmationUrl);
+      return result;
+    }
+    if (session !== drawerSession.current) return initialOrderActionState;
+    if (result.status === "success") {
+      if (!result.stagingPreview) {
+        clearCart();
+        setComment("");
+      }
+      setMode("success");
+    }
+    if (result.priceReviewRequired) {
+      setCatalogStatus(null);
+      setCatalogRevision(revision => revision + 1);
+      setReviewPriceChange(true);
+      const context = await getCheckoutContextAction().catch(() => null);
+      if (session !== drawerSession.current) return initialOrderActionState;
+      if (context) setCheckoutSettings({ ...context.settings, online_payments_enabled: context.payment.enabled });
+    }
+    setShowOrderResult(true);
+    return result;
+  }, initialOrderActionState);
   const addressIsValidated = Boolean(deliveryAddressId)
     && !isCheckingDeliveryAddress
     && deliveryCheck?.available === true
@@ -185,6 +234,57 @@ export function CartDrawer() {
     setIsLoadingDeliveryHouses(false);
     setIsCheckingDeliveryAddress(false);
   }, []);
+
+  const lastCatalogCheck = useRef<{ lines: CartLine[]; checkout: boolean; revision: number } | null>(null);
+  useEffect(() => {
+    if (!isOpen || !lines.length || mode === "success") return;
+    const last = lastCatalogCheck.current;
+    if (last?.lines === lines && last.checkout === catalogReviewMode && last.revision === catalogRevision) return;
+    const session = drawerSession.current;
+    const status = { payload: cartPayload, checkout: catalogReviewMode, revision: catalogRevision };
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      if (!active) return;
+      setCatalogStatus(null);
+      try {
+        const quote = await getCartCatalogAction(JSON.parse(cartPayload));
+        if (!active) return;
+        if ("error" in quote) {
+          setCatalogStatus({ ...status, error: quote.error, issues: {} });
+          return;
+        }
+        const issues: Record<string, string> = {};
+        let changedPrices = false;
+        const nextLines = lines.map((line, index) => {
+          const { product, customization, issue } = quote.entries[index];
+          if (issue) issues[line.lineId] = issue;
+          if (!product) return line;
+          const next = { ...line, product, customization: customization ?? line.customization };
+          if (!issue && toKopecks(getCartLineUnitPrice(next)) !== toKopecks(getCartLineUnitPrice(line))) changedPrices = true;
+          return next;
+        });
+        const updated = JSON.stringify(nextLines) !== JSON.stringify(lines);
+        const checked = { lines: updated ? nextLines : lines, checkout: catalogReviewMode, revision: catalogRevision };
+        lastCatalogCheck.current = checked;
+        if (await applyCatalogUpdates(lines, nextLines) && session === drawerSession.current && lastCatalogCheck.current === checked) {
+          setCatalogStatus({ ...status, issues });
+          if (changedPrices) setReviewPriceChange(true);
+        }
+      } catch {
+        if (active) setCatalogStatus({ ...status, error: "Не удалось сверить корзину с меню. Попробуйте ещё раз.", issues: {} });
+      }
+    }, 0);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [applyCatalogUpdates, cartPayload, catalogReviewMode, catalogRevision, isOpen, lines, mode]);
+
+  useEffect(() => {
+    if (mode !== "checkout" || !catalogIsCurrent || !lines.length) return;
+    const timer = window.setTimeout(() => setCheckoutRequestId(getOrCreateCheckoutRequestId(cartPayload)), 0);
+    return () => window.clearTimeout(timer);
+  }, [cartPayload, catalogIsCurrent, lines.length, mode]);
 
   useEffect(() => {
     if (deliveryType !== "delivery" || !deliveryStreetQuery.trim() || selectedDeliveryStreet) {
@@ -235,6 +335,8 @@ export function CartDrawer() {
     checkoutContextPending.current = true;
     setIsCustomerLoading(true);
     setCheckoutContextError(null);
+    setShowOrderResult(false);
+    const session = drawerSession.current;
     let timeoutId: ReturnType<typeof setTimeout> | undefined;
 
     try {
@@ -244,6 +346,7 @@ export function CartDrawer() {
           timeoutId = setTimeout(() => reject(new Error("CHECKOUT_CONTEXT_TIMEOUT")), 10_000);
         })
       ]);
+      if (session !== drawerSession.current) return;
 
       if (!context.customer) {
         setMode("auth");
@@ -262,8 +365,10 @@ export function CartDrawer() {
       setCheckoutRequestId(getOrCreateCheckoutRequestId(cartPayload));
       setClientNow(new Date());
       setRequestedSlotIndex(0);
+      setCatalogStatus(null);
       setMode("checkout");
     } catch {
+      if (session !== drawerSession.current) return;
       setMode("cart");
       setCheckoutContextError("Не удалось открыть оформление. Проверьте соединение и попробуйте ещё раз.");
     } finally {
@@ -273,8 +378,12 @@ export function CartDrawer() {
     }
   }, [cartPayload, lines.length]);
 
-  const leaveCartForAuth = useCallback(() => {
+  const dismissDrawer = useCallback(() => {
+    drawerSession.current += 1;
+    lastCatalogCheck.current = null;
     setCheckoutContextError(null);
+    setCatalogStatus(null);
+    setShowOrderResult(false);
     setMode("cart");
     closeCart();
   }, [closeCart]);
@@ -307,8 +416,7 @@ export function CartDrawer() {
 
     function handleEscape(event: KeyboardEvent) {
       if (event.key === "Escape") {
-        setMode("cart");
-        closeCart();
+        dismissDrawer();
         return;
       }
 
@@ -344,47 +452,13 @@ export function CartDrawer() {
         window.setTimeout(() => previouslyFocused.focus({ preventScroll: true }), 0);
       }
     };
-  }, [closeCart, isOpen]);
+  }, [dismissDrawer, isOpen]);
 
   useEffect(() => {
     if (mode !== "checkout") return undefined;
     const timer = window.setInterval(() => setClientNow(new Date()), 15_000);
     return () => window.clearInterval(timer);
   }, [mode]);
-
-  useEffect(() => {
-    if (orderState.status !== "success" || !orderState.stagingPreview) return undefined;
-    // Each preview response is new even when the previous preview also succeeded.
-    const timeoutId = window.setTimeout(() => setMode("success"), 0);
-    return () => window.clearTimeout(timeoutId);
-  }, [orderState]);
-
-  useEffect(() => {
-    if (orderState.status === "success") {
-      if (orderState.stagingPreview) {
-        return undefined;
-      }
-      if (orderState.paymentConfirmationUrl) {
-        if (orderState.paymentId && checkoutRequestId) {
-          rememberCheckoutPayment({
-            cartPayload,
-            idempotencyKey: checkoutRequestId,
-            paymentId: orderState.paymentId
-          });
-        }
-        window.location.assign(orderState.paymentConfirmationUrl);
-        return undefined;
-      }
-      const timeoutId = window.setTimeout(() => {
-        clearCart();
-        setMode("success");
-      }, 0);
-
-      return () => window.clearTimeout(timeoutId);
-    }
-
-    return undefined;
-  }, [cartPayload, checkoutRequestId, clearCart, orderState.paymentConfirmationUrl, orderState.paymentId, orderState.stagingPreview, orderState.status]);
 
   if (!isOpen) {
     return null;
@@ -397,7 +471,7 @@ export function CartDrawer() {
         tabIndex={-1}
         aria-hidden="true"
         className="absolute inset-0 bg-karimoff-black/24 backdrop-blur-[2px]"
-        onClick={closeCart}
+        onClick={dismissDrawer}
       />
       <aside
         ref={dialogRef}
@@ -417,10 +491,7 @@ export function CartDrawer() {
           <button
             ref={closeButtonRef}
             type="button"
-            onClick={() => {
-              setMode("cart");
-              closeCart();
-            }}
+            onClick={dismissDrawer}
             className="flex h-10 w-10 items-center justify-center rounded-full border border-karimoff-line text-xl leading-none transition hover:border-karimoff-orange-contrast hover:text-karimoff-orange-contrast"
             aria-label="Закрыть"
           >
@@ -429,6 +500,32 @@ export function CartDrawer() {
         </div>
 
         <div className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-5">
+          {lines.length > 0 && (mode === "cart" || mode === "checkout") ? (
+            <>
+              {!catalogIsCurrent ? <p role="status" className="mb-3 text-sm text-karimoff-muted">Сверяем блюда и цены с меню…</p> : null}
+              {catalogError ? (
+                <div className="mb-3 rounded-lg border border-red-200 p-3 text-sm">
+                  <p role="alert" className="font-semibold text-red-700">{catalogError}</p>
+                  <button type="button" className="public-button-secondary mt-2 px-3" onClick={() => setCatalogRevision(revision => revision + 1)}>
+                    Проверить ещё раз
+                  </button>
+                </div>
+              ) : null}
+              {reviewPriceChange && !cartNeedsEditing ? (
+                <p role="status" className="mb-3 rounded-lg border border-karimoff-orange/30 bg-karimoff-orange/10 p-3 text-sm font-semibold">
+                  {cartPriceReviewMessage}
+                </p>
+              ) : null}
+              {mode === "checkout" && cartNeedsEditing ? (
+                <div className="mb-3 rounded-lg border border-red-200 p-3 text-sm">
+                  <p role="alert" className="font-semibold text-red-700">Доступность или состав блюд изменились.</p>
+                  <button type="button" className="public-button-secondary mt-2 px-3" onClick={() => { setMode("cart"); setShowOrderResult(false); }}>
+                    Вернуться к позициям
+                  </button>
+                </div>
+              ) : null}
+            </>
+          ) : null}
           {repeatOrderIssues.length > 0 && mode !== "success" ? (
             <div role="status" className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm leading-5 text-amber-950">
               <p className="font-bold">Не всё из прошлого заказа доступно</p>
@@ -454,7 +551,7 @@ export function CartDrawer() {
               {orderState.stagingPreview ? (
                 <button
                   type="button"
-                  onClick={() => setMode("checkout")}
+                  onClick={() => { setMode("checkout"); setShowOrderResult(false); }}
                   className="public-button-secondary mt-5 w-full"
                 >
                   Вернуться к оформлению
@@ -474,14 +571,14 @@ export function CartDrawer() {
               <div className="mt-6 grid gap-3 sm:grid-cols-2">
                 <AuthDocumentLink
                   href="/login?redirectTo=%2Fcheckout"
-                  onClick={leaveCartForAuth}
+                  onClick={dismissDrawer}
                   className="public-button-primary px-5 text-center"
                 >
                   Войти
                 </AuthDocumentLink>
                 <AuthDocumentLink
                   href="/register?redirectTo=%2Fcheckout"
-                  onClick={leaveCartForAuth}
+                  onClick={dismissDrawer}
                   className="public-button-secondary px-5 text-center"
                 >
                   Зарегистрироваться
@@ -496,6 +593,8 @@ export function CartDrawer() {
                 </p>
               ) : null}
               <input type="hidden" name="cart" value={cartPayload} />
+              <input type="hidden" name="cart_prices" value={JSON.stringify(lines.map(line => toKopecks(getCartLineUnitPrice(line))))} />
+              <input type="hidden" name="checkout_total" value={toKopecks(checkoutTotal)} />
               <input type="hidden" name="idempotency_key" value={checkoutRequestId} />
               <input type="hidden" name="fulfillment_mode" value={fulfillmentMode} />
               <input
@@ -759,15 +858,24 @@ export function CartDrawer() {
                     />
                   ) : null}
                 </div> : null}
-                <label className="mt-4 grid gap-2 text-sm font-semibold text-karimoff-muted">
-                  Комментарий
+                <div className="mt-4 grid gap-2 text-sm font-semibold text-karimoff-muted">
+                  <label htmlFor="cart-order-comment">Комментарий</label>
                   <textarea
+                    id="cart-order-comment"
                     name="comment"
+                    value={comment}
+                    onChange={event => setComment(event.target.value)}
+                    aria-describedby="cart-comment-limit"
+                    aria-invalid={commentTooLong}
                     rows={3}
                     className="public-field min-h-[96px] resize-none py-3"
                     placeholder="Пожелания к заказу"
                   />
-                </label>
+                  <span id="cart-comment-limit" className={commentTooLong ? "text-red-700" : "text-karimoff-muted"}>
+                    {commentTooLong ? <span role="alert">{orderCommentLimitMessage} </span> : null}
+                    {comment.length} / {ORDER_COMMENT_LIMIT}
+                  </span>
+                </div>
               </section>
 
               {!previewOnly && <section className="grid gap-2 border-t border-karimoff-line pt-3 text-xs">
@@ -831,8 +939,8 @@ export function CartDrawer() {
                 </div>
               </section>
 
-              {orderState.status === "error" ? (
-                <p className="text-sm font-semibold text-red-600">{orderState.message}</p>
+              {showOrderResult && orderState.status === "error" && !orderState.priceReviewRequired ? (
+                <p role="alert" className="text-sm font-semibold text-red-600">{orderState.message}</p>
               ) : null}
 
               {!previewOnly && !checkoutSettings.online_payments_enabled ? (
@@ -841,9 +949,15 @@ export function CartDrawer() {
                 </p>
               ) : null}
 
+              {reviewPriceChange && !cartNeedsEditing ? (
+                <button type="button" onClick={() => { setReviewPriceChange(false); setShowOrderResult(false); }}
+                  disabled={isOrderPending || !catalogIsCurrent || Boolean(catalogError)} className="public-button-secondary py-4">
+                  Подтвердить новую сумму · {formatPrice(checkoutTotal)} ₽
+                </button>
+              ) : null}
               <button
                 type="submit"
-                disabled={isOrderPending || !lines.length || isCheckoutDisabled || !checkoutRequestId || (!previewOnly && !checkoutSettings.online_payments_enabled) || (deliveryType === "delivery" && (!addressIsValidated || deliveryAcceptanceState !== "open"))}
+                disabled={isOrderPending || !lines.length || isCheckoutDisabled || !checkoutRequestId || commentTooLong || !catalogIsCurrent || Boolean(catalogError) || reviewPriceChange || cartNeedsEditing || (!previewOnly && !checkoutSettings.online_payments_enabled) || (deliveryType === "delivery" && (!addressIsValidated || deliveryAcceptanceState !== "open"))}
                 className="public-button-primary py-4"
               >
                 {isOrderPending
@@ -869,7 +983,8 @@ export function CartDrawer() {
                       Удалить
                     </button>
                   </div>
-                  <CartLineCustomizer line={line} />
+                  {catalogIssues[line.lineId] ? <p role="alert" className="mt-2 text-sm font-semibold text-red-700">{catalogIssues[line.lineId]}</p> : null}
+                  <CartLineCustomizer line={line} needsRepair={Boolean(catalogIssues[line.lineId])} />
                   <div className="mt-4 flex items-center justify-between gap-4">
                     <div className="inline-flex items-center rounded-full border border-karimoff-line">
                       <button
@@ -884,6 +999,8 @@ export function CartDrawer() {
                       <button
                         type="button"
                         onClick={() => increment(line.lineId)}
+                        disabled={line.quantity >= CART_LINE_LIMIT}
+                        title={line.quantity >= CART_LINE_LIMIT ? `Максимум ${CART_LINE_LIMIT} порций в позиции` : undefined}
                         className="h-11 w-11 text-lg font-bold transition hover:text-karimoff-orange-contrast"
                         aria-label="Увеличить количество"
                       >
@@ -927,7 +1044,7 @@ export function CartDrawer() {
               <button
                 type="button"
                 onClick={checkout}
-                disabled={!lines.length || isCustomerLoading}
+                disabled={!lines.length || isCustomerLoading || !catalogIsCurrent || Boolean(catalogError) || cartNeedsEditing}
                 aria-busy={isCustomerLoading}
                 className="public-button-primary py-4"
               >

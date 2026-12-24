@@ -9,9 +9,11 @@ function formatPrice(value: number) {
   return new Intl.NumberFormat("ru-RU").format(value);
 }
 
-export function CartLineCustomizer({ line }: { line: CartLine }) {
+export function CartLineCustomizer({ line, needsRepair = false }: { line: CartLine; needsRepair?: boolean }) {
   const { updateCustomization } = useCart();
   const [isOpen, setIsOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [removed, setRemoved] = useState<Set<string>>(
     new Set(line.customization.removed.map((item) => item.ingredient_id))
   );
@@ -31,7 +33,7 @@ export function CartLineCustomizer({ line }: { line: CartLine }) {
     const count = group.options.filter((option) => selectedOptions.has(option.id)).length;
     return count >= group.min_selections && count <= group.max_selections;
   });
-  const hasOptions = removableOptions.length > 0 || extraOptions.length > 0 || groups.length > 0 || Boolean(note);
+  const hasOptions = isOpen || needsRepair || removableOptions.length > 0 || extraOptions.length > 0 || groups.length > 0 || Boolean(line.customization.note);
   const customization: CartCustomization = {
     removed: removableOptions
       .filter((option) => removed.has(option.ingredient_id))
@@ -44,16 +46,24 @@ export function CartLineCustomizer({ line }: { line: CartLine }) {
         quantity: extras[option.ingredient_id],
         unit_price: option.extra_price
       })),
-    modifierOptionIds: [...selectedOptions],
+    modifierOptionIds: groups.flatMap(group => group.options.filter(option => selectedOptions.has(option.id)).map(option => option.id)),
     note
   };
   const serving = getCustomizedServing(line.product, customization);
 
   if (!hasOptions) return null;
 
-  function saveCustomization() {
-    updateCustomization(line.lineId, customization);
-    setIsOpen(false);
+  async function saveCustomization() {
+    setSaving(true);
+    setSaveError(null);
+    try {
+      await updateCustomization(line.lineId, customization);
+      setIsOpen(false);
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "Не удалось изменить состав.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   function toggleGroupOption(groupId: string, optionId: string) {
@@ -86,6 +96,7 @@ export function CartLineCustomizer({ line }: { line: CartLine }) {
             setExtras(Object.fromEntries(line.customization.extras.map(item => [item.ingredient_id, item.quantity])));
             setSelectedOptions(new Set(line.customization.modifierOptionIds));
             setNote(line.customization.note);
+            setSaveError(null);
           }
           setIsOpen(!isOpen);
         }}
@@ -247,11 +258,12 @@ export function CartLineCustomizer({ line }: { line: CartLine }) {
             />
           </label>
 
+          {saveError ? <p role="alert" className="text-sm font-semibold text-red-700">{saveError}</p> : null}
           <div className="flex gap-2">
             <button
               type="button"
               onClick={saveCustomization}
-              disabled={!groupsValid}
+              disabled={!groupsValid || saving}
               className="public-button-primary min-h-11 flex-1 px-4 py-2 text-sm"
             >
               Сохранить

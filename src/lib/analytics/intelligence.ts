@@ -7,7 +7,7 @@ import { analyticsCategorySql } from "./categories";
 import { analyticsFiltersToParams } from "./filters";
 import { buildAverageTicketFactors, buildPareto, buildRevenueBridge, detectTransparentAnomaly } from "./intelligence-math";
 import { calculateMetricDelta, safeAverage } from "./metrics";
-import { OPERATING_HOURS, RESTAURANT_CLOSE_HOUR, RESTAURANT_OPEN_HOUR } from "./operating-hours";
+import { formatHour } from "./operating-hours";
 import { addCalendarDays } from "./periods";
 import { buildItemWhere, buildSalesWhere } from "./query";
 import { getSaleFoodCostSql } from "./sale-food-cost";
@@ -27,16 +27,19 @@ import type {
 type Totals = { revenue: number; sales: number; items: number; saleRevenue: number; refunds: number };
 
 const daypartDefinitions = [
+  { key: "night", label: "Ночь", start: 0, end: 6 },
+  { key: "morning", label: "Утро", start: 6, end: 11 },
   { key: "lunch", label: "Обед", start: 11, end: 14 },
   { key: "afternoon", label: "День", start: 14, end: 17 },
-  { key: "evening", label: "Вечер", start: 17, end: 21 }
+  { key: "evening", label: "Вечер", start: 17, end: 21 },
+  { key: "late", label: "Поздний вечер", start: 21, end: 24 }
 ] as const;
 
 const daypartSchema = z.array(z.object({
   key: z.string().trim().min(1).max(40),
   label: z.string().trim().min(1).max(80),
-  start: z.number().int().min(RESTAURANT_OPEN_HOUR).max(RESTAURANT_CLOSE_HOUR - 1),
-  end: z.number().int().min(RESTAURANT_OPEN_HOUR + 1).max(RESTAURANT_CLOSE_HOUR)
+  start: z.number().int().min(0).max(23),
+  end: z.number().int().min(1).max(24)
 }).refine((part) => part.end > part.start)).min(1).max(8);
 
 const configurationSchema = z.object({
@@ -193,7 +196,8 @@ async function getHourlyDemand(
   filters: AnalyticsFilters,
   range: AnalyticsRange,
   scope: AnalyticsScope,
-  visibleCategories: string[]
+  visibleCategories: string[],
+  hours: number[]
 ): Promise<AnalyticsHourlyCategoryPoint[]> {
   const context = itemContext(filters, range, scope);
   const itemCategory = analyticsCategorySql("i");
@@ -212,11 +216,10 @@ async function getHourlyDemand(
     from public.canonical_analytics_sales s
     join public.analytics_sale_items i on i.sale_id = s.sale_id
     where ${context.text}
-      and extract(hour from s.analytics_at at time zone 'Europe/Moscow')::integer between 11 and 20
     group by 1, 2
     order by 2, 1
   `, context.values);
-  return OPERATING_HOURS.map((hour) => {
+  return hours.map((hour) => {
     const categories: AnalyticsHourlyCategoryPoint["categories"] = {};
     for (const category of visibleCategories) {
       const row = rows.find((item) => item.category === category && number(item.hour) === hour);
@@ -409,7 +412,7 @@ async function getBasketSizes(filters: AnalyticsFilters, range: AnalyticsRange, 
   });
 }
 
-async function getHourlyTotals(filters: AnalyticsFilters, range: AnalyticsRange, scope: AnalyticsScope) {
+async function getHourlyTotals(filters: AnalyticsFilters, range: AnalyticsRange, scope: AnalyticsScope, hours: number[]) {
   const context = itemContext(filters, range, scope);
   const rows = await query<{ hour: string | number; revenue: string | number; quantity: string | number; receipts: string | number }>(`
     select extract(hour from s.analytics_at at time zone 'Europe/Moscow')::integer as hour,
@@ -419,10 +422,9 @@ async function getHourlyTotals(filters: AnalyticsFilters, range: AnalyticsRange,
     from public.canonical_analytics_sales s
     join public.analytics_sale_items i on i.sale_id = s.sale_id
     where ${context.text}
-      and extract(hour from s.analytics_at at time zone 'Europe/Moscow')::integer between 11 and 20
     group by 1 order by 1
   `, context.values);
-  return OPERATING_HOURS.map((hour) => {
+  return hours.map((hour) => {
     const row = rows.find((item) => number(item.hour) === hour);
     return { hour, revenue: number(row?.revenue), quantity: number(row?.quantity), receipts: number(row?.receipts) };
   });
@@ -432,14 +434,25 @@ function buildDayparts(
   hourly: Array<{ hour: number; revenue: number; quantity: number; receipts: number }>,
   definitions: AnalyticsConfiguration["dayparts"]
 ) {
-  return definitions.map((part) => {
-    const rows = hourly.filter((row) => row.hour >= part.start && row.hour < part.end);
+  const parts: Array<AnalyticsConfiguration["dayparts"][number] & { rows: typeof hourly }> = [];
+  for (const row of hourly) {
+    const part = definitions.find(item => row.hour >= item.start && row.hour < item.end);
+    if (!part) continue;
+    let group = parts.at(-1);
+    if (!group || group.key !== part.key || group.end !== row.hour) {
+      group = { ...part, rows: [], start: row.hour, end: row.hour };
+      parts.push(group);
+    }
+    group.rows.push(row);
+    group.end = row.hour + 1;
+  }
+  return parts.map(({ key, label, start, end, rows }) => {
     const revenue = rows.reduce((sum, row) => sum + row.revenue, 0);
     const receipts = rows.reduce((sum, row) => sum + row.receipts, 0);
     return {
-      key: part.key,
-      label: part.label,
-      hours: `${String(part.start).padStart(2, "0")}:00–${String(part.end).padStart(2, "0")}:00`,
+      key: `${key}-${start}`,
+      label,
+      hours: `${formatHour(start)}–${formatHour(end)}`,
       revenue,
       receipts,
       quantity: rows.reduce((sum, row) => sum + row.quantity, 0),
@@ -594,6 +607,7 @@ function buildInsights(params: {
 }
 
 type IntelligenceParams = {
+  hours: number[];
   filters: AnalyticsFilters;
   range: AnalyticsRange;
   comparisonRange: AnalyticsRange;
@@ -610,7 +624,7 @@ async function loadAnalyticsIntelligence(params: IntelligenceParams): Promise<An
     getProductAggregates(filters, range, scope),
     getBasketPairs(filters, range, scope),
     getBasketSizes(filters, range, scope),
-    getHourlyTotals(filters, range, scope),
+    getHourlyTotals(filters, range, scope, params.hours),
     query<{ finished_at: string | null }>(`
       select max(finished_at)::text as finished_at
       from public.evotor_sync_events
@@ -621,7 +635,7 @@ async function loadAnalyticsIntelligence(params: IntelligenceParams): Promise<An
   const visibleCategories = (filters.categories.length
     ? filters.categories
     : categoryCards.filter((row) => row.id !== "__unknown__").slice(0, 5).map((row) => row.name));
-  const hourlyDemand = await getHourlyDemand(filters, range, scope, visibleCategories);
+  const hourlyDemand = await getHourlyDemand(filters, range, scope, visibleCategories, params.hours);
   const treemap = treemapFromProducts(products);
   const pareto = buildPareto(products.map((row) => ({
     key: row.key,

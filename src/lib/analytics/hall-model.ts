@@ -1,4 +1,4 @@
-import { OPERATING_HOURS } from "./operating-hours";
+import { combineHours, operatingHours, operatingSlots, type OperatingWindow } from "./operating-hours";
 import { addCalendarDays, getDateKey, getZonedParts, startOfZonedDay, zonedDateTimeToUtc } from "./periods";
 import type { AnalyticsRange } from "./types";
 
@@ -13,6 +13,7 @@ export type HallRoom = {
   locationId: string;
   locationName: string;
   timezone: string;
+  schedule: OperatingWindow;
   active: boolean;
   tables: Array<{ id: number; label: string; capacity: number; active: boolean }>;
 };
@@ -147,12 +148,14 @@ export function hallForecastEnd(now: number, timezone: string) {
   return startOfZonedDay(addCalendarDays(getDateKey(new Date(now), timezone), HALL_FORECAST_DAYS), timezone).getTime();
 }
 
-function daySlots(day: string, timezone: string): Slot[] {
+function daySlots(day: string, { timezone, schedule }: HallRoom): Slot[] {
   const [year, month, date] = day.split("-").map(Number);
   const weekday = new Date(Date.UTC(year, month - 1, date)).getUTCDay() || 7;
-  const boundary = (hour: number) => zonedDateTimeToUtc({ year, month, day: date, hour, minute: 0, second: 0 }, timezone).getTime();
-  const boundaries = [...OPERATING_HOURS, OPERATING_HOURS[OPERATING_HOURS.length - 1] + 1].map(boundary);
-  return OPERATING_HOURS.map((hour, index) => ({ weekday, hour, startsAt: boundaries[index], endsAt: boundaries[index + 1] }));
+  const boundary = (hour: number, minute: number) =>
+    zonedDateTimeToUtc({ year, month, day: date, hour, minute, second: 0 }, timezone).getTime();
+  return operatingSlots(schedule).map(({ hour, startMinute, endMinute }) => ({
+    weekday, hour, startsAt: boundary(hour, startMinute), endsAt: boundary(hour, endMinute)
+  }));
 }
 
 function overlapHours(firstStart: number, firstEnd: number, secondStart: number, secondEnd: number) {
@@ -176,48 +179,47 @@ export function buildHallDashboard({ rooms, visits, links, range, now }: {
   const inPeriod = (at: number) => at >= from && at < until;
   const roomsById = new Map(rooms.map(room => [room.id, room]));
   const activeTables = new Set(rooms.flatMap(room => room.active ? room.tables.filter(table => table.active).map(table => table.id) : []));
-  const capacityByZone = new Map<string, { seats: number; tables: number }>();
-  for (const room of rooms) {
-    const current = room.tables.filter(table => activeTables.has(table.id));
-    const capacity = capacityByZone.get(room.timezone) ?? { seats: 0, tables: 0 };
-    capacity.seats += current.reduce((sum, table) => sum + table.capacity, 0);
-    capacity.tables += current.length;
-    capacityByZone.set(room.timezone, capacity);
-  }
-  const activeRoomIds = new Set(rooms.filter(room => room.tables.some(table => activeTables.has(table.id))).map(room => room.id));
-  const currentSeats = [...capacityByZone.values()].reduce((sum, capacity) => sum + capacity.seats, 0);
-  const heatmap = Array.from({ length: 7 }, (_, index) => OPERATING_HOURS.map(hour => ({
+  const activeRooms = rooms.filter(room => room.tables.some(table => activeTables.has(table.id)));
+  const activeRoomIds = new Set(activeRooms.map(room => room.id));
+  const hours = combineHours(rooms.map(room => operatingHours(room.schedule)));
+  const heatmap = Array.from({ length: 7 }, (_, index) => hours.map(hour => ({
     weekday: index + 1, hour, visits: 0, guestHours: 0, availableSeatHours: 0, fill: null as number | null
   }))).flat();
   const cells = new Map(heatmap.map(cell => [`${cell.weekday}:${cell.hour}`, cell]));
   const cachedSlots = new Map<string, Slot[]>();
-  function slotsFor(day: string, timezone: string) {
-    const key = `${timezone}:${day}`;
+  function slotsFor(day: string, room: HallRoom) {
+    const key = `${room.timezone}:${room.schedule.from}-${room.schedule.to}:${day}`;
     let slots = cachedSlots.get(key);
     if (!slots) {
-      slots = daySlots(day, timezone);
+      slots = daySlots(day, room);
       cachedSlots.set(key, slots);
     }
     return slots;
   }
-  function eachSlot(start: number, end: number, timezone: string, handle: (cell: HallHeatmapCell, hours: number) => void) {
+  function eachSlot(start: number, end: number, room: HallRoom, handle: (cell: HallHeatmapCell, hours: number) => void) {
     if (end <= start) return;
-    const lastDay = getDateKey(new Date(end - 1), timezone);
-    for (let day = getDateKey(new Date(start), timezone); day <= lastDay; day = addCalendarDays(day, 1)) {
-      for (const slot of slotsFor(day, timezone)) {
+    const lastDay = getDateKey(new Date(end - 1), room.timezone);
+    for (let day = getDateKey(new Date(start), room.timezone); day <= lastDay; day = addCalendarDays(day, 1)) {
+      for (const slot of slotsFor(day, room)) {
         const hours = overlapHours(start, end, slot.startsAt, slot.endsAt);
         if (hours > 0) handle(cells.get(`${slot.weekday}:${slot.hour}`)!, hours);
       }
     }
   }
 
-  let tableHours = 0;
-  for (const [timezone, capacity] of capacityByZone) {
-    if (!capacity.seats) continue;
-    eachSlot(from, until, timezone, (cell, hours) => {
-      cell.availableSeatHours += hours * capacity.seats;
-      tableHours += hours * capacity.tables;
+  let currentSeats = 0;
+  let tableDays = 0;
+  for (const room of activeRooms) {
+    const tables = room.tables.filter(table => activeTables.has(table.id));
+    const seats = tables.reduce((sum, table) => sum + table.capacity, 0);
+    currentSeats += seats;
+    const dailyMinutes = operatingSlots(room.schedule).reduce((sum, slot) => sum + slot.endMinute - slot.startMinute, 0);
+    let openHours = 0;
+    eachSlot(from, until, room, (cell, hours) => {
+      cell.availableSeatHours += hours * seats;
+      openHours += hours;
     });
+    tableDays += tables.length * openHours * 60 / dailyMinutes;
   }
 
   const linksByVisit = new Map<string, HallReceiptLink[]>();
@@ -230,7 +232,7 @@ export function buildHallDashboard({ rooms, visits, links, range, now }: {
   const forecastDays = new Map<string, HallDashboard["forecast"][number]>();
   const forecastEnds = new Map<string, number>();
   const dishStats = new Map<string, HallDashboard["forecastDishes"][number]>();
-  for (const timezone of capacityByZone.keys()) {
+  for (const timezone of new Set(rooms.map(room => room.timezone))) {
     forecastEnds.set(timezone, hallForecastEnd(now, timezone));
     let day = getDateKey(new Date(now), timezone);
     for (let offset = 0; offset < HALL_FORECAST_DAYS; offset += 1) {
@@ -299,7 +301,7 @@ export function buildHallDashboard({ rooms, visits, links, range, now }: {
     const occupiedFrom = Math.max(from, visit.seatedAt);
     const occupiedUntil = Math.min(until, visit.finishedAt ?? until);
     if (activeRoomIds.has(room.id)) {
-      eachSlot(occupiedFrom, occupiedUntil, room.timezone, (cell, hours) => { cell.guestHours += hours * visit.arrived!; });
+      eachSlot(occupiedFrom, occupiedUntil, room, (cell, hours) => { cell.guestHours += hours * visit.arrived!; });
     }
 
     if (!inPeriod(visit.seatedAt)) continue;
@@ -314,7 +316,8 @@ export function buildHallDashboard({ rooms, visits, links, range, now }: {
     const day = getDateKey(new Date(visit.seatedAt), room.timezone);
     const weekday = new Date(`${day}T12:00:00Z`).getUTCDay() || 7;
     const arrivalCell = cells.get(`${weekday}:${local.hour}`);
-    if (arrivalCell) arrivalCell.visits += 1;
+    const duringService = slotsFor(day, room).some(slot => visit.seatedAt! >= slot.startsAt && visit.seatedAt! < slot.endsAt);
+    if (arrivalCell && duringService) arrivalCell.visits += 1;
     else outsideHoursVisits += 1;
     if (!activeRoomIds.has(visit.roomId)) archivedLayoutVisits += 1;
     const cohortLinks = validLinks.filter(link => link.paidAt! < until);
@@ -372,7 +375,7 @@ export function buildHallDashboard({ rooms, visits, links, range, now }: {
     averageDurationMinutes: divide(durationSum, completedVisits), completedVisits, walkIns, booked, cancelled, noShows, openBookings,
     currentSeats, currentTables: activeTables.size, availableSeatHours,
     seatFill: actualVisits || occupiedGuestHours > 0 ? hallPercent(occupiedGuestHours, availableSeatHours) : null,
-    turnsPerTableDay: actualVisits ? divide(activeTableTurns, tableHours / OPERATING_HOURS.length) : null,
+    turnsPerTableDay: actualVisits ? divide(activeTableTurns, tableDays) : null,
     outsideHoursVisits, archivedLayoutVisits, linkedVisits, linkedGuests, linkedReceipts, staleLinks, linkedRevenue,
     revenuePerGuest: divide(linkedRevenue, linkedGuests), paidRevenueInPeriod,
     revpash: paidReceiptsInPeriod > 0 ? divide(paidRevenueInPeriod, availableSeatHours) : null,

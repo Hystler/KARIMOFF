@@ -74,6 +74,9 @@ test("isolated PostgreSQL checkout accepts only an available address ID and snap
       to_regclass('local_audit.applied_migrations') is not null as disposable`;
     assert.deepEqual(identity, { name: "karimoff_audit", disposable: true });
     await sql.begin(async (transaction) => {
+      // Changing the public key must keep both default-location and address-ID checks intact.
+      await transaction`update public.order_locations set location_key = 'qa-center'
+        where id = ${defaultLocationId}::uuid and is_default and is_active`;
       const [customer] = await transaction`
         insert into public.customers(name, phone)
         values ('Whitelist DB smoke', ${`+7${String(Date.now()).slice(-10)}`}) returning id

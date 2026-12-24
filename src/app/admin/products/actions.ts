@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { getAdminActorHash, isAdminAuthenticated } from "@/lib/admin-auth";
 import { writeAuditLog } from "@/lib/audit";
@@ -194,6 +194,7 @@ async function createProductWithComposition(
 }
 
 function revalidateProductViews() {
+  updateTag("karimoff-analytics");
   revalidatePath("/");
   revalidatePath("/menu");
   revalidatePath("/menu/[slug]", "page");

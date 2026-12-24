@@ -1,7 +1,10 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { HeroBackgroundField } from "@/components/admin/HeroBackgroundField";
-import { isAdminAuthenticated } from "@/lib/admin-auth";
+import { getCurrentStaff } from "@/lib/admin-auth";
+import { getPostgresSql } from "@/lib/postgres/server";
+import { readOperatingWindow, siteOperatingWindow } from "@/lib/analytics/operating-hours";
+import { LocationHoursForm } from "./LocationHoursForm";
 import { getAdminSiteSettings } from "@/lib/settings";
 import { logoutAction } from "../login/actions";
 import { updateSiteSettingsAction } from "./actions";
@@ -65,15 +68,21 @@ const heroBackgroundFields = [
 ] as const;
 
 export default async function AdminSettingsPage({ searchParams }: AdminSettingsPageProps) {
-  const isAuthed = await isAdminAuthenticated();
+  const staff = await getCurrentStaff();
 
-  if (!isAuthed) {
+  if (!staff || !["owner", "admin", "manager"].includes(staff.role)) {
     redirect("/admin/login");
   }
 
   const params = searchParams ? await searchParams : {};
   const message = getMessage(params);
   const { settings, notConfigured, error } = await getAdminSiteSettings();
+  const locations = notConfigured || error || staff.role === "manager" ? []
+    : await getPostgresSql()<{ id: string; name: string; schedule: unknown }[]>`
+        select id, name, metadata -> 'operating_hours' as schedule
+        from public.order_locations where is_active order by is_default desc, name
+      `;
+  const shared = siteOperatingWindow(settings.working_hours);
 
   return (
     <main className="admin-page">
@@ -217,7 +226,7 @@ export default async function AdminSettingsPage({ searchParams }: AdminSettingsP
               </div>
             </section>
 
-            <section className="rounded-lg border border-karimoff-line bg-karimoff-cream/60 p-4 sm:p-5">
+            <section className="rounded-lg border border-karimoff-line bg-[var(--admin-surface-raised)] p-4 sm:p-5">
               <div className="max-w-3xl">
                 <p className="text-sm font-semibold text-karimoff-orange">Социальные сети</p>
                 <h2 className="mt-2 text-2xl font-black">Ссылки для сайта</h2>
@@ -244,6 +253,25 @@ export default async function AdminSettingsPage({ searchParams }: AdminSettingsP
               Сохранить
             </button>
           </form>
+        )}
+
+        {locations.length > 0 && (
+          <section className="mt-6 grid gap-4 rounded-lg border border-karimoff-line bg-white p-5 sm:p-7" aria-labelledby="location-hours-title">
+            <div>
+              <h2 id="location-hours-title" className="text-xl font-bold">Часы работы точек</h2>
+              <p className="mt-2 text-sm text-karimoff-muted">
+                Для почасовых отчётов и загрузки зала. Общий график из поля «Часы работы» —
+                {" "}{shared.from === shared.to ? "все 24 часа" : `${shared.from}–${shared.to}`}.
+                Оставьте оба поля пустыми, чтобы использовать общий график.
+              </p>
+              <p className="mt-1 text-sm text-karimoff-muted">
+                Если закрытие раньше открытия, смена проходит через полночь. Одинаковое время означает круглосуточную работу.
+              </p>
+            </div>
+            {locations.map(location => (
+              <LocationHoursForm key={location.id} id={location.id} name={location.name} schedule={readOperatingWindow(location.schedule)} />
+            ))}
+          </section>
         )}
       </div>
     </main>

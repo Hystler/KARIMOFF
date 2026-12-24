@@ -1,9 +1,5 @@
 import { ConfirmSubmitButton } from "@/components/admin/ConfirmSubmitButton";
-import {
-  addProductIngredientAction,
-  deleteProductIngredientAction,
-  updateProductIngredientAction
-} from "@/app/admin/products/composition-actions";
+import { ProductCompositionForm, ProductCompositionIngredient } from "./ProductCompositionFields";
 import type { Ingredient, ProductFoodCost } from "@/lib/ingredients";
 import { formatNutritionUnit } from "@/lib/ingredient-nutrition-display";
 import { formatNumber } from "@/lib/format";
@@ -54,6 +50,12 @@ export function ProductComposition({ productId, productPrice, ingredients, foodC
         </div>
       ) : null}
 
+      {foodCost.mismatched_unit_ingredients.length ? (
+        <div className="mt-5 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold leading-6 text-amber-800">
+          Уточните единицы и количество в составе: {foodCost.mismatched_unit_ingredients.join(", ")}.
+        </div>
+      ) : null}
+
       <div className="mt-5 rounded-lg border border-karimoff-line bg-karimoff-cream p-4">
         <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -87,36 +89,19 @@ export function ProductComposition({ productId, productPrice, ingredients, foodC
       ) : (
         <div className="mt-6 grid gap-3">
           {foodCost.lines.map((line) => (
-            <form key={line.id} action={updateProductIngredientAction} className="grid gap-3 rounded-lg border border-karimoff-line p-4 grid-cols-1 sm:grid-cols-[1fr_104px_84px_92px] sm:items-end xl:grid-cols-[1.2fr_0.45fr_0.35fr_0.35fr_auto]">
+            <ProductCompositionForm key={line.id} className="grid gap-3 rounded-lg border border-karimoff-line p-4 grid-cols-1 sm:grid-cols-[1fr_104px_84px_92px] sm:items-end xl:grid-cols-[1.2fr_0.45fr_0.35fr_0.35fr_auto]">
               <input type="hidden" name="id" value={line.id} />
               <input type="hidden" name="product_id" value={productId} />
-              <label className="grid gap-2 text-xs font-bold text-karimoff-muted">
-                Ингредиент
-                <select name="ingredient_id" defaultValue={line.ingredient_id} className="rounded-lg border border-karimoff-line bg-white px-3 py-2 text-sm text-karimoff-black outline-none focus:border-karimoff-orange">
-                  {ingredients.map((ingredient) => (
-                    <option key={ingredient.id} value={ingredient.id}>
-                      {ingredient.name} — {formatMoney(ingredient.cost_per_unit)} / {formatNutritionUnit(ingredient.unit)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="grid gap-2 text-xs font-bold text-karimoff-muted">
+              <ProductCompositionIngredient ingredients={ingredients} initialId={line.ingredient_id} />
+              <label className="order-1 grid gap-2 text-xs font-bold text-karimoff-muted">
                 {line.quantity === 0 && line.is_extra_available ? "Только доп" : "В порции"}
-                <input name="quantity" type="number" min="0" step="0.001" defaultValue={line.quantity} className="rounded-lg border border-karimoff-line bg-white px-3 py-2 text-sm text-karimoff-black outline-none focus:border-karimoff-orange" />
+                <input name="quantity" type="number" required min="0" step="any" defaultValue={line.unit_matches ? line.quantity : ""} className="rounded-lg border border-karimoff-line bg-white px-3 py-2 text-sm text-karimoff-black outline-none focus:border-karimoff-orange" />
               </label>
-              <label className="grid gap-2 text-xs font-bold text-karimoff-muted">
-                Ед.
-                <select name="unit" defaultValue={line.unit} className="rounded-lg border border-karimoff-line bg-white px-3 py-2 text-sm text-karimoff-black outline-none focus:border-karimoff-orange">
-                  <option value="g">г</option>
-                  <option value="ml">мл</option>
-                  <option value="pcs">шт.</option>
-                </select>
-              </label>
-              <label className="grid gap-2 text-xs font-bold text-karimoff-muted">
+              <label className="order-3 grid gap-2 text-xs font-bold text-karimoff-muted">
                 Порядок
                 <input name="sort_order" type="number" min="0" step="1" defaultValue={line.sort_order} className="rounded-lg border border-karimoff-line bg-white px-3 py-2 text-sm text-karimoff-black outline-none focus:border-karimoff-orange" />
               </label>
-              <div className="col-span-full flex flex-wrap items-center gap-2 xl:col-auto">
+              <div className="order-4 col-span-full flex flex-wrap items-center gap-2 xl:col-auto">
                 <span className="rounded-full bg-karimoff-orange/10 px-3 py-2 text-xs font-black text-karimoff-orange">
                   {formatMoney(line.line_cost)}
                 </span>
@@ -124,19 +109,26 @@ export function ProductComposition({ productId, productPrice, ingredients, foodC
                   Сохранить
                 </button>
                 <ConfirmSubmitButton
-                  formAction={deleteProductIngredientAction}
+                  name="delete_ingredient"
+                  value="1"
+                  formNoValidate
                   message={`Удалить ингредиент «${line.ingredient_name}» из состава?`}
                   className="rounded-full border border-red-200 px-3 py-2 text-xs font-bold text-red-600 transition hover:bg-red-50"
                 >
                   Удалить
                 </ConfirmSubmitButton>
               </div>
-              {line.waste_percent > 0 ? (
-                <p className="text-xs font-semibold leading-5 text-amber-700 col-span-full">
+              {!line.unit_matches ? (
+                <p className="order-5 col-span-full text-xs font-semibold leading-5 text-amber-700">
+                  Ранее указано {formatNumber(line.quantity, 3)} {formatNutritionUnit(line.recorded_unit)}. В карточке ингредиента используется {formatNutritionUnit(line.ingredient_unit)}. Введите правильное количество.
+                </p>
+              ) : null}
+              {line.unit_matches && line.waste_percent > 0 ? (
+                <p className="text-xs font-semibold leading-5 text-amber-700 order-5 col-span-full">
                   Отходы {line.waste_percent}%. Для {formatNumber(line.quantity, 3)} {formatNutritionUnit(line.unit)} чистого продукта нужно {formatNumber(line.gross_quantity, 3)} {formatNutritionUnit(line.unit)} сырья.
                 </p>
               ) : null}
-              <fieldset className="admin-inset-surface grid gap-3 rounded-lg border border-karimoff-line p-4 col-span-full sm:grid-cols-2 md:grid-cols-[auto_auto_repeat(3,minmax(0,1fr))] xl:grid-cols-5">
+              <fieldset className="order-6 admin-inset-surface grid gap-3 rounded-lg border border-karimoff-line p-4 col-span-full sm:grid-cols-2 md:grid-cols-[auto_auto_repeat(3,minmax(0,1fr))] xl:grid-cols-5">
                 <legend className="px-2 text-xs font-black text-karimoff-black">Настройка для гостя</legend>
                 <label className="flex items-center gap-2 text-xs font-bold text-karimoff-muted">
                   <input type="checkbox" name="is_removable" defaultChecked={line.is_removable} className="h-5 w-5 accent-karimoff-orange" />
@@ -148,7 +140,7 @@ export function ProductComposition({ productId, productPrice, ingredients, foodC
                 </label>
                 <label className="grid gap-1 text-xs font-bold text-karimoff-muted">
                   Порция добавки
-                  <input name="extra_quantity" type="number" min="0" step="0.001" defaultValue={line.extra_quantity} className="rounded-lg border border-karimoff-line bg-white px-3 py-2 text-sm text-karimoff-black" />
+                  <input name="extra_quantity" type="number" min="0" step="any" defaultValue={line.unit_matches ? line.extra_quantity : ""} className="rounded-lg border border-karimoff-line bg-white px-3 py-2 text-sm text-karimoff-black" />
                 </label>
                 <label className="grid gap-1 text-xs font-bold text-karimoff-muted">
                   Доплата, ₽
@@ -159,7 +151,7 @@ export function ProductComposition({ productId, productPrice, ingredients, foodC
                   <input name="max_extra_quantity" type="number" min="1" max="10" step="1" defaultValue={line.max_extra_quantity} className="rounded-lg border border-karimoff-line bg-white px-3 py-2 text-sm text-karimoff-black" />
                 </label>
               </fieldset>
-              <fieldset className="grid gap-3 rounded-lg border border-karimoff-line bg-white p-4 sm:grid-cols-2 col-span-full lg:grid-cols-6">
+              <fieldset className="order-7 grid gap-3 rounded-lg border border-karimoff-line bg-white p-4 sm:grid-cols-2 col-span-full lg:grid-cols-6">
                 <legend className="px-2 text-xs font-black text-karimoff-black">Техкарта для кухни</legend>
                 <label className="grid gap-1 text-xs font-bold text-karimoff-muted sm:col-span-2 lg:col-span-3">
                   Шаг приготовления
@@ -189,44 +181,26 @@ export function ProductComposition({ productId, productPrice, ingredients, foodC
                   <input name="preparation_image_url" type="url" defaultValue={line.preparation_image_url ?? ""} className="rounded-lg border border-karimoff-line bg-white px-3 py-2 text-sm text-karimoff-black" placeholder="https://…" />
                 </label>
               </fieldset>
-            </form>
+            </ProductCompositionForm>
           ))}
         </div>
       )}
 
-      <form action={addProductIngredientAction} className="mt-6 grid gap-3 rounded-lg border border-karimoff-orange/20 bg-karimoff-orange/5 p-4 grid-cols-1 sm:grid-cols-[1fr_104px_84px_92px] sm:items-end xl:grid-cols-[1.2fr_0.45fr_0.35fr_0.35fr_auto]">
+      <ProductCompositionForm create className="mt-6 grid gap-3 rounded-lg border border-karimoff-orange/20 bg-karimoff-orange/5 p-4 grid-cols-1 sm:grid-cols-[1fr_104px_84px_92px] sm:items-end xl:grid-cols-[1.2fr_0.45fr_0.35fr_0.35fr_auto]">
         <input type="hidden" name="product_id" value={productId} />
-        <label className="grid gap-2 text-xs font-bold text-karimoff-muted">
-          Добавить ингредиент
-          <select name="ingredient_id" required className="rounded-lg border border-karimoff-line bg-white px-3 py-2 text-sm text-karimoff-black outline-none focus:border-karimoff-orange">
-            <option value="">Выберите</option>
-            {activeIngredients.map((ingredient) => (
-              <option key={ingredient.id} value={ingredient.id}>
-                {ingredient.name} — {formatMoney(ingredient.cost_per_unit)} / {formatNutritionUnit(ingredient.unit)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="grid gap-2 text-xs font-bold text-karimoff-muted">
+        <ProductCompositionIngredient ingredients={activeIngredients} />
+        <label className="order-1 grid gap-2 text-xs font-bold text-karimoff-muted">
           Количество
-          <input name="quantity" required type="number" min="0" step="0.001" className="rounded-lg border border-karimoff-line bg-white px-3 py-2 text-sm text-karimoff-black outline-none focus:border-karimoff-orange" placeholder="0 — только доп" />
+          <input name="quantity" required type="number" min="0" step="any" className="rounded-lg border border-karimoff-line bg-white px-3 py-2 text-sm text-karimoff-black outline-none focus:border-karimoff-orange" placeholder="0 — только доп" />
         </label>
-        <label className="grid gap-2 text-xs font-bold text-karimoff-muted">
-          Ед.
-          <select name="unit" defaultValue="g" className="rounded-lg border border-karimoff-line bg-white px-3 py-2 text-sm text-karimoff-black outline-none focus:border-karimoff-orange">
-            <option value="g">г</option>
-            <option value="ml">мл</option>
-            <option value="pcs">шт.</option>
-          </select>
-        </label>
-        <label className="grid gap-2 text-xs font-bold text-karimoff-muted">
+        <label className="order-3 grid gap-2 text-xs font-bold text-karimoff-muted">
           Порядок
           <input name="sort_order" type="number" min="0" step="1" defaultValue={100} className="rounded-lg border border-karimoff-line bg-white px-3 py-2 text-sm text-karimoff-black outline-none focus:border-karimoff-orange" />
         </label>
-        <button type="submit" className="col-span-full justify-self-start rounded-full border border-karimoff-orange bg-karimoff-orange px-5 py-3 text-sm font-bold text-white shadow-[0_12px_28px_rgba(112,66,211,0.18)] transition hover:-translate-y-0.5 hover:bg-[#5d31b6] xl:col-auto">
+        <button type="submit" className="order-4 col-span-full justify-self-start rounded-full border border-karimoff-orange bg-karimoff-orange px-5 py-3 text-sm font-bold text-white shadow-[0_12px_28px_rgba(112,66,211,0.18)] transition hover:-translate-y-0.5 hover:bg-[#5d31b6] xl:col-auto">
           Добавить
         </button>
-        <fieldset className="admin-inset-surface grid gap-3 rounded-lg border border-karimoff-line p-4 col-span-full sm:grid-cols-2 md:grid-cols-[auto_auto_repeat(3,minmax(0,1fr))] xl:grid-cols-5">
+        <fieldset className="order-6 admin-inset-surface grid gap-3 rounded-lg border border-karimoff-line p-4 col-span-full sm:grid-cols-2 md:grid-cols-[auto_auto_repeat(3,minmax(0,1fr))] xl:grid-cols-5">
           <legend className="px-2 text-xs font-black text-karimoff-black">Настройка для гостя</legend>
           <label className="flex items-center gap-2 text-xs font-bold text-karimoff-muted">
             <input type="checkbox" name="is_removable" className="h-5 w-5 accent-karimoff-orange" />
@@ -238,7 +212,7 @@ export function ProductComposition({ productId, productPrice, ingredients, foodC
           </label>
           <label className="grid gap-1 text-xs font-bold text-karimoff-muted">
             Порция добавки
-            <input name="extra_quantity" type="number" min="0" step="0.001" defaultValue={0} className="rounded-lg border border-karimoff-line bg-white px-3 py-2 text-sm text-karimoff-black" />
+            <input name="extra_quantity" type="number" min="0" step="any" defaultValue={0} className="rounded-lg border border-karimoff-line bg-white px-3 py-2 text-sm text-karimoff-black" />
           </label>
           <label className="grid gap-1 text-xs font-bold text-karimoff-muted">
             Доплата, ₽
@@ -279,7 +253,7 @@ export function ProductComposition({ productId, productPrice, ingredients, foodC
             <input name="preparation_image_url" type="url" className="rounded-lg border border-karimoff-line bg-white px-3 py-2 text-sm text-karimoff-black" placeholder="https://…" />
           </label>
         </fieldset>
-      </form>
+      </ProductCompositionForm>
     </section>
   );
 }

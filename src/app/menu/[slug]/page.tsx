@@ -8,7 +8,7 @@ import { cache } from "react";
 import { ArrowLeft, Info, Utensils } from "lucide-react";
 import { ProductDetailPurchase } from "@/components/products/ProductDetailPurchase";
 import { FavouriteButton } from "@/components/FavouriteButton";
-import { getProductImageUrl } from "@/lib/product-image-url";
+import { getProductImageUrl, isBistroThumbnail } from "@/lib/product-image-url";
 import type { Product } from "@/lib/product-types";
 import { getPortionGroup } from "@/lib/product-serving";
 import { getActiveProductBySlug, getPublicProductComposition } from "@/lib/products";
@@ -43,6 +43,7 @@ function ProductImage({ product }: { product: Product }) {
     return (
       <Image
         src={source}
+        unoptimized={isBistroThumbnail(source)}
         alt={product.name}
         fill
         priority
@@ -137,9 +138,9 @@ export default async function ProductPage({ params }: ProductPageProps) {
             <ProductImage product={product} />
             <FavouriteButton id={product.id} name={product.name} overlay />
           </div>
-          <div className="p-5 sm:p-8 lg:p-10">
+          <div className="min-w-0 p-5 [overflow-wrap:anywhere] sm:p-8 lg:p-10">
             <p className="text-sm font-black uppercase text-karimoff-orange-contrast">{product.category}</p>
-            <h1 className="mt-3 text-3xl font-black leading-tight text-karimoff-black sm:text-4xl lg:text-5xl">
+            <h1 className="mt-3 [overflow-wrap:anywhere] text-3xl font-black leading-tight text-karimoff-black sm:text-4xl lg:text-5xl">
               {product.name}
             </h1>
             <p className="admin-number mt-5 font-heading text-3xl font-black text-karimoff-orange-contrast">

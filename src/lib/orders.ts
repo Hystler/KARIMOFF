@@ -2,6 +2,8 @@ import "server-only";
 
 import { formatMissingTableError } from "@/lib/database/errors";
 import { createDatabaseServerClient } from "@/lib/database/server";
+import { getMoscowDateKey, moscowOrderSlotToIso } from "@/lib/order-time";
+import { getPostgresSql } from "@/lib/postgres/server";
 
 export type AdminOrderItem = {
   id: string;
@@ -117,6 +119,9 @@ export type AdminOrder = {
   payments: AdminPayment[];
 };
 
+const adminOrderColumns = "id, created_at, customer_name, customer_phone, display_number, source, kitchen_status, delivery_type, delivery_status, address, delivery_street, delivery_house, delivery_apartment, delivery_entrance, delivery_floor, delivery_intercom, delivery_courier_comment, delivery_distance_meters, delivery_eta_minutes, delivery_zone_validation, delivery_validated_at, delivery_fee, comment, status, payment_status, fiscal_status, fulfillment_mode, requested_at, kitchen_started_at, kitchen_completed_at, assigned_staff_id, total, is_test, is_operational";
+const historyPageSize = 25;
+
 function normalizeOrder(
   row: Record<string, unknown>,
   items: AdminOrderItem[],
@@ -182,7 +187,7 @@ function normalizeOrder(
         ? row.fiscal_status
         : "not_required",
     fulfillment_mode: row.fulfillment_mode === "scheduled" ? "scheduled" : "asap",
-    requested_at: typeof row.requested_at === "string" ? row.requested_at : null,
+    requested_at: row.requested_at instanceof Date ? row.requested_at.toISOString() : typeof row.requested_at === "string" ? row.requested_at : null,
     kitchen_started_at: typeof row.kitchen_started_at === "string" ? row.kitchen_started_at : null,
     kitchen_completed_at: typeof row.kitchen_completed_at === "string" ? row.kitchen_completed_at : null,
     assigned_staff_id: assignedStaffId,
@@ -276,7 +281,7 @@ export async function getAdminOrders(locationIds: string[] | null = null) {
 
   let ordersQuery = database
     .from("orders")
-    .select("id, created_at, customer_name, customer_phone, display_number, source, kitchen_status, delivery_type, delivery_status, address, delivery_street, delivery_house, delivery_apartment, delivery_entrance, delivery_floor, delivery_intercom, delivery_courier_comment, delivery_distance_meters, delivery_eta_minutes, delivery_zone_validation, delivery_validated_at, delivery_fee, comment, status, payment_status, fiscal_status, fulfillment_mode, requested_at, kitchen_started_at, kitchen_completed_at, assigned_staff_id, total, is_test, is_operational");
+    .select(adminOrderColumns);
   ordersQuery = ordersQuery.eq("is_test", process.env.TEST_ORDER_MODE === "true");
   if (locationIds !== null) ordersQuery = ordersQuery.in("location_id", locationIds);
   const { data: ordersData, error: ordersError } = await ordersQuery.order("created_at", { ascending: false });
@@ -289,7 +294,92 @@ export async function getAdminOrders(locationIds: string[] | null = null) {
     };
   }
 
-  const orderIds = (ordersData ?? []).map((order) => String(order.id));
+  return loadAdminOrderDetails(database, ordersData ?? []);
+}
+
+export async function getAdminOrderPage({ locationIds, history, page, detailId }: {
+  locationIds: string[] | null;
+  history: boolean;
+  page: number;
+  detailId?: string;
+}) {
+  const database = createDatabaseServerClient();
+  const emptyPage = { orders: [] as AdminOrder[], total: 0, page: 1, pageCount: 1, detailId: undefined };
+  if (!database) return { ...emptyPage, notConfigured: true, error: null };
+  if (locationIds !== null && locationIds.length === 0) return { ...emptyPage, notConfigured: false, error: null };
+
+  const sql = getPostgresSql();
+  const testMode = process.env.TEST_ORDER_MODE === "true";
+  const dayStart = moscowOrderSlotToIso(getMoscowDateKey(), 0);
+  const pageSize = history ? historyPageSize : null;
+  let rows: (Record<string, unknown> & { listing_total: string; listing_page: string })[];
+
+  try {
+    rows = await sql<typeof rows>`
+      with matching as (
+        select o.id, o.created_at
+        from public.orders o
+        where o.is_test = ${testMode}
+          ${locationIds === null ? sql`` : sql`and o.location_id = any(${locationIds}::uuid[])`}
+          and (
+            o.is_operational is not true
+            or (o.kitchen_status in ('handed_out', 'cancelled')) is true
+            or (
+              o.kitchen_status is distinct from 'handed_to_courier'
+              and (coalesce(o.requested_at, o.created_at) < ${dayStart}::timestamptz) is true
+            )
+          ) = ${history}
+      ), totals as (
+        select count(*) as listing_total from matching
+      ), bounds as (
+        select listing_total,
+          least(${page}::bigint, greatest(1, (listing_total + ${historyPageSize - 1}) / ${historyPageSize})) as listing_page
+        from totals
+      ), page_rows as (
+        select id as row_id, created_at as row_created_at
+        from matching
+        order by created_at desc, id desc
+        limit ${pageSize}::int
+        offset (select (listing_page - 1) * ${historyPageSize} from bounds)
+      )
+      select bounds.listing_total, bounds.listing_page, ${sql(adminOrderColumns.split(", "))}
+      from bounds
+      left join page_rows on true
+      left join public.orders o on o.id = page_rows.row_id
+      order by page_rows.row_created_at desc, page_rows.row_id desc
+    `;
+  } catch (error) {
+    return { ...emptyPage, notConfigured: false, error: formatMissingTableError((error as Error).message, "orders") };
+  }
+
+  const total = Number(rows[0]?.listing_total ?? 0);
+  const pageInfo = {
+    total,
+    page: Number(rows[0]?.listing_page ?? 1),
+    pageCount: history ? Math.max(1, Math.ceil(total / historyPageSize)) : 1
+  };
+  const pageOrders = rows.filter((row) => row.id !== null);
+  if (!history) {
+    return { ...await loadAdminOrderDetails(database, pageOrders), ...pageInfo, detailId: undefined };
+  }
+
+  const selectedOrder = pageOrders.find((row) => row.id === detailId);
+  const detail = selectedOrder ? await loadAdminOrderDetails(database, [selectedOrder]) : null;
+  const detailedOrder = detail?.orders[0];
+  return {
+    ...pageInfo,
+    orders: pageOrders.map((row) => detailedOrder && detailedOrder.id === row.id ? detailedOrder : normalizeOrder(row, [], new Map(), [])),
+    detailId: detailedOrder?.id,
+    notConfigured: false,
+    error: detail?.error ?? null
+  };
+}
+
+async function loadAdminOrderDetails(
+  database: NonNullable<ReturnType<typeof createDatabaseServerClient>>,
+  ordersData: Record<string, unknown>[]
+) {
+  const orderIds = ordersData.map((order) => String(order.id));
 
   if (!orderIds.length) {
     return {
@@ -441,13 +531,17 @@ export async function getAdminOrders(locationIds: string[] | null = null) {
   }
 
   const staffNames = new Map((staffData ?? []).map((staff) => [String(staff.id), String(staff.name)]));
-  const items = (itemsData ?? []).map((item) =>
-    normalizeItem(item, modifiersByItem.get(String(item.id)) ?? [])
-  );
-  const orders = (ordersData ?? []).map((order) =>
+  const itemsByOrder = new Map<string, AdminOrderItem[]>();
+  for (const itemRow of itemsData ?? []) {
+    const item = normalizeItem(itemRow, modifiersByItem.get(String(itemRow.id)) ?? []);
+    const orderItems = itemsByOrder.get(item.order_id) ?? [];
+    orderItems.push(item);
+    itemsByOrder.set(item.order_id, orderItems);
+  }
+  const orders = ordersData.map((order) =>
     normalizeOrder(
       order,
-      items.filter((item) => item.order_id === String(order.id)),
+      itemsByOrder.get(String(order.id)) ?? [],
       staffNames,
       paymentsByOrder.get(String(order.id)) ?? []
     )

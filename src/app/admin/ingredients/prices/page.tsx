@@ -4,19 +4,13 @@ import { SortButton, SortSelect, TableSort } from "@/components/admin/TableSort"
 import { IngredientSearch, IngredientSearchResults } from "@/components/admin/IngredientSearch";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
 import { getAdminIngredients } from "@/lib/ingredients";
-import { updateIngredientPriceAction } from "../actions";
+import { IngredientPriceRow } from "./IngredientPriceRow";
 
 type IngredientPricesPageProps = {
-  searchParams?: Promise<{ error?: string; saved?: string }>;
+  searchParams?: Promise<{ error?: string }>;
 };
 
 export const dynamic = "force-dynamic";
-
-const unitLabels = { g: "г", ml: "мл", pcs: "шт." } as const;
-
-function formatCost(value: number) {
-  return new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 4 }).format(value);
-}
 
 export default async function IngredientPricesPage({ searchParams }: IngredientPricesPageProps) {
   if (!(await isAdminAuthenticated())) redirect("/admin/login");
@@ -70,87 +64,19 @@ export default async function IngredientPricesPage({ searchParams }: IngredientP
                 <span>Действие</span>
               </div>
               <div className="divide-y divide-karimoff-line">
-                <IngredientSearchResults rows={activeIngredients.map((ingredient) => {
-                  const saved = params.saved === ingredient.id;
-                  return { id: ingredient.id, name: ingredient.name, category: ingredient.category,
-                    values: { name: ingredient.name, pack: ingredient.package_size, price: ingredient.package_price, cost: ingredient.cost_per_unit, waste: ingredient.waste_percent },
-                    content: (
-                    <form
-                      key={ingredient.id}
-                      action={updateIngredientPriceAction}
-                      className={`grid gap-3 px-4 py-3 transition sm:grid-cols-2 xl:grid-cols-[minmax(144px,1.2fr)_123px_126px_139px_94px_118px] xl:items-end ${saved ? "bg-emerald-50/70" : "hover:bg-karimoff-soft/45"}`}
-                    >
-                      <input type="hidden" name="id" value={ingredient.id} />
-                      <div className="self-center">
-                        <p className="font-bold text-karimoff-black">{ingredient.name}</p>
-                        <p className="mt-1 text-xs text-karimoff-muted">
-                          {ingredient.category ?? "Без категории"} · {unitLabels[ingredient.unit]}
-                        </p>
-                      </div>
-                      <label className="grid gap-1.5 text-xs font-bold text-karimoff-muted">
-                        <span className="xl:sr-only">Размер упаковки</span>
-                        <div className="relative">
-                          <input
-                            name="package_size"
-                            type="number"
-                            min="0.001"
-                            step="0.001"
-                            defaultValue={ingredient.package_size ?? ""}
-                            placeholder="1000"
-                            className="w-full rounded-lg border border-karimoff-line bg-white px-3 py-2.5 pr-11 text-sm font-semibold text-karimoff-black outline-none transition focus:border-karimoff-orange focus:shadow-[0_0_0_3px_rgba(112,66,211,0.10)]"
-                          />
-                          <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs font-semibold text-karimoff-muted">{unitLabels[ingredient.unit]}</span>
-                        </div>
-                      </label>
-                      <label className="grid gap-1.5 text-xs font-bold text-karimoff-muted">
-                        <span className="xl:sr-only">Цена упаковки</span>
-                        <div className="relative">
-                          <input
-                            name="package_price"
-                            type="number"
-                            min="0.01"
-                            step="0.01"
-                            defaultValue={ingredient.package_price ?? ""}
-                            placeholder="500"
-                            className="w-full rounded-lg border border-karimoff-line bg-white px-3 py-2.5 pr-9 text-sm font-semibold text-karimoff-black outline-none transition focus:border-karimoff-orange focus:shadow-[0_0_0_3px_rgba(112,66,211,0.10)]"
-                          />
-                          <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs font-semibold text-karimoff-muted">₽</span>
-                        </div>
-                      </label>
-                      <label className="grid gap-1.5 text-xs font-bold text-karimoff-muted">
-                        <span className="xl:sr-only">Стоимость за 1 {unitLabels[ingredient.unit]}</span>
-                        <div className="relative">
-                          <input
-                            name="cost_per_unit"
-                            type="number"
-                            min="0"
-                            step="any"
-                            defaultValue={ingredient.cost_per_unit > 0 ? ingredient.cost_per_unit : ""}
-                            placeholder="Рассчитается"
-                            className="w-full rounded-lg border border-karimoff-line bg-white px-3 py-2.5 pr-9 text-sm font-semibold text-karimoff-black outline-none transition focus:border-karimoff-orange focus:shadow-[0_0_0_3px_rgba(112,66,211,0.10)]"
-                          />
-                          <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs font-semibold text-karimoff-muted">₽</span>
-                        </div>
-                        {ingredient.cost_per_unit > 0 ? <span className="font-medium text-karimoff-muted">Сейчас: {formatCost(ingredient.cost_per_unit)} ₽</span> : null}
-                      </label>
-                      <label className="grid gap-1.5 text-xs font-bold text-karimoff-muted">
-                        <span className="xl:sr-only">Отходы, %</span>
-                        <input
-                          name="waste_percent"
-                          type="number"
-                          min="0"
-                          max="95"
-                          step="0.1"
-                          defaultValue={ingredient.waste_percent}
-                          className="w-full rounded-lg border border-karimoff-line bg-white px-3 py-2.5 text-sm font-semibold text-karimoff-black outline-none transition focus:border-karimoff-orange focus:shadow-[0_0_0_3px_rgba(112,66,211,0.10)]"
-                        />
-                      </label>
-                      <button type="submit" className="admin-primary-button min-h-11 whitespace-nowrap !px-2">
-                        {saved ? "Сохранено" : "Сохранить"}
-                      </button>
-                    </form>
-                  ) };
-                })} />
+                <IngredientSearchResults rows={activeIngredients.map((ingredient) => ({
+                  id: ingredient.id,
+                  name: ingredient.name,
+                  category: ingredient.category,
+                  values: {
+                    name: ingredient.name,
+                    pack: ingredient.package_size,
+                    price: ingredient.package_price,
+                    cost: ingredient.cost_per_unit,
+                    waste: ingredient.waste_percent
+                  },
+                  content: <IngredientPriceRow ingredient={ingredient} />
+                }))} />
               </div>
             </IngredientSearch>
             </TableSort>

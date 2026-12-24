@@ -206,7 +206,7 @@ export default async function AdminEconomicsPage({ searchParams }: PageProps) {
                   <SortBody emptyColSpan={7} rows={sortedItems.map((item) => ({ key: item.product.id, values: { name: item.product.name, price: item.product.price, cost: item.food_cost, costPercent: item.food_cost_percent, profit: item.gross_profit, margin: item.gross_margin_percent }, searchText: `${item.product.name} ${item.product.category}`, content: (
                       <tr
                         key={item.product.id}
-                        className={`border-b border-karimoff-line last:border-b-0 ${item.product.is_active ? "" : "bg-karimoff-soft/60 opacity-70"}`}
+                        className={`border-b border-karimoff-line last:border-b-0 ${item.product.is_active ? "" : "bg-[var(--admin-surface-raised)]"}`}
                       >
                         <td className="px-4 py-4">
                           <p className="font-bold text-karimoff-black">{item.product.name}</p>

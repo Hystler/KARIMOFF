@@ -1,5 +1,7 @@
 import { BRAND_NAME } from "@/lib/brand";
 import type { Metadata } from "next";
+import { connection } from "next/server";
+import { getLoyaltyAccrualText } from "@/lib/settings";
 import { notFound } from "next/navigation";
 import { LegalPage } from "@/components/legal/LegalPage";
 import { legalDocuments, legalSlugs } from "@/lib/legal-content";
@@ -33,5 +35,13 @@ export default async function LegalDocumentPage({
     notFound();
   }
 
+  if (slug === "loyalty") {
+    await connection();
+    const terms = await getLoyaltyAccrualText();
+    const sections = document.sections.map((section) => section.showLoyaltyAccrual
+      ? { ...section, paragraphs: [terms] }
+      : section);
+    return <LegalPage document={{ ...document, sections }} />;
+  }
   return <LegalPage document={document} />;
 }

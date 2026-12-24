@@ -11,11 +11,11 @@ import {
   type ReactNode
 } from "react";
 import type { Product, ProductModifierGroup, ProductModifierOption, ProductServingDetails } from "@/lib/product-types";
-import { makeCartLineId as makeLineId } from "@/lib/cart-line-key";
+import { addCartLine, CART_LINE_LIMIT, changeCartLineCustomization, makeCartLineId as makeLineId, toCartProduct } from "@/lib/cart-line-key";
 import { readRepeatOrderNotice, saveRepeatOrderNotice } from "@/lib/repeat-order-notice";
 import { buildReplacementCartLines } from "@/lib/replacement-cart";
 import type { RepeatCartItem, RepeatOrderIssue } from "@/lib/repeat-order";
-import { CART_STORAGE_KEY } from "@/lib/cart-checkout-storage";
+import { CART_STORAGE_KEY, withCartStorageLock } from "@/lib/cart-checkout-storage";
 import { useRouter } from "next/navigation";
 import { getConfiguredCartUnitPrice } from "@/lib/cart-pricing";
 
@@ -40,7 +40,7 @@ export type CartCustomization = {
   note: string;
 };
 
-type CartProduct = Pick<Product, "id" | "name" | "slug" | "price" | "image_url" | "weight" | "serving_details"> & {
+export type CartProduct = Pick<Product, "id" | "name" | "slug" | "price" | "image_url" | "weight" | "serving_details"> & {
   category?: Product["category"];
   modifier_options?: ProductModifierOption[];
   modifier_groups?: ProductModifierGroup[];
@@ -59,13 +59,15 @@ type CartContextValue = {
   totalItems: number;
   totalPrice: number;
   addAnimationKey: number;
-  addItem: (product: Product, customization?: CartCustomization, quantity?: number) => void;
-  updateCustomization: (lineId: string, customization: CartCustomization) => void;
+  addItem: (product: Product, customization?: CartCustomization, quantity?: number) => Promise<void>;
+  updateCustomization: (lineId: string, customization: CartCustomization) => Promise<void>;
   increment: (lineId: string) => void;
   decrement: (lineId: string) => void;
   removeItem: (lineId: string) => void;
   clearCart: () => void;
-  replaceCart: (items: RepeatCartItem[], issues?: RepeatOrderIssue[]) => void;
+  tryRepeatOrderInEmptyCart: (items: RepeatCartItem[], issues: RepeatOrderIssue[]) => Promise<boolean>;
+  replaceCart: (items: RepeatCartItem[], issues?: RepeatOrderIssue[], mode?: "replace" | "add") => Promise<void>;
+  applyCatalogUpdates: (snapshot: CartLine[], lines: CartLine[]) => Promise<boolean>;
   repeatOrderIssues: RepeatOrderIssue[];
   openCart: () => void;
   closeCart: () => void;
@@ -103,21 +105,6 @@ function normalizeCustomization(customization: Partial<CartCustomization>): Cart
       ? [...new Set(customization.modifierOptionIds.map(String))].sort()
       : [],
     note: typeof customization.note === "string" ? customization.note.trim().slice(0, 300) : ""
-  };
-}
-
-function toCartProduct(product: Product): CartProduct {
-  return {
-    id: product.id,
-    name: product.name,
-    slug: product.slug,
-    price: product.price,
-    image_url: product.image_url,
-    weight: product.weight,
-    category: product.category,
-    serving_details: product.serving_details,
-    modifier_options: product.modifier_options ?? [],
-    modifier_groups: product.modifier_groups ?? []
   };
 }
 
@@ -169,34 +156,68 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [isOpen, setIsOpen] = useState(false);
   const [isHydrated, setIsHydrated] = useState(false);
   const [addAnimationKey, setAddAnimationKey] = useState(0);
-  const replacementPending = useRef(false);
   const [repeatOrderIssues, setRepeatOrderIssues] = useState<RepeatOrderIssue[]>([]);
+  const currentCart = useRef({ snapshot: "[]", lines: [] as CartLine[], issues: [] as RepeatOrderIssue[] });
+  const unsavedBaseSnapshot = useRef<string | null>(null);
 
-  useEffect(() => {
-    const timeoutId = window.setTimeout(() => {
-      if (replacementPending.current) return;
-      try {
-        const saved = window.localStorage.getItem(CART_STORAGE_KEY);
-        const parsed = saved ? (JSON.parse(saved) as Partial<CartLine>[]) : [];
-        setRepeatOrderIssues(readRepeatOrderNotice(saved ?? "[]"));
-        setLines(parsed.map(normalizeStoredLine).filter((line): line is CartLine => Boolean(line)));
-      } catch {
-        setLines([]);
-      } finally {
-        setIsHydrated(true);
-      }
-    }, 0);
-
-    return () => window.clearTimeout(timeoutId);
+  const readCurrentCart = useCallback(() => {
+    try {
+      const snapshot = window.localStorage.getItem(CART_STORAGE_KEY) ?? "[]";
+      if (snapshot === currentCart.current.snapshot) return currentCart.current;
+      if (snapshot === unsavedBaseSnapshot.current) return currentCart.current;
+      unsavedBaseSnapshot.current = null;
+      const parsed = JSON.parse(snapshot) as Array<Partial<CartLine> | null>;
+      const lines = Array.isArray(parsed)
+        ? parsed.flatMap(line => {
+          const normalized = line && normalizeStoredLine(line);
+          return normalized ? [normalized] : [];
+        })
+        : [];
+      return { snapshot, lines, issues: readRepeatOrderNotice(snapshot) };
+    } catch {
+      return currentCart.current;
+    }
   }, []);
 
+  const publishCart = useCallback((cart: typeof currentCart.current) => {
+    currentCart.current = cart;
+    setLines(cart.lines);
+    setRepeatOrderIssues(cart.issues);
+    setIsHydrated(true);
+  }, []);
+
+  const mutateCart = useCallback(<T,>(mutate: (cart: typeof currentCart.current) => { lines: CartLine[]; issues?: RepeatOrderIssue[]; result: T }) =>
+    withCartStorageLock(() => {
+      const current = readCurrentCart();
+      if (current !== currentCart.current) publishCart(current);
+      const next = mutate(current);
+      const issues = next.issues ?? current.issues;
+      if (next.lines === current.lines && issues === current.issues) return next.result;
+      const snapshot = JSON.stringify(next.lines);
+      try {
+        if (snapshot !== current.snapshot || unsavedBaseSnapshot.current !== null) window.localStorage.setItem(CART_STORAGE_KEY, snapshot);
+        unsavedBaseSnapshot.current = null;
+      } catch {
+        // The in-memory cart still works when browser storage is unavailable.
+        unsavedBaseSnapshot.current ??= current.snapshot;
+      }
+      saveRepeatOrderNotice(snapshot, issues);
+      publishCart({ snapshot, lines: next.lines, issues });
+      return next.result;
+    }), [publishCart, readCurrentCart]);
+
   useEffect(() => {
-    if (isHydrated) {
-      const snapshot = JSON.stringify(lines);
-      window.localStorage.setItem(CART_STORAGE_KEY, snapshot);
-      saveRepeatOrderNotice(snapshot, repeatOrderIssues);
+    function syncCart(event?: StorageEvent) {
+      if (event && (event.storageArea !== window.localStorage || (event.key !== CART_STORAGE_KEY && event.key !== null))) return;
+      publishCart(readCurrentCart());
     }
-  }, [isHydrated, lines, repeatOrderIssues]);
+    const timeoutId = window.setTimeout(syncCart, 0);
+    window.addEventListener("storage", syncCart);
+    return () => {
+      window.clearTimeout(timeoutId);
+      window.removeEventListener("storage", syncCart);
+    };
+  }, [publishCart, readCurrentCart]);
 
   useEffect(() => {
     if (!isHydrated) {
@@ -222,14 +243,13 @@ export function CartProvider({ children }: { children: ReactNode }) {
     function clearAfterPayment(event: Event) {
       const detail = (event as CustomEvent<{ clear?: boolean }>).detail;
       if (detail?.clear === false) return;
-      setLines([]);
-      setRepeatOrderIssues([]);
+      publishCart(readCurrentCart());
       saveRepeatOrderNotice("[]", []);
       setIsOpen(false);
     }
     window.addEventListener("karimoff-cart-clear-after-payment", clearAfterPayment);
     return () => window.removeEventListener("karimoff-cart-clear-after-payment", clearAfterPayment);
-  }, []);
+  }, [publishCart, readCurrentCart]);
 
   const totalItems = useMemo(() => lines.reduce((sum, line) => sum + line.quantity, 0), [lines]);
   const totalPrice = useMemo(
@@ -237,122 +257,78 @@ export function CartProvider({ children }: { children: ReactNode }) {
     [lines]
   );
 
-  const addItem = useCallback((product: Product, customization?: CartCustomization, quantity = 1) => {
-    const normalizedCustomization = normalizeCustomization(
-      customization ?? getDefaultCartCustomization(product)
-    );
-    const safeQuantity = Math.max(1, Math.min(20, Math.trunc(quantity)));
+  const addItem = useCallback(async (product: Product, customization?: CartCustomization, quantity = 1) => {
+    const normalizedCustomization = normalizeCustomization(customization ?? getDefaultCartCustomization(product));
     const lineId = makeLineId(product.id, normalizedCustomization);
+    await mutateCart(current => ({
+      lines: addCartLine(current.lines, {
+        lineId, product: toCartProduct(product), quantity, customization: normalizedCustomization
+      }),
+      result: undefined
+    }));
+    setAddAnimationKey(current => current + 1);
+  }, [mutateCart]);
 
-    setLines((current) => {
-      const existing = current.find((line) => line.lineId === lineId);
-      if (existing) {
-        return current.map((line) =>
-          line.lineId === lineId
-            ? {
-              ...line, quantity: Math.min(20, line.quantity + safeQuantity),
-              product: {
-                ...line.product,
-                weight: line.product.weight ?? product.weight,
-                category: line.product.category ?? product.category,
-                serving_details: line.product.serving_details ?? product.serving_details
-              }
-            }
-            : line
-        );
-      }
-
-      return [
-        ...current,
-        {
-          lineId,
-          product: toCartProduct(product),
-          quantity: safeQuantity,
-          customization: normalizedCustomization
-        }
-      ];
-    });
-    setAddAnimationKey((current) => current + 1);
-  }, []);
-
-  const updateCustomization = useCallback((lineId: string, customization: CartCustomization) => {
-    const normalizedCustomization = normalizeCustomization(customization);
-
-    setLines((current) => {
-      const target = current.find((line) => line.lineId === lineId);
-      if (!target) return current;
-
-      const nextLineId = makeLineId(target.product.id, normalizedCustomization);
-      const duplicate = current.find((line) => line.lineId === nextLineId && line.lineId !== lineId);
-
-      if (duplicate) {
-        return current
-          .filter((line) => line.lineId !== lineId)
-          .map((line) =>
-            line.lineId === duplicate.lineId
-              ? {
-                ...line, quantity: Math.min(20, line.quantity + target.quantity),
-                product: {
-                  ...line.product,
-                  weight: line.product.weight ?? target.product.weight,
-                  category: line.product.category ?? target.product.category,
-                  serving_details: line.product.serving_details ?? target.product.serving_details
-                }
-              }
-              : line
-          );
-      }
-
-      return current.map((line) =>
-        line.lineId === lineId
-          ? { ...line, lineId: nextLineId, customization: normalizedCustomization }
-          : line
-      );
-    });
-  }, []);
+  const updateCustomization = useCallback((lineId: string, customization: CartCustomization) =>
+    mutateCart(current => ({
+      lines: changeCartLineCustomization(current.lines, lineId, normalizeCustomization(customization)),
+      result: undefined
+    })), [mutateCart]);
 
   const increment = useCallback((lineId: string) => {
-    setLines((current) =>
-      current.map((line) =>
-        line.lineId === lineId ? { ...line, quantity: Math.min(20, line.quantity + 1) } : line
-      )
-    );
-  }, []);
+    void mutateCart(current => ({
+      lines: current.lines.map(line =>
+        line.lineId === lineId && line.quantity < CART_LINE_LIMIT ? { ...line, quantity: line.quantity + 1 } : line),
+      result: undefined
+    }));
+  }, [mutateCart]);
 
   const decrement = useCallback((lineId: string) => {
-    setLines((current) =>
-      current
-        .map((line) => (line.lineId === lineId ? { ...line, quantity: line.quantity - 1 } : line))
-        .filter((line) => line.quantity > 0)
-    );
-  }, []);
+    void mutateCart(current => ({
+      lines: current.lines
+        .map(line => line.lineId === lineId ? { ...line, quantity: line.quantity - 1 } : line)
+        .filter(line => line.quantity > 0),
+      result: undefined
+    }));
+  }, [mutateCart]);
 
   const removeItem = useCallback((lineId: string) => {
-    setLines((current) => current.filter((line) => line.lineId !== lineId));
-  }, []);
+    void mutateCart(current => ({
+      lines: current.lines.filter(line => line.lineId !== lineId),
+      result: undefined
+    }));
+  }, [mutateCart]);
 
   const clearCart = useCallback(() => {
-    setLines([]);
-    setRepeatOrderIssues([]);
-    saveRepeatOrderNotice("[]", []);
-  }, []);
+    void mutateCart(() => ({ lines: [], issues: [], result: undefined }));
+  }, [mutateCart]);
 
-  const replaceCart = useCallback((items: RepeatCartItem[], issues: RepeatOrderIssue[] = []) => {
-    // Build the complete next state first; a failed validation leaves today's cart untouched.
+  const tryRepeatOrderInEmptyCart = useCallback((items: RepeatCartItem[], issues: RepeatOrderIssue[]) =>
+    mutateCart(current => current.lines.length
+      ? { lines: current.lines, result: false }
+      : { lines: buildReplacementCartLines(items), issues, result: true }), [mutateCart]);
+
+  const replaceCart = useCallback(async (items: RepeatCartItem[], issues: RepeatOrderIssue[] = [], mode: "replace" | "add" = "replace") => {
     const nextLines = buildReplacementCartLines(items);
-    replacementPending.current = true;
-    setLines(nextLines);
-    setRepeatOrderIssues(issues);
-    setIsHydrated(true);
+    await mutateCart(current => ({
+      lines: mode === "add" ? nextLines.reduce(addCartLine, current.lines) : nextLines,
+      issues,
+      result: undefined
+    }));
     setIsOpen(false);
-    const snapshot = JSON.stringify(nextLines);
-    saveRepeatOrderNotice(snapshot, issues);
-    try {
-      window.localStorage.setItem(CART_STORAGE_KEY, snapshot);
-    } catch {
-      // The in-memory cart still works when browser storage is unavailable.
-    }
-  }, []);
+  }, [mutateCart]);
+
+  const applyCatalogUpdates = useCallback((snapshot: CartLine[], nextLines: CartLine[]) =>
+    mutateCart(current => {
+      if (current.lines !== snapshot && JSON.stringify(current.lines) !== JSON.stringify(snapshot)) {
+        return { lines: current.lines, result: false };
+      }
+      const lines = JSON.stringify(current.lines) === JSON.stringify(nextLines) ? current.lines : nextLines;
+      return { lines, result: true };
+    }), [mutateCart]);
+
+  const openCart = useCallback(() => setIsOpen(true), []);
+  const closeCart = useCallback(() => setIsOpen(false), []);
 
   const checkout = useCallback(() => {
     if (!lines.length) {
@@ -382,12 +358,14 @@ export function CartProvider({ children }: { children: ReactNode }) {
       removeItem,
       clearCart,
       replaceCart,
+      tryRepeatOrderInEmptyCart,
+      applyCatalogUpdates,
       repeatOrderIssues,
-      openCart: () => setIsOpen(true),
-      closeCart: () => setIsOpen(false),
+      openCart,
+      closeCart,
       checkout
     }),
-    [addAnimationKey, addItem, checkout, clearCart, decrement, increment, isOpen, lines, removeItem, repeatOrderIssues, replaceCart, totalItems, totalPrice, updateCustomization]
+    [addAnimationKey, addItem, applyCatalogUpdates, checkout, clearCart, closeCart, decrement, increment, isOpen, lines, openCart, removeItem, repeatOrderIssues, replaceCart, totalItems, totalPrice, tryRepeatOrderInEmptyCart, updateCustomization]
   );
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;

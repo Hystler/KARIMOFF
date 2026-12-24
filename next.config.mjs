@@ -103,7 +103,7 @@ const nextConfig = {
       });
     }
 
-    return [
+    const routes = [
       {
         source: "/assets/:path*",
         headers: [{ key: "Cache-Control", value: "public, max-age=604800, stale-while-revalidate=86400" }]
@@ -136,6 +136,19 @@ const nextConfig = {
         ]
       }
     ];
+
+    // WebKit also upgrades loopback form submissions to HTTPS. Keep every
+    // document-specific policy, removing just that directive for local hosts.
+    const loopbackPolicies = routes.flatMap(({ source, headers }) => {
+      const csp = headers.find(({ key }) => key === "Content-Security-Policy");
+      if (!csp) return [];
+      return [{
+        source,
+        has: [{ type: "host", value: "(?:localhost|127\\.0\\.0\\.1)" }],
+        headers: [{ key: csp.key, value: csp.value.replace(/; upgrade-insecure-requests$/, "") }]
+      }];
+    });
+    return [...routes, ...loopbackPolicies];
   }
 };
 

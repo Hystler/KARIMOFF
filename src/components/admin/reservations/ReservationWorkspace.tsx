@@ -46,6 +46,7 @@ export function ReservationWorkspace({ initial, initialRoom, initialView, initia
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const request = useRef(0);
+  const foregroundRequest = useRef<number | null>(null);
   const submitting = useRef(false);
   const { now, day, location, rooms, bookings } = board;
   const zone = location.timezone;
@@ -80,8 +81,12 @@ export function ReservationWorkspace({ initial, initialRoom, initialView, initia
   }, [location.id, locations, room, defaultRoomId, day, today, time, live, defaultTime, tab]);
 
   const refresh = useCallback(async (locationId: string, date?: string, silent = false) => {
+    if (silent && foregroundRequest.current !== null) return;
     const task = ++request.current;
-    if (!silent) setLoading(true);
+    if (!silent) {
+      foregroundRequest.current = task;
+      setLoading(true);
+    }
     try {
       const result = await getBoard(locationId, date);
       if (task !== request.current) return;
@@ -92,7 +97,10 @@ export function ReservationWorkspace({ initial, initialRoom, initialView, initia
     } catch {
       if (task === request.current) setError(accessMessage);
     } finally {
-      if (task === request.current) setLoading(false);
+      if (foregroundRequest.current === task) {
+        foregroundRequest.current = null;
+        setLoading(false);
+      }
     }
   }, []);
   useEffect(() => {
@@ -114,7 +122,7 @@ export function ReservationWorkspace({ initial, initialRoom, initialView, initia
   }, [message]);
 
   function chooseDay(date: string) {
-    if (!validDate(date) || loading) return;
+    if (!validDate(date) || foregroundRequest.current !== null) return;
     if (date !== today && time === null) setTime("18:00");
     if (date.slice(0, 7) === day.slice(0, 7)) {
       ++request.current;
@@ -122,11 +130,13 @@ export function ReservationWorkspace({ initial, initialRoom, initialView, initia
     } else void refresh(location.id, date);
   }
   function show(next?: Modal) {
-    ++request.current;
+    if (foregroundRequest.current === null) ++request.current;
     setProblem("");
     setModal(next);
   }
-  function open(booking: Reservation) { show({ kind: "visit", booking }); }
+  function open(booking: Reservation) {
+    if (foregroundRequest.current === null) show({ kind: "visit", booking });
+  }
   async function create(table?: Table, start = instant, walkIn = false) {
     if (!changesAllowed || !room) return;
     if (start < now - MINUTE && !walkIn) {
@@ -255,7 +265,7 @@ export function ReservationWorkspace({ initial, initialRoom, initialView, initia
             <Agenda bookings={daily} board={board} open={open} instant={instant} key={day + room.id} />
           </div>}
         </div>
-        {tab === "calendar" && <Timeline board={board} room={room} bookings={visits} create={create} open={open} readOnly={!changesAllowed} />}
+        {tab === "calendar" && <Timeline board={board} room={room} bookings={visits} create={create} open={open} readOnly={readOnly} loading={loading} />}
       </>}
       {!modal && message && <div className={s.toast} role="status"><Check />{message}<button type="button" onClick={() => setMessage("")} aria-label="Скрыть сообщение"><X /></button></div>}
       {modal?.kind === "editor" && <RoomEditor initial={modal.room} zone={zone} {...dialog} />}

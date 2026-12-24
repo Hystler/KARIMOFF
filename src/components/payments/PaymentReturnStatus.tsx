@@ -6,7 +6,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AuthDocumentLink } from "@/components/auth/AuthDocumentLink";
 import {
   finishVerifiedCheckoutPayment,
-  releaseCheckoutPayment
+  releaseCheckoutPayment,
+  withCartStorageLock
 } from "@/lib/cart-checkout-storage";
 
 type PaymentState = "cancelled" | "failed" | "paid" | "pending" | "timeout";
@@ -37,7 +38,7 @@ export function PaymentReturnStatus(props: {
 
   useEffect(() => {
     if (state !== "paid") return undefined;
-    finishVerifiedCheckoutPayment(props.paymentId);
+    void withCartStorageLock(() => finishVerifiedCheckoutPayment(props.paymentId));
     return undefined;
   }, [props.paymentId, state]);
 

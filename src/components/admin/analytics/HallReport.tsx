@@ -125,7 +125,7 @@ function ReceiptRevenue({ data, readOnly }: { data: HallDashboard; readOnly: boo
     <div className={styles.revenueNote}>
       <div><strong>{formatNumber(data.availableSeatHours, 1)}</strong><span>Расчётных место-часов</span></div>
       <div><strong>{money(data.revpash === null ? null : data.paidRevenueInPeriod)}</strong><span>Оплата за период для RevPASH</span></div>
-      <p>Выручка на гостя рассчитана по визитам с известными чеками, включая несколько чеков на компанию. RevPASH делит оплату за период на оценку доступных место-часов по текущей схеме и времени 11:00–21:00. История вместимости и графика работы не ведётся. Отдельные чеки возврата без связи с продажей по визитам не распределяются.</p>
+      <p>Выручка на гостя рассчитана по визитам с известными чеками, включая несколько чеков на компанию. RevPASH делит оплату за период на оценку доступных место-часов по текущей схеме и часам работы каждой точки. История вместимости и графика работы не ведётся. Отдельные чеки возврата без связи с продажей по визитам не распределяются.</p>
     </div>
     {data.staleLinks > 0 && <p className={styles.status}>{formatNumber(data.staleLinks)} связей требуют проверки после изменения чеков. Они исключены из выручки.</p>}
   </section>;
@@ -176,7 +176,7 @@ export async function HallReport({ filters, range, scope }: { filters: Analytics
     <section className={`${styles.panel} ${styles.capacitySummary}`} aria-label="Доступная вместимость и заполнение">
       <div><span>Заполнение мест</span><strong>{formatPercent(data.seatFill)}</strong></div>
       <div><span>Текущая вместимость</span><strong>{formatNumber(data.currentSeats)} мест · {formatNumber(data.currentTables)} столов</strong></div>
-      <p>Место-часы занятости рассчитаны по числу пришедших гостей и времени между посадкой и завершением визита. Для незавершённых визитов учитывается истекшее время. Основание оценки — действующая схема и интервал работы 11:00–21:00.
+      <p>Место-часы занятости рассчитаны по числу пришедших гостей и времени между посадкой и завершением визита. Для незавершённых визитов учитывается истекшее время. Основание оценки — действующая схема и график каждой точки.
         {data.outsideHoursVisits > 0 && ` Посадок вне этого интервала: ${formatNumber(data.outsideHoursVisits)}.`}
         {data.archivedLayoutVisits > 0 && ` Посадок в архивных залах без текущей вместимости: ${formatNumber(data.archivedLayoutVisits)}.`}</p>
     </section>

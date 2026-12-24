@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
 import { createDatabaseServerClient } from "@/lib/database/server";
-import { vacancyFormSchema, type VacancyFormInput } from "@/lib/vacancy-schema";
+import { vacancyFormSchema, type VacancyFormError, type VacancyFormInput } from "@/lib/vacancy-schema";
 
 async function requireAdmin() {
   const isAuthed = await isAdminAuthenticated();
@@ -88,45 +88,48 @@ function revalidateVacancyViews() {
   revalidatePath("/careers");
 }
 
-export async function createVacancyAction(formData: FormData) {
-  await requireAdmin();
-
+async function saveVacancy(formData: FormData, id?: string): Promise<VacancyFormError> {
   const parsed = parseVacancyForm(formData);
-
   if (!parsed.success) {
-    redirect(`/admin/vacancies/new?error=${encodeURIComponent(parsed.error.issues[0]?.message ?? "Проверьте поля")}`);
+    const issue = parsed.error.issues[0];
+    return { field: String(issue?.path[0] ?? ""), message: issue?.message ?? "Проверьте поля." };
   }
 
-  const database = getDatabaseOrRedirect();
-  const { error } = await database.from("vacancies").insert(toPayload(parsed.data));
+  const database = createDatabaseServerClient();
+  if (!database) return { message: "Нет подключения к базе. Попробуйте сохранить ещё раз." };
 
-  if (error) {
-    redirect(`/admin/vacancies/new?error=${encodeURIComponent("Не удалось сохранить вакансию. Проверьте SQL и уникальность slug.")}`);
+  const payload = toPayload(parsed.data);
+  const { error } = id
+    ? await database.from("vacancies").update(payload).eq("id", id).select("id").single()
+    : await database.from("vacancies").insert(payload);
+
+  if (error?.code === "23505") {
+    const candidates = Array.from({ length: 20 }, (_, index) => {
+      const suffix = `-${index + 2}`;
+      return parsed.data.slug.slice(0, 140 - suffix.length) + suffix;
+    });
+    const lookup = await database.from("vacancies").select("slug").in("slug", candidates);
+    const taken = new Set(Array.isArray(lookup.data) ? lookup.data.map(row => String(row.slug)) : []);
+    return {
+      field: "slug",
+      message: "Этот адрес уже занят. Укажите другой.",
+      suggestedSlug: lookup.error ? undefined : candidates.find(value => !taken.has(value))
+    };
   }
+  if (error) return { message: "Не удалось сохранить вакансию. Проверьте данные и повторите попытку." };
 
   revalidateVacancyViews();
   redirect("/admin/vacancies?saved=1");
 }
 
-export async function updateVacancyAction(formData: FormData) {
+export async function createVacancyAction(_previous: VacancyFormError | null, formData: FormData) {
   await requireAdmin();
+  return saveVacancy(formData);
+}
 
-  const id = getVacancyId(formData);
-  const parsed = parseVacancyForm(formData);
-
-  if (!parsed.success) {
-    redirect(`/admin/vacancies/${id}/edit?error=${encodeURIComponent(parsed.error.issues[0]?.message ?? "Проверьте поля")}`);
-  }
-
-  const database = getDatabaseOrRedirect();
-  const { error } = await database.from("vacancies").update(toPayload(parsed.data)).eq("id", id);
-
-  if (error) {
-    redirect(`/admin/vacancies/${id}/edit?error=${encodeURIComponent("Не удалось сохранить вакансию. Проверьте SQL и уникальность slug.")}`);
-  }
-
-  revalidateVacancyViews();
-  redirect("/admin/vacancies?saved=1");
+export async function updateVacancyAction(_previous: VacancyFormError | null, formData: FormData) {
+  await requireAdmin();
+  return saveVacancy(formData, getVacancyId(formData));
 }
 
 export async function toggleVacancyActiveAction(formData: FormData) {

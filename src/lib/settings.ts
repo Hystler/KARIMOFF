@@ -1,5 +1,7 @@
 import "server-only";
 
+import { loyaltyAccrualText } from "./loyalty-labels";
+
 import { BRAND_NAME } from "@/lib/brand";
 import { resolvePublicMediaUrl } from "@/lib/media-url";
 import { formatMissingTableError } from "@/lib/database/errors";
@@ -155,4 +157,14 @@ export async function getAdminSiteSettings() {
     notConfigured: false,
     error: formatMissingTableError(error?.message, "site_settings")
   };
+}
+
+// Use the same rate as order completion, without advertising a fallback
+// percentage if the database is unavailable.
+export async function getLoyaltyAccrualText() {
+  const database = createDatabaseServerClient();
+  if (!database) return loyaltyAccrualText(null);
+  const { data, error } = await database.from("site_settings")
+    .select("loyalty_enabled, loyalty_percent").eq("id", "main").maybeSingle();
+  return loyaltyAccrualText(error || !data ? null : normalizeSettings(data));
 }

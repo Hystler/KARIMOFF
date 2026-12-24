@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentStaff } from "@/lib/admin-auth";
 import { writeAuditLog } from "@/lib/audit";
@@ -38,6 +38,7 @@ function productionError(error: { code?: string; message: string } | null, fallb
 }
 
 function revalidateProduction() {
+  updateTag("karimoff-analytics");
   revalidatePath("/admin");
   revalidatePath("/admin/production");
   revalidatePath("/admin/ingredients");

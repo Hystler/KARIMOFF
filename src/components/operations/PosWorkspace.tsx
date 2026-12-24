@@ -118,8 +118,12 @@ export function PosWorkspace({
   const [cart, setCart] = useState<PosCartLine[]>([]);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("Все");
-  const [customerName, setCustomerName] = useState("Гость");
-  const [loyaltyCustomer, setLoyaltyCustomer] = useState<PosLoyaltyCustomer | null>(null);
+  const [guest, setGuest] = useState({
+    orderVersion: 0,
+    name: "Гость",
+    loyaltyCustomer: null as PosLoyaltyCustomer | null,
+    comment: ""
+  });
   const [idempotencyKey, setIdempotencyKey] = useState(initialIdempotencyKey);
   const [payment, setPayment] = useState<TerminalPaymentView | null>(null);
   const [recoveryPayment, setRecoveryPayment] = useState<TerminalPaymentView | null>(initialPayment);
@@ -131,6 +135,18 @@ export function PosWorkspace({
   const [manualFiscal, setManualFiscal] = useState({ storageNumber: "", documentNumber: "", sign: "" });
   const [resolutionPending, setResolutionPending] = useState(false);
   const [customizer, setCustomizer] = useState<{ product: Product; line: PosCartLine | null } | null>(null);
+  const orderVersion = guest.orderVersion;
+  const changeLoyaltyCustomer = useCallback((loyaltyCustomer: PosLoyaltyCustomer | null) => {
+    setGuest((current) => current.orderVersion === orderVersion
+      ? { ...current, loyaltyCustomer, name: loyaltyCustomer?.name ?? "Гость" }
+      : current);
+  }, [orderVersion]);
+  const resetOrder = useCallback(() => {
+    setCart([]);
+    setGuest((current) => ({ orderVersion: current.orderVersion + 1, name: "Гость", loyaltyCustomer: null, comment: "" }));
+    setCustomizer(null);
+    setIdempotencyKey(crypto.randomUUID());
+  }, []);
   useEffect(() => {
     if (!paymentsEnabled) return;
     const refresh = async () => {
@@ -157,16 +173,13 @@ export function PosWorkspace({
     setReceiptReference("");
     setManualFiscal({ storageNumber: "", documentNumber: "", sign: "" });
     if (result.status === "paid") {
-      setCart([]);
-      setCustomerName("Гость");
-      setLoyaltyCustomer(null);
-      setIdempotencyKey(crypto.randomUUID());
+      resetOrder();
       setTerminalMessage(`Оплата принята. Заказ ${result.displayNumber || "создан"} отправлен на кухню.`);
     } else {
       setIdempotencyKey(crypto.randomUUID());
       setTerminalMessage("Оплата не прошла, заказ не отправлен на кухню. Проверьте терминал и попробуйте ещё раз.");
     }
-  }, []);
+  }, [resetOrder]);
 
   const showTerminalPayment = useCallback((result: TerminalPaymentView) => {
     if (["paid", "failed", "cancelled"].includes(result.status)) finishTerminalPayment(result);
@@ -311,34 +324,34 @@ export function PosWorkspace({
 
   return (
     <main className={`${styles.workspace} min-h-dvh bg-[#F4F5F6] text-[#121214]`}>
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#121214] text-white shadow-lg">
-        <div className="mx-auto flex min-h-14 max-w-[1800px] items-center justify-between gap-3 px-4">
+      <header className={`${styles.topBar} sticky top-0 z-30 border-b border-white/10 bg-[#121214] text-white shadow-lg`}>
+        <div className="mx-auto flex min-h-14 max-w-[1800px] flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-1">
           <div className="flex min-w-0 items-center gap-3">
             <span className="hidden h-11 w-11 shrink-0 place-items-center rounded-lg bg-[#bb9aff] text-[#121214] sm:grid">
               <ShoppingBag size={23} aria-hidden="true" />
             </span>
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <p className="flex items-center gap-2 truncate text-lg font-black leading-tight"><BrandWordmark inverse size="sm" /><span>POS</span></p>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <p className="flex items-center gap-2 text-lg font-black leading-tight"><BrandWordmark inverse size="sm" /><span>POS</span></p>
                 {testMode ? <span className="rounded-md bg-sky-400/15 px-2 py-1 text-[10px] font-black uppercase text-sky-300">Test</span> : null}
               </div>
               <p className="truncate text-xs text-white/55">{staffName} · касса</p>
             </div>
           </div>
-          <nav className="flex shrink-0 gap-2" aria-label="Рабочие разделы">
-            {showOverview && <a href="/admin" aria-label="Обзор" title="Обзор" className="inline-flex min-h-10 items-center rounded-lg border border-white/15 px-3 text-sm font-bold hover:border-[#bb9aff]">
-              <LayoutGrid size={19} className="sm:hidden" />
-              <span className="hidden sm:inline">Обзор</span>
+          <nav className="flex min-w-0 flex-wrap items-center gap-2" aria-label="Рабочие разделы">
+            {showOverview && <a href="/admin" aria-label="Обзор" title="Обзор" className={styles.navLink}>
+              <LayoutGrid size={19} aria-hidden="true" />
+              <span className={styles.navLabel}>Обзор</span>
             </a>}
             <a href={`/admin/reservations?point=${encodeURIComponent(locationId)}`} target="_blank" rel="noopener noreferrer"
               aria-label="Зал и брони, новая вкладка" title="Зал и брони, новая вкладка"
-              className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-white/15 px-3 text-sm font-bold hover:border-[#bb9aff] hover:text-[#bb9aff]">
-              <Armchair size={19} />
-              <span className="hidden sm:inline">Зал и брони</span>
+              className={styles.navLink}>
+              <Armchair size={19} aria-hidden="true" />
+              <span className={styles.navLabel}>Зал и брони</span>
             </a>
-            <a href="/kitchen" aria-label="Открыть кухню" className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-white/15 px-3 text-sm font-bold transition hover:border-[#bb9aff] hover:text-[#bb9aff]">
-              <ChefHat size={19} />
-              <span className="hidden sm:inline">Открыть кухню</span>
+            <a href={`/kitchen?location=${encodeURIComponent(locationId)}`} aria-label="Открыть кухню" title="Открыть кухню" className={styles.navLink}>
+              <ChefHat size={19} aria-hidden="true" />
+              <span className={styles.navLabel}>Открыть кухню</span>
             </a>
           </nav>
         </div>
@@ -412,16 +425,16 @@ export function PosWorkspace({
         </section>
 
         <aside id="pos-order" className="min-w-0 scroll-mt-14 bg-white">
-          <form key={state.resetKey ?? "initial"} action={formAction} className={`${styles.checkout} flex flex-col p-4`}>
+          <form action={formAction} className={`${styles.checkout} flex flex-col p-4`}>
             <a className="mb-2 flex min-h-10 w-fit items-center gap-1.5 text-sm font-bold text-[var(--admin-accent-text)] lg:hidden" href="#pos-menu">
               <ChevronDown className="rotate-180" size={16} aria-hidden="true" />К меню
             </a>
             <input type="hidden" name="idempotency_key" value={idempotencyKey} />
             <input type="hidden" name="items" value={JSON.stringify(serializePosCart(cart))} />
-            <input type="hidden" name="customer_id" value={loyaltyCustomer?.id ?? ""} />
+            <input type="hidden" name="customer_id" value={guest.loyaltyCustomer?.id ?? ""} />
             <div className="flex items-center justify-between gap-3">
               <div><p className="text-xs font-bold text-[var(--admin-accent-text)]">Текущий заказ</p><h2 className="mt-1 text-lg font-black">{itemCount ? `${itemCount} поз.` : "Пусто"}</h2></div>
-              {itemCount ? <button type="button" onClick={() => setCart([])} className="grid h-11 w-11 place-items-center rounded-lg border border-red-200 text-red-600" aria-label="Очистить заказ"><Trash2 size={19} /></button> : null}
+              <button type="button" onClick={resetOrder} disabled={pending || Boolean(payment)} className="grid h-11 w-11 place-items-center rounded-lg border border-red-200 text-red-600 disabled:opacity-40" aria-label="Очистить заказ"><Trash2 size={19} /></button>
             </div>
 
             <div className="mt-3 space-y-2">
@@ -458,20 +471,14 @@ export function PosWorkspace({
             </div>
 
             <div className="mt-3 space-y-2 border-t border-black/10 pt-3">
-              <PosLoyaltyIdentifier
-                customer={loyaltyCustomer}
-                onChange={(next) => {
-                  setLoyaltyCustomer(next);
-                  setCustomerName(next?.name ?? "Гость");
-                }}
-              />
+              <PosLoyaltyIdentifier key={orderVersion} customer={guest.loyaltyCustomer} onChange={changeLoyaltyCustomer} />
               <label className="block">
                 <span className="mb-1.5 flex items-center gap-2 text-xs font-black text-black/60"><UserRound size={15} /> Имя для выдачи</span>
-                <input name="customer_name" value={customerName} onChange={(event) => setCustomerName(event.target.value.slice(0, 40))} onFocus={(event) => { if (event.currentTarget.value === "Гость") event.currentTarget.select(); }} maxLength={40} autoComplete="off" inputMode="text" className="min-h-12 w-full rounded-lg border border-black/10 px-4 text-base font-bold outline-none focus:border-[var(--admin-accent-text)] focus:ring-2 focus:ring-[var(--admin-accent-text)]" />
+                <input name="customer_name" value={guest.name} onChange={(event) => { const name = event.target.value.slice(0, 40); setGuest((current) => ({ ...current, name })); }} onFocus={(event) => { if (event.currentTarget.value === "Гость") event.currentTarget.select(); }} maxLength={40} autoComplete="off" inputMode="text" className="min-h-12 w-full rounded-lg border border-black/10 px-4 text-base font-bold outline-none focus:border-[var(--admin-accent-text)] focus:ring-2 focus:ring-[var(--admin-accent-text)]" />
               </label>
-              <details className="group rounded-lg border border-black/10 bg-[var(--admin-surface-raised)] px-3 py-2">
+              <details key={orderVersion} className="group rounded-lg border border-black/10 bg-[var(--admin-surface-raised)] px-3 py-2">
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-black text-black/60">Комментарий ко всему заказу<ChevronDown size={17} className="shrink-0 transition-transform group-open:rotate-180" /></summary>
-                <textarea name="comment" maxLength={500} rows={2} placeholder="Пожелание гостя" className="mt-2 w-full resize-none rounded-lg border border-black/10 bg-white px-4 py-3 text-base outline-none focus:border-[var(--admin-accent-text)] focus:ring-2 focus:ring-[var(--admin-accent-text)]" />
+                <textarea name="comment" value={guest.comment} onChange={(event) => { const comment = event.target.value; setGuest((current) => ({ ...current, comment })); }} maxLength={500} rows={2} placeholder="Пожелание гостя" className="mt-2 w-full resize-none rounded-lg border border-black/10 bg-white px-4 py-3 text-base outline-none focus:border-[var(--admin-accent-text)] focus:ring-2 focus:ring-[var(--admin-accent-text)]" />
               </details>
               {locations.length > 1 ? <label className="block"><span className="mb-1.5 block text-xs font-black text-black/60">Точка</span><select name="location_id" value={locationId} onChange={(event) => { setLocationId(event.target.value); setTerminalId(""); }} className="min-h-12 w-full rounded-lg border border-black/10 bg-white px-4 text-base font-bold outline-none focus:border-[var(--admin-accent-text)]">{locations.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}</select></label> : <input type="hidden" name="location_id" value={initialLocationId} />}
               {availableTerminals.length > 1 || (terminalId && !selectedTerminalId && availableTerminals.length > 0) ? <label className="block"><span className="mb-1.5 block text-xs font-black text-black/60">Касса для оплаты</span><select value={selectedTerminalId} onChange={(event) => setTerminalId(event.target.value)} className="min-h-12 w-full rounded-lg border border-black/10 bg-white px-4 text-base font-bold"><option value="">Выберите кассу</option>{availableTerminals.map((device) => <option key={device.id} value={device.id}>{device.label}</option>)}</select></label> : null}

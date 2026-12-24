@@ -2,11 +2,10 @@ import { CalendarClock, CreditCard, MapPin, PackageCheck, Phone, ReceiptText, Re
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { getCurrentStaff } from "@/lib/admin-auth";
-import { getAdminOrders } from "@/lib/orders";
+import { getAdminOrderPage } from "@/lib/orders";
 import { getAccessibleOrderLocations } from "@/lib/order-flow/access";
 import { canCancelOrder, canTransitionKitchen } from "@/lib/order-flow/permissions";
 import { kitchenStatusLabel, orderSourceLabel, type KitchenStatus } from "@/lib/order-flow/types";
-import { isStaleActiveOrder } from "@/lib/order-recency";
 import { cancelAndRefundDeliveryAction, checkYooKassaPaymentStatusAction, updateOrderStatusAction } from "./actions";
 
 const nextStatus: Partial<Record<KitchenStatus, KitchenStatus>> = {
@@ -28,6 +27,13 @@ function formatDate(date: string) {
 
 function formatPrice(value: number) {
   return new Intl.NumberFormat("ru-RU").format(value);
+}
+
+function historyHref(page: number, detailId?: string) {
+  const query = new URLSearchParams({ view: "history" });
+  if (page > 1) query.set("page", String(page));
+  if (detailId) query.set("order", detailId);
+  return `/admin/orders?${query}`;
 }
 
 function formatMoney(value: string) {
@@ -82,7 +88,7 @@ export const dynamic = "force-dynamic";
 export default async function AdminOrdersPage({
   searchParams
 }: {
-  searchParams: Promise<{ deleted?: string; error?: string; payment_checked?: string; saved?: string; warning?: string; view?: string }>;
+  searchParams: Promise<{ deleted?: string; error?: string; order?: string; page?: string; payment_checked?: string; saved?: string; warning?: string; view?: string }>;
 }) {
   const staff = await getCurrentStaff();
   if (!staff) redirect("/admin/login");
@@ -94,11 +100,13 @@ export default async function AdminOrdersPage({
   const locationIds = staff.legacy || ["owner", "admin"].includes(staff.role)
     ? null
     : locations.map((location) => location.id);
-  const { orders, notConfigured, error } = await getAdminOrders(locationIds);
   const history = params.view === "history";
-  const visibleOrders = orders.filter((order) => {
-    const archived = !order.is_operational || isStaleActiveOrder(order) || ["handed_out", "cancelled"].includes(order.kitchen_status);
-    return history ? archived : !archived;
+  const requestedPage = typeof params.page === "string" && /^\d+$/.test(params.page) ? Number(params.page) : 1;
+  const { orders, total, page, pageCount, detailId, notConfigured, error } = await getAdminOrderPage({
+    locationIds,
+    history,
+    page: history && Number.isSafeInteger(requestedPage) ? Math.max(1, requestedPage) : 1,
+    detailId: typeof params.order === "string" ? params.order : undefined
   });
 
   return (
@@ -109,11 +117,11 @@ export default async function AdminOrdersPage({
           <h1>Заказы</h1>
           <p>Время получения, пожелания гостя, оплата и путь заказа до кухни.</p>
         </div>
-        <div className="admin-status">{visibleOrders.length} {history ? "в истории" : "в работе"}</div>
+        <div className="admin-status">{formatPrice(total)} {history ? "в истории" : "в работе"}</div>
       </header>
       <nav className="analytics-subnav mb-5" aria-label="Очередь заказов">
         <Link href="/admin/orders" className={!history ? "is-active" : ""} aria-current={!history ? "page" : undefined}>В работе</Link>
-        <Link href="/admin/orders?view=history" className={history ? "is-active" : ""} aria-current={history ? "page" : undefined}>История</Link>
+        <Link href={historyHref(1)} prefetch={false} className={history ? "is-active" : ""} aria-current={history ? "page" : undefined}>История</Link>
       </nav>
 
       {params.saved ? <div className="admin-alert admin-alert-success">Статус заказа обновлён.</div> : null}
@@ -124,13 +132,26 @@ export default async function AdminOrdersPage({
 
       {notConfigured ? (
         <div className="admin-empty">База данных не подключена.</div>
-      ) : visibleOrders.length === 0 ? (
+      ) : orders.length === 0 ? (
         <div className="admin-empty">Заказов пока нет.</div>
       ) : (
         <section className="grid gap-4">
-          {visibleOrders.map((order) => (
+          {orders.map((order) => history && order.id !== detailId ? (
+            <article key={order.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-karimoff-line bg-[var(--admin-surface)] p-4" data-history-order={order.id}>
+              <div className="min-w-0">
+                <p className="text-xs font-black uppercase text-karimoff-orange">{order.display_number} · {orderSourceLabel(order.source)} · {formatDate(order.created_at)}</p>
+                <h2 className="mt-1 break-words text-base font-black">{order.customer_name}</h2>
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <span className={`admin-order-status admin-order-status-${order.kitchen_status}`}>{kitchenStatusLabel(order.kitchen_status, order.delivery_type)}</span>
+                <strong>{formatPrice(order.total)} ₽</strong>
+                <Link href={historyHref(page, order.id)} scroll={false} prefetch={false} className="admin-secondary-button" aria-label={`Подробнее о заказе ${order.display_number}`}>Подробнее</Link>
+              </div>
+            </article>
+          ) : (
             <article key={order.id} className="admin-order-card" data-kitchen-status={order.kitchen_status}>
               <div className="admin-order-main">
+                {history ? <Link href={historyHref(page)} scroll={false} prefetch={false} className="admin-secondary-button mb-3">Свернуть заказ</Link> : null}
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <p className="text-xs font-black uppercase text-karimoff-orange">{order.display_number} · {orderSourceLabel(order.source)} · {formatDate(order.created_at)}</p>
@@ -340,6 +361,13 @@ export default async function AdminOrdersPage({
           ))}
         </section>
       )}
+      {history && pageCount > 1 ? (
+        <nav className="analytics-pagination" aria-label="Страницы истории заказов">
+          {page > 1 ? <Link href={historyHref(page - 1)} prefetch={false}>Назад</Link> : <span aria-disabled="true">Назад</span>}
+          <span>Страница {page} из {pageCount}</span>
+          {page < pageCount ? <Link href={historyHref(page + 1)} prefetch={false}>Вперёд</Link> : <span aria-disabled="true">Вперёд</span>}
+        </nav>
+      ) : null}
     </main>
   );
 }

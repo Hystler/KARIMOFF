@@ -1,5 +1,6 @@
 import type { Ingredient } from "@/lib/ingredients";
 import { getIngredientNutritionReference } from "@/lib/ingredient-nutrition";
+import { formatUnitCostInput } from "@/lib/format";
 
 type IngredientFormProps = {
   action: (formData: FormData) => void | Promise<void>;
@@ -15,9 +16,17 @@ const units = [
 
 export function IngredientForm({ action, ingredient, submitLabel }: IngredientFormProps) {
   const reference = ingredient ? getIngredientNutritionReference(ingredient) : undefined;
+  const unitCost = ingredient ? formatUnitCostInput(ingredient.cost_per_unit) : "";
   return (
     <form action={action} className="mt-8 grid gap-5 rounded-lg border border-karimoff-line bg-white p-5 shadow-card sm:p-7">
       {ingredient ? <input type="hidden" name="id" value={ingredient.id} /> : null}
+      {ingredient ? (
+        <>
+          <input type="hidden" name="original_package_size" value={ingredient.package_size ?? ""} />
+          <input type="hidden" name="original_package_price" value={ingredient.package_price ?? ""} />
+          <input type="hidden" name="original_cost_per_unit" value={unitCost} />
+        </>
+      ) : null}
 
       <div className="grid gap-5 md:grid-cols-2">
         <label className="grid gap-2 text-sm font-semibold text-karimoff-black">
@@ -47,11 +56,11 @@ export function IngredientForm({ action, ingredient, submitLabel }: IngredientFo
         </label>
         <label className="grid gap-2 text-sm font-semibold text-karimoff-black">
           Цена упаковки
-          <input name="package_price" type="number" min="0" step="0.01" defaultValue={ingredient?.package_price ?? ""} className="rounded-lg border border-karimoff-line bg-white px-4 py-3 outline-none transition focus:border-karimoff-orange" placeholder="500" />
+          <input name="package_price" type="number" min="0" step="any" defaultValue={ingredient?.package_price ?? ""} className="rounded-lg border border-karimoff-line bg-white px-4 py-3 outline-none transition focus:border-karimoff-orange" placeholder="500" />
         </label>
         <label className="grid gap-2 text-sm font-semibold text-karimoff-black">
           ₽ за единицу
-          <input name="cost_per_unit" type="number" min="0" step="any" defaultValue={ingredient?.cost_per_unit ?? ""} className="rounded-lg border border-karimoff-line bg-white px-4 py-3 outline-none transition focus:border-karimoff-orange" placeholder="Авто из упаковки" />
+          <input name="cost_per_unit" type="number" min="0" step="any" defaultValue={unitCost} className="rounded-lg border border-karimoff-line bg-white px-4 py-3 outline-none transition focus:border-karimoff-orange" placeholder="Авто из упаковки" />
         </label>
         <label className="grid gap-2 text-sm font-semibold text-karimoff-black">
           Отходы, %

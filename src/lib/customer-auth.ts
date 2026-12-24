@@ -3,6 +3,7 @@ import "server-only";
 import { customerBirthday } from "./customer-birthday";
 import { createHmac, randomBytes, randomInt } from "node:crypto";
 import { cookies, headers } from "next/headers";
+import { isLocalDemoRequest } from "./demo-guest";
 import { normalizeRussianPhone } from "@/lib/phone";
 import { createDatabaseServerClient } from "@/lib/database/server";
 import { isStagingUiMode } from "@/lib/staging-ui-mode";
@@ -92,7 +93,7 @@ export async function setCustomerSession(customerId: string) {
   cookieStore.set(CUSTOMER_COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    secure: process.env.NODE_ENV === "production" && !isLocalDemoRequest(process.env, headerStore.get("host")),
     path: "/",
     maxAge: SESSION_TTL_SECONDS
   });

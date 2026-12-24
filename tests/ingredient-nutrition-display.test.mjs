@@ -181,7 +181,12 @@ const ExtrasPage = loadComponent('src/app/admin/ingredients/extras/page.tsx', {
     price: value.unit === 'g' ? '0' : '40', price_max: '50', quantity: value.unit === 'g' ? '50' : '1',
     cost: '0.8', waste: '10', product_count: 12, note: value.unit === 'pcs' ? 'Массу порции нужно сверить.' : null
   })) },
-  './actions': { installExtrasAction: '/test/install-extras', updateExtraPriceAction: '/test/update-extra-price' }
+  './actions': { installExtrasAction: '/test/install-extras' },
+  './ExtraPriceEditor': loadComponent('src/app/admin/ingredients/extras/ExtraPriceEditor.tsx', {
+    react,
+    'next/link': commonImports['next/link'],
+    './actions': { updateExtraPriceAction: async () => ({ ok: true }) }
+  })
 }).default;
 const renderedPages = {};
 
@@ -219,7 +224,7 @@ test('extras table renders per-unit, portion and 100 g values with intact price 
   assert.match(html, /КБЖУ \/ 100 г/);
   assert.match(html, /263,315 ккал/);
   assert.match(html, /КБЖУ: оценка/);
-  assert.match(html, /action="\/test\/update-extra-price"/);
+  assert.match(html, /aria-label="Сохранить цену: Котлета куриная · доп"/);
   assert.match(html, /action="\/test\/install-extras"/);
   assert.match(html, /name="ingredient_id" value="test"/);
   assert.match(html, /name="label" value="Котлета куриная · доп"/);

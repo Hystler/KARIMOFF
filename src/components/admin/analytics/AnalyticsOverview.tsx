@@ -6,7 +6,7 @@ import type { FulfillmentRow } from "@/lib/analytics/fulfillment-overview";
 import { channelColors, getChannelLabel } from "@/lib/analytics/channels";
 import { analyticsFiltersToParams } from "@/lib/analytics/filters";
 import { getPaymentMethodLabel } from "@/lib/analytics/metrics";
-import { formatOperatingInterval, OPERATING_INTERVALS } from "@/lib/analytics/operating-hours";
+import { formatHours, formatOperatingInterval, withinHours } from "@/lib/analytics/operating-hours";
 import type {
   AnalyticsBreakdownRow,
   AnalyticsDashboard,
@@ -168,7 +168,8 @@ export function AnalyticsOverview({ dashboard, fulfillment, delivery }: { dashbo
 
       <section className="analytics-panel analytics-expanded-panel" id="heatmap">
         <header className="analytics-panel-heading">
-          <div><h2>День недели × интервал</h2><span>Рабочие интервалы 11:00–21:00 · Москва</span></div>
+          <div><h2>День недели × интервал</h2><span>Рабочие интервалы {formatHours(dashboard.operatingHours)} · Москва</span>
+            {dashboard.hasOutsideSales && <span>Чеки вне графика учтены в итогах и на графике выручки.</span>}</div>
           <div className="analytics-heading-tools">
             <nav className="analytics-mini-tabs" aria-label="Метрика тепловой карты">
               <Link href={analyticsHref(dashboard.filters, { heatmap: null })} className={dashboard.filters.heatmapMetric === "revenue" ? "is-active" : ""} scroll={false}>Выручка</Link>
@@ -179,13 +180,13 @@ export function AnalyticsOverview({ dashboard, fulfillment, delivery }: { dashbo
           </div>
         </header>
         <div className="analytics-heatmap-scroll">
-          <div className="analytics-heatmap" role="grid" aria-label="Продажи по дням недели и рабочим интервалам">
+          <div className="analytics-heatmap" style={{ gridTemplateColumns: `34px repeat(${dashboard.operatingHours.length}, minmax(52px, 1fr))` }} role="grid" aria-label="Продажи по дням недели и рабочим интервалам">
             <span />
-            {OPERATING_INTERVALS.map((interval) => <span key={interval.hour} className="analytics-heatmap-hour">{interval.label}</span>)}
+            {dashboard.operatingHours.map(hour => <span key={hour} className="analytics-heatmap-hour">{hour}–{hour + 1}</span>)}
             {Array.from({ length: 7 }, (_, index) => index + 1).map((weekday) => (
               <div className="contents" key={weekday}>
                 <strong>{weekdays[weekday - 1]}</strong>
-                {OPERATING_INTERVALS.map(({ hour }) => {
+                {dashboard.operatingHours.map(hour => {
                   const cell = dashboard.heatmap.find((item) => item.weekday === weekday && item.hour === hour);
                   const value = dashboard.filters.heatmapMetric === "sales"
                     ? cell?.sales ?? 0
@@ -198,7 +199,7 @@ export function AnalyticsOverview({ dashboard, fulfillment, delivery }: { dashbo
                     : `${formatNumber(value, dashboard.filters.heatmapMetric === "items" ? 2 : 0)} ${dashboard.filters.heatmapMetric === "items" ? "товаров" : "продаж"}`;
                   const color = value < 0 ? "220, 38, 38" : "112, 66, 211";
                   const included = (!dashboard.filters.weekdays.length || dashboard.filters.weekdays.includes(weekday)) &&
-                    (dashboard.filters.hourFrom === null || dashboard.filters.hourTo === null || (hour >= dashboard.filters.hourFrom && hour < dashboard.filters.hourTo));
+                    withinHours(hour, dashboard.filters.hourFrom, dashboard.filters.hourTo);
                   const cellLabel = `${weekdays[weekday - 1]}, ${formatOperatingInterval(hour)} — ${included ? label : "вне выбранного среза"}`;
                   return <span key={hour} role="gridcell" tabIndex={included ? 0 : undefined} aria-label={cellLabel} title={cellLabel}
                     className={included ? undefined : styles.excludedInterval} style={included ? { backgroundColor: `rgba(${color}, ${0.05 + intensity * 0.9})` } : undefined} />;

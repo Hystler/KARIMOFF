@@ -14,6 +14,7 @@ const LEGAL_CONTACTS = process.env.ACORE_DEMO === "1" ? {
 } : venueContacts;
 
 export type LegalSection = {
+  showLoyaltyAccrual?: boolean;
   title: string;
   paragraphs?: string[];
   bullets?: string[];
@@ -368,10 +369,9 @@ export const legalDocuments: Record<string, LegalDocument> = {
       },
       {
         title: "2. Начисление",
+        showLoyaltyAccrual: true,
         bullets: [
-          "Базовое начисление — 10% от суммы покупки, если условия конкретной акции не устанавливают иное.",
-          "Начисление выполняется после подтверждённого выполнения заказа и при допустимом статусе оплаты.",
-          "Бонусы начисляются на доставку.",
+          "Условия отдельных акций могут отличаться от базовых правил.",
           "Приветственные бонусы и бонусы ко дню рождения применяются только после задания их размера и срока в настройках программы."
         ]
       },

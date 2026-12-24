@@ -5,7 +5,7 @@ import { useState } from "react";
 import { FavouriteButton } from "@/components/FavouriteButton";
 import { ProductCustomizationDialog } from "@/components/products/ProductCustomizationDialog";
 import { ProductCustomizer } from "@/components/products/ProductCustomizer";
-import { getProductImageUrl } from "@/lib/product-image-url";
+import { getProductImageUrl, isBistroThumbnail } from "@/lib/product-image-url";
 import { calculateRecipeNutrition } from "@/lib/product-nutrition";
 import type { Product, ProductCompositionItem } from "@/lib/product-types";
 import { getCustomizedServing, getPortionGroup, getServingDetails } from "@/lib/product-serving";
@@ -66,6 +66,7 @@ function ProductImage({ product }: { product: Product }) {
     return (
       <Image
         src={src}
+        unoptimized={isBistroThumbnail(src)}
         alt={product.name}
         fill
         sizes="(min-width: 1280px) 288px, (min-width: 1024px) calc((100vw - 7rem) / 3), (min-width: 768px) calc((100vw - 5.5rem) / 3), (min-width: 640px) calc((100vw - 4.75rem) / 2), (min-width: 520px) calc((100vw - 3.25rem) / 2), calc((100vw - 2rem) / 2)"
@@ -91,8 +92,7 @@ function ProductImage({ product }: { product: Product }) {
 
 export function ProductCard({ product, composition, nutritionIngredients }: ProductCardProps) {
   const [customizationOpen, setCustomizationOpen] = useState(false);
-  const [customizationVisited, setCustomizationVisited] = useState(false);
-  const openCustomization = () => { setCustomizationVisited(true); setCustomizationOpen(true); };
+  const openCustomization = () => setCustomizationOpen(true);
   const servingDetails = getServingDetails(composition ?? [], nutritionIngredients ?? []);
   const servingLabel = getCustomizedServing(product, { removed: [], extras: [], modifierOptionIds: [] }, servingDetails).label;
   const calories = composition?.length ? calculateRecipeNutrition(composition).items[0].value : product.calories;
@@ -133,7 +133,7 @@ export function ProductCard({ product, composition, nutritionIngredients }: Prod
         </div>
       </div>
     </article>
-    {customizationVisited ? <ProductCustomizationDialog product={product} composition={composition} nutritionIngredients={nutritionIngredients} open={customizationOpen} onClose={() => setCustomizationOpen(false)} /> : null}
+    {customizationOpen ? <ProductCustomizationDialog product={product} composition={composition} nutritionIngredients={nutritionIngredients} onClose={() => setCustomizationOpen(false)} /> : null}
     </>
   );
 }

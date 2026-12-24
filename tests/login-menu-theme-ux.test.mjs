@@ -9,10 +9,11 @@ const read = (path) => readFileSync(join(root, path), "utf8");
 test("cart auth navigation closes the drawer and checkout loading always recovers", () => {
   const drawer = read("src/components/cart/CartDrawer.tsx");
 
-  assert.match(drawer, /const leaveCartForAuth = useCallback/);
-  assert.match(drawer, /setMode\("cart"\);[\s\S]+closeCart\(\);/);
-  assert.match(drawer, /href="\/login\?redirectTo=%2Fcheckout"[\s\S]{0,120}onClick=\{leaveCartForAuth\}/);
-  assert.match(drawer, /href="\/register\?redirectTo=%2Fcheckout"[\s\S]{0,120}onClick=\{leaveCartForAuth\}/);
+  assert.match(drawer, /const dismissDrawer = useCallback\(\(\) => \{[\s\S]{0,260}setMode\("cart"\);\s+closeCart\(\);/);
+  assert.match(drawer, /href="\/login\?redirectTo=%2Fcheckout"[\s\S]{0,120}onClick=\{dismissDrawer\}/);
+  assert.match(drawer, /href="\/register\?redirectTo=%2Fcheckout"[\s\S]{0,120}onClick=\{dismissDrawer\}/);
+  assert.match(drawer, /event\.key === "Escape"\) \{\s+dismissDrawer\(\);/);
+  assert.match(drawer, /aria-hidden="true"[\s\S]{0,150}onClick=\{dismissDrawer\}/);
   assert.match(drawer, /checkoutContextPending\.current/);
   assert.match(drawer, /CHECKOUT_CONTEXT_TIMEOUT/);
   assert.match(drawer, /finally \{[\s\S]+setIsCustomerLoading\(false\)/);

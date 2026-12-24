@@ -4,7 +4,7 @@ import test from "node:test";
 import { z } from "zod";
 import { loadTypeScript } from "./helpers/load-typescript.mjs";
 
-const { localDemoOrigin, demoGuestDestination } = loadTypeScript("src/lib/demo-guest.ts");
+const { localDemoOrigin, isLocalDemoRequest, demoGuestDestination } = loadTypeScript("src/lib/demo-guest.ts");
 const { customerBirthday } = loadTypeScript("src/lib/customer-birthday.ts");
 
 test("the guest shortcut only accepts the isolated local demo with payments and delivery notifications off", () => {
@@ -13,6 +13,12 @@ test("the guest shortcut only accepts the isolated local demo with payments and 
     PAYMENTS_ENABLED: "false", ORDER_STATUS_NOTIFICATIONS_ENABLED: "false"
   };
   assert.equal(localDemoOrigin(env), env.APP_ORIGIN);
+  assert.equal(isLocalDemoRequest(env, "localhost:3001"), true);
+  assert.equal(isLocalDemoRequest(env, "127.0.0.1:3001"), true);
+  for (const host of ["localhost:3000", "localhost.example.org:3001", "example.org", null]) {
+    assert.equal(isLocalDemoRequest(env, host), false);
+  }
+  assert.equal(isLocalDemoRequest({ ...env, PAYMENTS_ENABLED: "true" }, "localhost:3001"), false);
   for (const changes of [
     { ACORE_DEMO: undefined }, { STAGING_UI_MODE: "true" }, { PAYMENTS_ENABLED: "true" },
     { ORDER_STATUS_NOTIFICATIONS_ENABLED: undefined }, { APP_ORIGIN: "https://example.org" },

@@ -2,7 +2,7 @@
 
 import { ArrowDownToLine, ArrowUpFromLine, ChevronDown, History, Plus, Search, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useActionState, useRef, useState } from "react";
 import { TableSort, SortHeader, SortBody, SortSelect, useTableSorting } from "./TableSort";
 import { OperationsSubmitButton } from "./OperationsSubmitButton";
 import styles from "./InventoryWorkspace.module.css";
@@ -25,7 +25,10 @@ type InventoryRow = {
 };
 
 type Action = (formData: FormData) => void | Promise<void>;
+type MovementResult = { ok: boolean; message?: string };
+type MovementAction = (formData: FormData) => Promise<MovementResult>;
 type Operation = "receipt" | "write-off" | "correction";
+type MovementDraft = { quantity: string; price: string; reason: string; comment: string; updateCost: boolean };
 const operations = [
   { id: "receipt", label: "Приход", submit: "Добавить приход", icon: ArrowDownToLine },
   { id: "write-off", label: "Списание", submit: "Списать", icon: ArrowUpFromLine },
@@ -40,18 +43,21 @@ const stockFilters: { id: StockFilter; label: string }[] = [
 ];
 
 const writeOffReasons = ["Порча", "Истёк срок годности", "Брак", "Тестовая готовка", "Инвентаризация", "Другое"];
+const emptyDraft: MovementDraft = { quantity: "", price: "", reason: writeOffReasons[0], comment: "", updateCost: false };
 
 export function InventoryWorkspace({ cards, receiptAction, writeOffAction, correctionAction, createAction }: {
   cards: InventoryRow[];
-  receiptAction: Action;
-  writeOffAction: Action;
-  correctionAction: Action;
+  receiptAction: MovementAction;
+  writeOffAction: MovementAction;
+  correctionAction: MovementAction;
   createAction: Action;
 }) {
   const sorting = useTableSorting();
   const [operation, setOperation] = useState<Operation>("receipt");
   const [stockFilter, setStockFilter] = useState<StockFilter>("all");
   const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState<Record<Operation, string>>({ receipt: "", "write-off": "", correction: "" });
+  const [drafts, setDrafts] = useState<Record<string, MovementDraft>>({});
   const disclosure = useRef<HTMLDetailsElement>(null);
   const availableCards = cards.filter((card) => card.hasItem);
   const stockCounts = {
@@ -68,11 +74,38 @@ export function InventoryWorkspace({ cards, receiptAction, writeOffAction, corre
   });
   const actions = { receipt: receiptAction, "write-off": writeOffAction, correction: correctionAction };
 
+  const [submission, submit, pending] = useActionState(async (_previous: (MovementResult & { key: string }) | null, data: FormData) => {
+    const movement = data.get("operation");
+    if (movement !== "receipt" && movement !== "write-off" && movement !== "correction") return null;
+    const key = movement + ":" + data.get("ingredient_id");
+    const result = await actions[movement](data);
+    if (result.ok) {
+      setDrafts((current) => Object.fromEntries(Object.entries(current).filter(([draftKey]) => draftKey !== key)));
+    }
+    return { ...result, key };
+  }, null);
+
+  function selectIngredient(movement: Operation, id: string) {
+    setSelected((current) => ({ ...current, [movement]: id }));
+  }
+
+  function updateDraft(key: string, patch: Partial<MovementDraft>) {
+    setDrafts((current) => {
+      const draft = { ...emptyDraft, ...current[key], ...patch };
+      const next = { ...current };
+      if (Object.entries(draft).every(([field, value]) => value === emptyDraft[field as keyof MovementDraft])) {
+        delete next[key];
+      } else {
+        next[key] = draft;
+      }
+      return next;
+    });
+  }
+
   function openOperation(next: Operation, id: string) {
     setOperation(next);
+    selectIngredient(next, id);
     if (disclosure.current) disclosure.current.open = true;
-    const ingredientSelect = disclosure.current?.querySelector<HTMLSelectElement>(`#${next} select[name="ingredient_id"]`);
-    if (ingredientSelect) ingredientSelect.value = id;
     requestAnimationFrame(() => {
       disclosure.current?.querySelector<HTMLInputElement>(`#${next} input[type="number"]`)?.focus();
     });
@@ -90,31 +123,40 @@ export function InventoryWorkspace({ cards, receiptAction, writeOffAction, corre
           <div className={styles.modeSwitch} role="group" aria-label="Тип складской операции">
             {operations.map((item) => <button key={item.id} type="button" aria-pressed={operation === item.id} aria-controls={item.id} onClick={() => setOperation(item.id)}>{item.label}</button>)}
           </div>
-          {operations.map((item) => (
-            <form key={item.id} id={item.id} action={actions[item.id]} hidden={operation !== item.id}>
+          {operations.map((item) => {
+            const ingredientId = selected[item.id];
+            const key = item.id + ":" + ingredientId;
+            const draft = drafts[key] ?? emptyDraft;
+            const result = submission?.key === key ? submission : null;
+            return (
+            <form key={item.id} id={item.id} action={submit} hidden={operation !== item.id}>
+              <input type="hidden" name="operation" value={item.id} />
               <div className={styles.formGrid}>
                 <label className={`${styles.field} ${styles.spanTwo}`}>
                   Ингредиент
-                  <select name="ingredient_id" required defaultValue="">
+                  <select name="ingredient_id" required value={ingredientId} disabled={pending} onChange={(event) => selectIngredient(item.id, event.target.value)}>
                     <option value="">Выберите ингредиент</option>
                     {availableCards.map((card) => <option key={card.id} value={card.id}>{card.name} ({card.quantity})</option>)}
                   </select>
                 </label>
                 <label className={styles.field}>
                   {item.id === "correction" ? "Новый остаток" : "Количество"}
-                  <input name={item.id === "correction" ? "new_quantity" : "quantity"} required type="number" min="0" step="0.001" />
+                  <input name={item.id === "correction" ? "new_quantity" : "quantity"} required type="number" min={item.id === "correction" ? "0" : "0.001"} step="0.001" disabled={!ingredientId || pending} value={draft.quantity} onChange={(event) => updateDraft(key, { quantity: event.target.value })} />
                 </label>
-                {item.id === "receipt" ? <label className={styles.field}>Сумма закупки, ₽<input name="package_price" type="number" min="0" step="0.01" /></label> : null}
-                {item.id === "write-off" ? <label className={styles.field}>Причина<select name="reason">{writeOffReasons.map((reason) => <option key={reason}>{reason}</option>)}</select></label> : null}
-                <label className={`${styles.field} ${styles.spanTwo}`}>Комментарий<textarea name="comment" rows={1} /></label>
-                {item.id === "receipt" ? <label className={`${styles.check} ${styles.spanTwo}`}><input name="update_cost_per_unit" type="checkbox" />Обновить себестоимость по закупке</label> : null}
+                {item.id === "receipt" ? <label className={styles.field}>Сумма закупки, ₽<input name="package_price" type="number" min={draft.updateCost ? "0.01" : "0"} step="0.01" required={draft.updateCost} disabled={!ingredientId || pending} value={draft.price} onChange={(event) => updateDraft(key, { price: event.target.value })} /></label> : null}
+                {item.id === "write-off" ? <label className={styles.field}>Причина<select name="reason" disabled={!ingredientId || pending} value={draft.reason} onChange={(event) => updateDraft(key, { reason: event.target.value })}>{writeOffReasons.map((reason) => <option key={reason}>{reason}</option>)}</select></label> : null}
+                <label className={`${styles.field} ${styles.spanTwo}`}>Комментарий<textarea name="comment" rows={1} disabled={!ingredientId || pending} value={draft.comment} onChange={(event) => updateDraft(key, { comment: event.target.value })} /></label>
+                {item.id === "receipt" ? <label className={`${styles.check} ${styles.spanTwo}`}><input name="update_cost_per_unit" type="checkbox" disabled={!ingredientId || pending} checked={draft.updateCost} onChange={(event) => updateDraft(key, { updateCost: event.target.checked })} />Обновить себестоимость по закупке</label> : null}
               </div>
               <div className={styles.formFooter}>
-                <OperationsSubmitButton className={styles.primary} disabled={!availableCards.length}><item.icon size={15} />{item.submit}</OperationsSubmitButton>
+                <OperationsSubmitButton className={styles.primary} disabled={!ingredientId || pending}><item.icon size={15} />{item.submit}</OperationsSubmitButton>
+                {drafts[key] ? <button type="button" className={styles.button} disabled={pending} onClick={() => updateDraft(key, emptyDraft)}>Сбросить черновик</button> : null}
                 {!availableCards.length ? <p className={styles.muted}>Сначала создайте складскую карточку ингредиента.</p> : null}
               </div>
+              {result ? <p role={result.ok ? "status" : "alert"} className={styles.notice} data-tone={result.ok ? "success" : "error"}>{result.ok ? "Склад обновлён." : result.message}</p> : null}
             </form>
-          ))}
+          );})}
+          {Object.keys(drafts).length ? <p role="status" className={styles.muted}>Черновиков операций: {Object.keys(drafts).length}. Откройте нужную операцию и ингредиент, чтобы продолжить.</p> : null}
         </div>
       </details>
       <section className={styles.section} aria-labelledby="inventory-stock-heading">

@@ -24,3 +24,8 @@ export function formatPercent(value: number | null | undefined, maximumFractionD
   return `${formatNumber(value, maximumFractionDigits)}%`;
 }
 
+// Remove binary floating-point artifacts from number inputs without forcing tiny unit costs to zero.
+export function formatUnitCostInput(value: number) {
+  return Number(value.toPrecision(15));
+}
+

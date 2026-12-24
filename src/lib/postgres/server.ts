@@ -1,6 +1,6 @@
 import "server-only";
 
-import postgres, { type Sql } from "postgres";
+import postgres, { type Sql, type TransactionSql } from "postgres";
 
 type Row = Record<string, unknown>;
 // Query projections are dynamic by design, matching the fluent data API used by the app.
@@ -406,12 +406,12 @@ export class PostgresCompatClient {
     return new PostgresQueryBuilder(table);
   }
 
-  async rpc(name: string, args: Row = {}): Promise<QueryResult> {
+  async rpc(name: string, args: Row = {}, transaction?: TransactionSql): Promise<QueryResult> {
     if (!identifierPattern.test(name)) {
       return { count: null, data: null, error: { message: "Unsupported database function." } };
     }
 
-    const sql = getSql();
+    const sql = transaction ?? getSql();
     const parameters = Object.values(args);
     const namedArguments = Object.keys(args)
       .map((key, index) => `${quoteIdentifier(key)} => $${index + 1}`)

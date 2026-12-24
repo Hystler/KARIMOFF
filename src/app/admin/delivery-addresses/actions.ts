@@ -6,7 +6,8 @@ import { redirect } from "next/navigation";
 import { getAdminActorHash, getCurrentStaff } from "@/lib/admin-auth";
 import { writeAuditLog } from "@/lib/audit";
 import { getDefaultDeliveryLocationId } from "@/lib/delivery/address-whitelist";
-import { assessDeliveryPoint } from "@/lib/delivery/address-geometry.mjs";
+import { assessDeliveryZone, isValidCoordinate } from "@/lib/delivery/geo";
+import { getDeliveryLocationSettings } from "@/lib/delivery/settings";
 import { normalizeBuilding, normalizeHouse, normalizeStreet } from "@/lib/delivery/address-normalization.mjs";
 import { getPostgresSql } from "@/lib/postgres/server";
 
@@ -36,6 +37,17 @@ async function getLocationId() {
   return locationId;
 }
 
+async function getZone(locationId: string) {
+  const zone = await getDeliveryLocationSettings();
+  if (!zone || zone.locationId !== locationId) redirect(`${pagePath}?error=zone`);
+  return zone;
+}
+
+function coordinate(value: FormDataEntryValue | null) {
+  const input = typeof value === "string" ? value.trim().replace(",", ".") : "";
+  return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(input) ? Number(input) : NaN;
+}
+
 function revalidateAddressViews() {
   revalidatePath(pagePath);
   revalidatePath("/checkout");
@@ -54,21 +66,20 @@ export async function saveManualDeliveryAddressAction(formData: FormData) {
   const building = clean(formData.get("building"), 40);
   const displayName = clean(formData.get("display_name"), 120) || null;
   const postalCode = clean(formData.get("postal_code"), 20) || null;
-  const latitude = Number(String(formData.get("latitude") ?? "").replace(",", "."));
-  const longitude = Number(String(formData.get("longitude") ?? "").replace(",", "."));
+  const latitude = coordinate(formData.get("latitude"));
+  const longitude = coordinate(formData.get("longitude"));
   const enableNow = formData.get("is_available") === "on";
   const streetNormalized = normalizeStreet(street);
   const houseNormalized = normalizeHouse(house);
   const buildingNormalized = normalizeBuilding(building);
 
   if (!street || !house || !streetNormalized || !houseNormalized
-    || !Number.isFinite(latitude) || !Number.isFinite(longitude)
-    || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) {
+    || !isValidCoordinate([longitude, latitude])) {
     redirect(`${pagePath}?error=fields`);
   }
-  const assessment = assessDeliveryPoint([longitude, latitude]);
-  if (!assessment.inRadius || assessment.excludedByAerodrome) redirect(`${pagePath}?error=outside`);
-  if (enableNow && !assessment.available) redirect(`${pagePath}?error=outside`);
+  const zone = await getZone(locationId);
+  const assessment = assessDeliveryZone({ ...zone, address: [longitude, latitude] });
+  if (!assessment.available) redirect(`${pagePath}?error=outside`);
 
   const sql = getPostgresSql();
   let addressId = "";
@@ -82,14 +93,13 @@ export async function saveManualDeliveryAddressAction(formData: FormData) {
       insert into public.delivery_addresses (
         location_id, city, street, street_normalized, house, house_normalized,
         building, building_normalized, display_name, postal_code, source, source_id,
-        source_ids, latitude, longitude, distance_meters, aerodrome_boundary_distance_meters,
+        source_ids, latitude, longitude, distance_meters,
         coordinate_spread_meters, duplicate_count, review_reasons, is_available,
         disabled_reason, imported_at
       ) values (
         ${locationId}::uuid, ${city}, ${canonicalStreet}, ${streetNormalized}, ${house}, ${houseNormalized},
         ${building}, ${buildingNormalized}, ${displayName}, ${postalCode}, 'manual', ${`manual/${randomUUID()}`},
-        array[]::text[], ${latitude}, ${longitude}, ${Math.round(assessment.distanceMeters)},
-        ${assessment.boundaryDistanceMeters}, 0, 1,
+        array[]::text[], ${latitude}, ${longitude}, ${assessment.distanceMeters}, 0, 1,
         ${enableNow ? [] : ["MANUAL_ENTRY_REVIEW"]}, ${enableNow},
         ${enableNow ? null : "manual_review_required"}, null
       ) returning id
@@ -146,8 +156,11 @@ export async function setDeliveryAddressAvailabilityAction(formData: FormData) {
     where id = ${id}::uuid and location_id = ${locationId}::uuid
   `;
   if (!address) redirect(`${pagePath}?error=missing`);
-  const assessment = assessDeliveryPoint([Number(address.longitude), Number(address.latitude)]);
-  if (enabled && !assessment.available) redirect(`${pagePath}?error=outside`);
+  if (enabled) {
+    const zone = await getZone(locationId);
+    const assessment = assessDeliveryZone({ ...zone, address: [Number(address.longitude), Number(address.latitude)] });
+    if (!assessment.available) redirect(`${pagePath}?error=outside`);
+  }
 
   await sql`
     update public.delivery_addresses set
@@ -184,12 +197,12 @@ export async function bulkReviewDeliveryAddressesAction(formData: FormData) {
       and disabled_reason = 'manual_review_required' and not is_available
   `;
   if (rows.length !== ids.length) redirect(`${pagePath}?error=selection`);
-  let allowedIds = rows.map((row) => row.id);
   if (action === "approve") {
-    allowedIds = rows.filter((row) => assessDeliveryPoint([
-      Number(row.longitude), Number(row.latitude)
-    ]).available).map((row) => row.id);
-    if (allowedIds.length !== rows.length) redirect(`${pagePath}?error=outside`);
+    const zone = await getZone(locationId);
+    const outside = rows.some((row) => !assessDeliveryZone({
+      ...zone, address: [Number(row.longitude), Number(row.latitude)]
+    }).available);
+    if (outside) redirect(`${pagePath}?error=outside`);
   }
   await sql`
     update public.delivery_addresses set
@@ -197,13 +210,13 @@ export async function bulkReviewDeliveryAddressesAction(formData: FormData) {
       disabled_reason = ${action === "approve" ? null : "rejected_by_admin"},
       review_reasons = case when ${action === "approve"} then '{}'::text[] else review_reasons end,
       updated_at = now()
-    where location_id = ${locationId}::uuid and id = any(${allowedIds}::uuid[])
+    where location_id = ${locationId}::uuid and id = any(${ids}::uuid[])
   `;
   await writeAuditLog({
     action: action === "approve" ? "delivery_address.bulk_approved" : "delivery_address.bulk_rejected",
     ...auditActor(staff),
     entityType: "delivery_address",
-    metadata: { location_id: locationId, count: allowedIds.length }
+    metadata: { location_id: locationId, count: ids.length }
   });
   revalidateAddressViews();
   redirect(`${pagePath}?mode=review&saved=${action === "approve" ? "bulk_approved" : "bulk_rejected"}`);

@@ -1,12 +1,11 @@
 import "server-only";
 
-import { getConfiguredCartUnitPrice } from "@/lib/cart-pricing";
+import { cartPriceReviewMessage, cartPricesMatch, resolveCartQuote } from "./cart-quote";
 import { localDemoOrigin } from "@/lib/demo-guest";
 import { formatRub } from "@/lib/format";
 import { createOrderSchema, type OrderActionState } from "@/lib/order-schema";
 import { validateSameDayMoscowRequestedAt } from "@/lib/order-time";
 import { getActiveProductsByIds } from "@/lib/products";
-import { prepareRepeatOrder } from "@/lib/repeat-order";
 import { getSiteSettings } from "@/lib/settings";
 
 // Read-only pickup rehearsal. Use the same current product and modifier validation as a repeat order.
@@ -40,22 +39,16 @@ export async function previewGuestCheckout(form: FormData): Promise<OrderActionS
       getActiveProductsByIds(order.cart.map(line => line.product_id))
     ]);
     if (!settings.pickup_enabled) return { status: "error", message: "Самовывоз временно недоступен." };
-    const { items, issues } = prepareRepeatOrder(order.cart.map(line => ({
-      id: line.product_id,
-      product_id: line.product_id,
-      product_name: "",
-      quantity: line.quantity,
-      item_note: line.note,
-      modifiers: [],
-      configuration_snapshot: line
-    })), products);
-    if (issues.length) return { status: "error", message: "Состав меню изменился. Проверьте блюда и добавки в корзине." };
-    const total = items.reduce((sum, item) =>
-      sum + getConfiguredCartUnitPrice(item.product, item.customization) * item.quantity, 0);
+    const { entries, prices, subtotal } = resolveCartQuote(order.cart, products);
+    if (entries.some(entry => entry.issue)) return { status: "error", priceReviewRequired: true, message: "Состав меню изменился. Проверьте блюда и добавки в корзине." };
+    const shown = form.get("cart_prices");
+    if (shown !== null && !cartPricesMatch(shown, prices)) {
+      return { status: "error", priceReviewRequired: true, message: cartPriceReviewMessage };
+    }
     return {
       status: "success",
       stagingPreview: true,
-      message: `По текущему меню заказ стоит ${formatRub(total, 2)}. Оплата и отправка на кухню отключены. Блюда остались в корзине.`
+      message: `По текущему меню заказ стоит ${formatRub(subtotal / 100, 2)}. Оплата и отправка на кухню отключены. Блюда остались в корзине.`
     };
   } catch {
     return { status: "error", message: "Не удалось проверить меню. Попробуйте ещё раз." };

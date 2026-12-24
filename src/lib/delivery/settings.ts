@@ -18,9 +18,11 @@ export type DeliveryLocationSettings = DeliveryHours & {
   etaMinutes: number;
 };
 
-export async function getDeliveryLocationSettings(locationKey = "karimoff-main"): Promise<DeliveryLocationSettings | null> {
-  if (isStagingFixtureMode()) return locationKey === "karimoff-main"
-    ? (await import("@/lib/staging-fixtures")).getFixtureDeliverySettings() : null;
+export async function getDeliveryLocationSettings(locationKey?: string): Promise<DeliveryLocationSettings | null> {
+  if (isStagingFixtureMode()) {
+    const settings = (await import("@/lib/staging-fixtures")).getFixtureDeliverySettings();
+    return locationKey === undefined || locationKey === settings.locationKey ? settings : null;
+  }
   try {
     const sql = getPostgresSql();
     const rows = await sql.unsafe<Array<{
@@ -46,9 +48,10 @@ export async function getDeliveryLocationSettings(locationKey = "karimoff-main")
         settings.timezone, settings.eta_minutes
       from public.delivery_location_settings settings
       join public.order_locations location on location.id = settings.location_id
-      where location.location_key = $1 and location.is_active
+      where location.is_active
+        and case when $1::text is null then location.is_default else location.location_key = $1 end
       limit 1
-    `, [locationKey]);
+    `, [locationKey ?? null]);
     const row = rows[0];
     if (!row) return null;
 

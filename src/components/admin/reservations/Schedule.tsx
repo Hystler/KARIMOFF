@@ -16,6 +16,13 @@ export const bookingsText = (n: number) => n + " " + plural(n, ["бронь", "�
 type Open = (b: Reservation) => void;
 type ScheduleProps = { board: Board; bookings: Reservation[]; chooseDay: (day: string) => void };
 
+function normalizeTableSearch(value: string) {
+  return value.toLowerCase().trim().replace(/\s+/g, " ")
+    .replace(/^столы?(?=\s|[№#\d])\s*/, "")
+    .replace(/^[№#]\s*/, "")
+    .replace(/^0+(?=\d+$)/, "");
+}
+
 export function Month({ board, bookings, chooseDay, compact = false }: ScheduleProps & { compact?: boolean }) {
   const { day, location: { timezone: zone } } = board;
   const today = dayKey(board.now, zone);
@@ -102,13 +109,15 @@ export function BookingList({ board, bookings, open }: { board: Board; bookings:
   const [month, setMonth] = useState(false);
   const [query, setQuery] = useState("");
   const zone = board.location.timezone;
-  const search = query.toLowerCase().trim();
-  const digits = search.replace(/\D/g, "");
+  const search = query.toLowerCase().trim().replace(/\s+/g, " ");
+  const digits = /^[+\d\s().-]+$/.test(search) ? search.replace(/\D/g, "") : "";
+  const tableSearch = normalizeTableSearch(search);
   const rows = bookings.filter(b => {
     const key = dayKey(b.start, zone);
     return (month ? key.startsWith(board.day.slice(0, 7)) : key === board.day) &&
       (!filter || b.status === filter) && (!search || b.guestName.toLowerCase().includes(search) ||
-        (digits.length && b.phone.includes(digits)) || b.labels.includes(search));
+        (digits && b.phone.includes(digits)) || tableText(b).toLowerCase() === search ||
+        (tableSearch && b.labels.some(label => normalizeTableSearch(label) === tableSearch)));
   });
   return <section className={s.list}>
     <div className={s.listFilters}>
@@ -130,8 +139,8 @@ export function BookingList({ board, bookings, open }: { board: Board; bookings:
   </section>;
 }
 
-export function Timeline({ board, bookings, room, open, create, readOnly }: {
-  board: Board; bookings: Reservation[]; room: Room; open: Open; create: (table: Table, instant: number) => void; readOnly: boolean;
+export function Timeline({ board, bookings, room, open, create, readOnly, loading }: {
+  board: Board; bookings: Reservation[]; room: Room; open: Open; create: (table: Table, instant: number) => void; readOnly: boolean; loading: boolean;
 }) {
   const zone = board.location.timezone;
   const [from, to] = dayBounds(board.day, zone);
@@ -140,7 +149,7 @@ export function Timeline({ board, bookings, room, open, create, readOnly }: {
   const last = Math.min(to, Math.max(at(board.day, "22:00", zone), ...intervals.map(b => Math.ceil((b.occupiedUntil! - from) / (60 * MINUTE)) * 60 * MINUTE + from)));
   const hours = Array.from({ length: Math.round((last - first) / (60 * MINUTE)) }, (_, i) => first + i * 60 * MINUTE);
   const percent = (n: number) => Math.max(0, Math.min(100, (n - first) / (last - first) * 100));
-  return <section className={s.timeline}>
+  return <section className={s.timeline} aria-busy={loading} inert={loading}>
     <h2>Расписание столов</h2>
     <div className={s.timelineScroll} tabIndex={0} role="region" aria-label="Расписание столов">
       <div style={{ minWidth: hours.length * 76 + 84 }}>
@@ -151,11 +160,12 @@ export function Timeline({ board, bookings, room, open, create, readOnly }: {
             <span>{table.label}<small>{table.capacity} м.</small></span>
             <div>
               {hours.map(t => <button type="button" key={t} className={s.freeHour}
-                disabled={readOnly || t < board.now || assigned.some(b => b.occupiedFrom! <= t && b.occupiedUntil! > t)}
+                disabled={readOnly || loading || t < board.now || assigned.some(b => b.occupiedFrom! <= t && b.occupiedUntil! > t)}
                 aria-label={"Стол " + table.label + " в " + clock(t, zone)} title={clock(t, zone)}
                 onClick={() => create(table, t)} />)}
               {assigned.map(b => <button type="button" key={b.id} data-tone={toneFor(b, b.seatedAt ?? b.start)}
                 className={s.bar} title={rangeText(b, zone) + " · " + b.guestName}
+                disabled={loading}
                 style={{ left: percent(b.occupiedFrom!) + "%", width: percent(b.occupiedUntil!) - percent(b.occupiedFrom!) + "%" }}
                 onClick={() => open(b)}>{clock(b.start, zone)} · {b.guestName}</button>)}
             </div>

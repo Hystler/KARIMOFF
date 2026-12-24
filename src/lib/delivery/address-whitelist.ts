@@ -60,7 +60,7 @@ export async function getDefaultDeliveryLocationId() {
   const sql = getPostgresSql();
   const [location] = await sql<{ id: string }[]>`
     select id from public.order_locations
-    where location_key = 'karimoff-main' and is_default and is_active
+    where is_default and is_active
     order by created_at limit 1
   `;
   return location?.id ?? null;

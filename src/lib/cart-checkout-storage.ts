@@ -1,6 +1,13 @@
 const CART_STORAGE_KEY = "karimoff_cart";
 const CHECKOUT_ATTEMPT_STORAGE_KEY = "karimoff_checkout_attempt_v1";
 
+export async function withCartStorageLock<T>(mutate: () => T): Promise<T> {
+  // Every writer reads and writes inside the same origin-wide lock. The fallback still
+  // reads current storage immediately before writing on browsers without Web Locks.
+  const locks = window.navigator?.locks;
+  return locks ? locks.request(CART_STORAGE_KEY, mutate) : mutate();
+}
+
 type CheckoutAttempt = {
   cartPayload: string;
   cartSnapshot: string;
@@ -74,13 +81,26 @@ export function rememberCheckoutPayment(params: {
   });
 }
 
+function cartContents(snapshot: string) {
+  try {
+    const lines: unknown = JSON.parse(snapshot);
+    if (!Array.isArray(lines) || !lines.every(line => typeof line?.lineId === "string" && Number.isInteger(line?.quantity))) return null;
+    return JSON.stringify(lines.map(line => [line.lineId, line.quantity]));
+  } catch {
+    return null;
+  }
+}
+
 export function finishVerifiedCheckoutPayment(paymentId: string) {
   if (typeof window === "undefined") return false;
   const attempt = readAttempt();
   if (!attempt || attempt.paymentId !== paymentId) return false;
 
   const currentCart = window.localStorage.getItem(CART_STORAGE_KEY) ?? "[]";
-  const shouldClear = currentCart === attempt.cartSnapshot;
+  const submittedContents = cartContents(attempt.cartSnapshot);
+  // Repricing updates catalog details in the stored cart while leaving the order's selections intact.
+  const shouldClear = currentCart === attempt.cartSnapshot
+    || (submittedContents !== null && submittedContents === cartContents(currentCart));
   if (shouldClear) window.localStorage.removeItem(CART_STORAGE_KEY);
   window.sessionStorage.removeItem(CHECKOUT_ATTEMPT_STORAGE_KEY);
   window.dispatchEvent(new CustomEvent("karimoff-cart-clear-after-payment", {

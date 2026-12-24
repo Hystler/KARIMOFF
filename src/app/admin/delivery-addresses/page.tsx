@@ -5,6 +5,7 @@ import { MapPinned, Search } from "lucide-react";
 import { getCurrentStaff } from "@/lib/admin-auth";
 import { normalizeHouse, normalizeStreet } from "@/lib/delivery/address-normalization.mjs";
 import { getDefaultDeliveryLocationId } from "@/lib/delivery/address-whitelist";
+import { getDeliveryLocationSettings } from "@/lib/delivery/settings";
 import { getPostgresSql } from "@/lib/postgres/server";
 import {
   bulkReviewDeliveryAddressesAction,
@@ -76,7 +77,8 @@ function feedbackFor(search: Record<string, string | string[] | undefined>) {
     id: "Не удалось определить адрес.",
     location: "Активная точка доставки не найдена.",
     missing: "Адрес не найден.",
-    outside: "Адрес вне 3 км или внутри исключённой территории.",
+    outside: "Адрес за пределами зоны доставки или на исключённой территории.",
+    zone: "Проверьте настройки зоны доставки основной точки.",
     save: "Не удалось сохранить адрес.",
     selection: "Выберите адреса из очереди ручной проверки."
   };
@@ -95,7 +97,8 @@ export default async function DeliveryAddressesPage({
   const query = typeof params.q === "string" ? params.q.trim().slice(0, 100) : "";
   const streetFilter = typeof params.street === "string" ? params.street.trim().slice(0, 180) : "";
   const mode = ["review", "available", "disabled", "all"].includes(String(params.mode)) ? String(params.mode) : "review";
-  const locationId = await getDefaultDeliveryLocationId();
+  const [locationId, settings] = await Promise.all([getDefaultDeliveryLocationId(), getDeliveryLocationSettings()]);
+  const zone = settings?.locationId === locationId ? settings : null;
   const feedback = feedbackFor(params);
   if (!locationId) {
     return <main className="admin-content admin-content-wide"><h1>Адреса доставки</h1><p>Активная точка доставки не найдена.</p></main>;
@@ -147,16 +150,16 @@ export default async function DeliveryAddressesPage({
     <main className="admin-content admin-content-wide">
       <header className="admin-heading">
         <div>
-          <p className="admin-eyebrow">Доставка · одна точка</p>
+          <p className="admin-eyebrow">Доставка{zone ? ` · ${zone.locationName}` : ""}</p>
           <h1 className="flex items-center gap-3"><MapPinned size={27} />Адреса доставки</h1>
           <p>Покупатель выбирает только дом из этого списка. Доступность проверяется по точке и статусу адреса.</p>
         </div>
         <div className="rounded-md bg-karimoff-cream px-4 py-3 text-sm font-bold text-karimoff-black">
-          {counts?.total ?? 0} адресов · {streets.length} улиц
+          Адресов {counts?.total ?? 0} · Улиц {streets.length}
         </div>
       </header>
 
-      <section className="mt-5 grid gap-3 sm:grid-cols-4" aria-label="Состояние whitelist">
+      <section className="mt-5 grid gap-3 sm:grid-cols-4" aria-label="Статистика адресов">
           {[
             ["Доступны", counts?.available ?? 0, "available"],
             ["Требуют проверки", counts?.review ?? 0, "review"],
@@ -258,21 +261,26 @@ export default async function DeliveryAddressesPage({
 
       <section className="mt-6 rounded-lg border border-karimoff-line bg-white p-4">
         <h2 className="text-lg font-black">Добавить дом вручную</h2>
-        <p className="mt-1 text-sm text-karimoff-muted">Город необязателен. Координаты используются только при управлении whitelist, checkout их не принимает.</p>
-        <form action={saveManualDeliveryAddressAction} className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <label className="grid gap-1.5 text-sm font-semibold text-karimoff-muted">Город / населённый пункт (если известен)<input name="city" maxLength={100} className="public-field h-11" /></label>
-          <label className="grid gap-1.5 text-sm font-semibold text-karimoff-muted">Улица<input name="street" required maxLength={160} className="public-field h-11" /></label>
-          <label className="grid gap-1.5 text-sm font-semibold text-karimoff-muted">Дом<input name="house" required maxLength={40} className="public-field h-11" placeholder="5Б" /></label>
-          <label className="grid gap-1.5 text-sm font-semibold text-karimoff-muted">Корпус<input name="building" maxLength={40} className="public-field h-11" placeholder="1" /></label>
-          <label className="grid gap-1.5 text-sm font-semibold text-karimoff-muted">Отображаемое название<input name="display_name" maxLength={120} className="public-field h-11" /></label>
-          <label className="grid gap-1.5 text-sm font-semibold text-karimoff-muted">Индекс<input name="postal_code" maxLength={20} className="public-field h-11" /></label>
-          <label className="grid gap-1.5 text-sm font-semibold text-karimoff-muted">Широта<input name="latitude" required inputMode="decimal" className="public-field h-11" placeholder="55.909221" /></label>
-          <label className="grid gap-1.5 text-sm font-semibold text-karimoff-muted">Долгота<input name="longitude" required inputMode="decimal" className="public-field h-11" placeholder="38.055708" /></label>
-          <label className="flex items-center gap-2 text-sm font-semibold text-karimoff-muted lg:col-span-3">
-            <input type="checkbox" name="is_available" className="h-4 w-4 accent-karimoff-orange" />Одобрить и сразу включить дом
-          </label>
-          <button type="submit" className="min-h-11 rounded-md bg-karimoff-black px-4 text-sm font-bold text-white">Добавить дом</button>
-        </form>
+        {!zone ? (
+          <p className="mt-2 text-sm text-karimoff-muted">
+            Для основной точки не настроена <a href="/admin/delivery-zone" className="underline">зона доставки</a>. Настройте её, чтобы добавлять и включать дома.
+          </p>
+        ) : (
+          <form action={saveManualDeliveryAddressAction} className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <label className="grid gap-1.5 text-sm font-semibold text-karimoff-muted">Город / населённый пункт (если известен)<input name="city" maxLength={100} className="public-field h-11" /></label>
+            <label className="grid gap-1.5 text-sm font-semibold text-karimoff-muted">Улица<input name="street" required maxLength={160} className="public-field h-11" /></label>
+            <label className="grid gap-1.5 text-sm font-semibold text-karimoff-muted">Дом<input name="house" required maxLength={40} className="public-field h-11" placeholder="5Б" /></label>
+            <label className="grid gap-1.5 text-sm font-semibold text-karimoff-muted">Корпус<input name="building" maxLength={40} className="public-field h-11" placeholder="1" /></label>
+            <label className="grid gap-1.5 text-sm font-semibold text-karimoff-muted">Отображаемое название<input name="display_name" maxLength={120} className="public-field h-11" /></label>
+            <label className="grid gap-1.5 text-sm font-semibold text-karimoff-muted">Индекс<input name="postal_code" maxLength={20} className="public-field h-11" /></label>
+            <label className="grid gap-1.5 text-sm font-semibold text-karimoff-muted">Широта<input name="latitude" required inputMode="decimal" className="public-field h-11" placeholder={zone.center[1].toFixed(6)} /></label>
+            <label className="grid gap-1.5 text-sm font-semibold text-karimoff-muted">Долгота<input name="longitude" required inputMode="decimal" className="public-field h-11" placeholder={zone.center[0].toFixed(6)} /></label>
+            <label className="flex items-center gap-2 text-sm font-semibold text-karimoff-muted lg:col-span-3">
+              <input type="checkbox" name="is_available" className="h-4 w-4 accent-karimoff-orange" />Одобрить и сразу включить дом
+            </label>
+            <button type="submit" className="min-h-11 rounded-md bg-karimoff-black px-4 text-sm font-bold text-white">Добавить дом</button>
+          </form>
+        )}
       </section>
 
       <p className="mt-5 text-xs leading-5 text-karimoff-muted">

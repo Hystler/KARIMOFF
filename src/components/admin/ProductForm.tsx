@@ -1,4 +1,6 @@
-import type { ReactNode } from "react";
+"use client";
+
+import { useState, type ReactNode } from "react";
 import type { Product } from "@/lib/product-types";
 import { adminProductCategoryOptions } from "@/lib/product-categories";
 
@@ -10,13 +12,14 @@ type ProductFormProps = {
 };
 
 export function ProductForm({ action, product, submitLabel, compositionEditor }: ProductFormProps) {
+  const [dirty, setDirty] = useState(false);
   const currentCategory = product?.category ?? "Бургеры";
   const categoryOptions = adminProductCategoryOptions.includes(currentCategory)
     ? adminProductCategoryOptions
     : [currentCategory, ...adminProductCategoryOptions];
 
   return (
-    <form action={action} className="mt-8 grid gap-5 rounded-lg border border-karimoff-line bg-white p-5 shadow-card sm:p-7">
+    <form action={action} onChange={() => setDirty(true)} className="mt-8 grid gap-5 rounded-lg border border-karimoff-line bg-white p-5 shadow-card sm:p-7">
       {product ? <input type="hidden" name="id" value={product.id} /> : null}
 
       <div className="grid gap-5 md:grid-cols-2">
@@ -160,13 +163,14 @@ export function ProductForm({ action, product, submitLabel, compositionEditor }:
         Показывать на сайте
       </label>
 
-      <div className="flex flex-col gap-3 sm:flex-row">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <button
           type="submit"
           className="min-h-12 w-full rounded-full border border-karimoff-orange bg-karimoff-orange px-6 py-3 text-sm font-bold text-white shadow-[0_14px_30px_rgba(112,66,211,0.2)] transition hover:-translate-y-0.5 hover:bg-[#5d31b6] active:translate-y-0 sm:w-auto"
         >
           {submitLabel}
         </button>
+        {dirty ? <p role="status" className="text-sm font-medium text-karimoff-muted">Есть несохранённые правки товара</p> : null}
       </div>
     </form>
   );

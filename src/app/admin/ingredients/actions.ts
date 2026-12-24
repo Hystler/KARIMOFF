@@ -1,10 +1,11 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { getAdminActorHash, isAdminAuthenticated } from "@/lib/admin-auth";
 import { writeAuditLog } from "@/lib/audit";
-import { ingredientFormSchema, ingredientPriceSchema } from "@/lib/ingredient-schema";
+import { formatUnitCostInput } from "@/lib/format";
+import { ingredientFormSchema, ingredientPriceRowSchema, ingredientPriceSchema } from "@/lib/ingredient-schema";
 import { createDatabaseServerClient } from "@/lib/database/server";
 
 async function requireAdmin() {
@@ -64,7 +65,7 @@ function toPayload(formData: FormData) {
 
   const packageSize = parsed.data.package_size || null;
   const packagePrice = parsed.data.package_price || null;
-  const calculatedCost = packageSize && packagePrice ? packagePrice / packageSize : null;
+  const calculatedCost = packageSize && packagePrice ? formatUnitCostInput(packagePrice / packageSize) : null;
   const costPerUnit = calculatedCost ?? parsed.data.cost_per_unit ?? 0;
 
   return {
@@ -89,6 +90,7 @@ function toPayload(formData: FormData) {
 }
 
 function revalidateIngredientViews() {
+  updateTag("karimoff-analytics");
   revalidatePath("/admin/ingredients");
   revalidatePath("/admin/ingredients/prices");
   revalidatePath("/admin/products");
@@ -98,53 +100,57 @@ function revalidateIngredientViews() {
 export async function updateIngredientPriceAction(formData: FormData) {
   await requireAdmin();
 
-  const parsed = ingredientPriceSchema.safeParse({
+  const input = {
     id: formData.get("id"),
     package_size: formData.get("package_size") || undefined,
     package_price: formData.get("package_price") || undefined,
     cost_per_unit: formData.get("cost_per_unit") || undefined,
     waste_percent: formData.get("waste_percent") || 0
-  });
-
-  if (!parsed.success) {
-    redirect(`/admin/ingredients/prices?error=${encodeURIComponent(parsed.error.issues[0]?.message ?? "Проверьте цену")}`);
+  };
+  const row = ingredientPriceRowSchema.safeParse(input);
+  if (!row.success) {
+    return { ok: false, message: "Проверьте ингредиент и процент отходов." };
   }
 
-  const packageSize = parsed.data.package_size ?? null;
-  const packagePrice = parsed.data.package_price ?? null;
-  const costPerUnit = packageSize && packagePrice ? packagePrice / packageSize : (parsed.data.cost_per_unit ?? 0);
-  const database = getDatabaseOrRedirect();
-  const { error } = await database
-    .from("ingredients")
-    .update({
-      package_size: packageSize,
-      package_price: packagePrice,
-      cost_per_unit: costPerUnit,
-      waste_percent: parsed.data.waste_percent,
-      updated_at: new Date().toISOString()
-    })
-    .eq("id", parsed.data.id);
+  const update: Record<string, number | null> = {};
+  if (formData.get("waste_changed") === "1") update.waste_percent = row.data.waste_percent;
+  if (formData.get("prices_changed") === "1") {
+    const parsed = ingredientPriceSchema.safeParse(input);
+    if (!parsed.success) {
+      return { ok: false, message: parsed.error.issues[0]?.message ?? "Проверьте цену." };
+    }
+    const packageSize = parsed.data.package_size ?? null;
+    const packagePrice = parsed.data.package_price ?? null;
+    update.package_size = packageSize;
+    update.package_price = packagePrice;
+    update.cost_per_unit = packageSize && packagePrice ? formatUnitCostInput(packagePrice / packageSize) : (parsed.data.cost_per_unit ?? 0);
+  }
+  if (!Object.keys(update).length) return { ok: true };
 
-  if (error) {
-    redirect("/admin/ingredients/prices?error=save");
+  const database = createDatabaseServerClient();
+  if (!database) return { ok: false, message: "База данных не подключена." };
+  const { data, error } = await database
+    .from("ingredients")
+    .update(update)
+    .eq("id", row.data.id)
+    .select("id")
+    .maybeSingle();
+
+  if (error || !data) {
+    return { ok: false, message: "Не удалось сохранить цену. Повторите попытку." };
   }
 
   await writeAuditLog({
     action: "ingredient.price_update",
     actorRefHash: getAdminActorHash(),
     actorType: "admin",
-    entityId: parsed.data.id,
+    entityId: row.data.id,
     entityType: "ingredient",
-    metadata: {
-      package_size: packageSize,
-      package_price: packagePrice,
-      cost_per_unit: costPerUnit,
-      waste_percent: parsed.data.waste_percent
-    },
+    metadata: update,
     sourcePath: "/admin/ingredients/prices"
   });
   revalidateIngredientViews();
-  redirect(`/admin/ingredients/prices?saved=${parsed.data.id}`);
+  return { ok: true };
 }
 
 export async function createIngredientAction(formData: FormData) {
@@ -186,7 +192,16 @@ export async function updateIngredientAction(formData: FormData) {
   }
 
   const database = getDatabaseOrRedirect();
-  const { error } = await database.from("ingredients").update(parsed.payload).eq("id", id);
+  const { package_size, package_price, cost_per_unit, ...properties } = parsed.payload;
+  const priceFields = ["package_size", "package_price", "cost_per_unit"] as const;
+  const pricesEdited = priceFields.some((field) => {
+    const original = formData.get(`original_${field}`);
+    const current = formData.get(field);
+    return original === null || Number(original) !== Number(current);
+  });
+  const { error } = await database.from("ingredients")
+    .update(pricesEdited ? { ...properties, package_size, package_price, cost_per_unit } : properties)
+    .eq("id", id);
 
   if (error) {
     redirect(`/admin/ingredients/${id}/edit?error=${encodeURIComponent(error.message)}`);
@@ -198,7 +213,7 @@ export async function updateIngredientAction(formData: FormData) {
     actorType: "admin",
     entityId: id,
     entityType: "ingredient",
-    metadata: { cost_per_unit: parsed.payload.cost_per_unit, waste_percent: parsed.payload.waste_percent, unit: parsed.payload.unit },
+    metadata: { ...(pricesEdited ? { cost_per_unit } : {}), waste_percent: parsed.payload.waste_percent, unit: parsed.payload.unit },
     sourcePath: `/admin/ingredients/${id}/edit`
   });
   revalidateIngredientViews();

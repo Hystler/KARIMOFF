@@ -4,7 +4,7 @@ import type {
   AnalyticsPeriodKey,
   AnalyticsRange
 } from "./types";
-import { formatOperatingInterval, OPERATING_HOURS } from "./operating-hours";
+import { formatOperatingInterval, fullDay, operatingHours } from "./operating-hours";
 
 export const DEFAULT_ANALYTICS_TIMEZONE = "Europe/Moscow";
 
@@ -296,11 +296,11 @@ export function getAnalyticsGranularity(range: AnalyticsRange): AnalyticsGranula
   return "month";
 }
 
-export function buildBucketKeys(range: AnalyticsRange, granularity: AnalyticsGranularity) {
+export function buildBucketKeys(range: AnalyticsRange, granularity: AnalyticsGranularity, hours = operatingHours(fullDay)) {
   const keys: string[] = [];
   if (granularity === "hour") {
     const start = getZonedParts(range.from, range.timezone);
-    for (const hour of OPERATING_HOURS) {
+    for (const hour of hours) {
       keys.push(`${dateKeyFromParts(start)}T${pad(hour)}`);
     }
     return keys;

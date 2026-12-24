@@ -83,7 +83,7 @@ test("repeat queries ownership before items and reuses authenticated no-store ro
   assert.doesNotMatch(route, /createOrder|POST|insert|update/);
 });
 
-test("a mounted cart replacement survives delayed storage hydration and checkout reads the complete new state", () => {
+test("a mounted cart replacement survives delayed storage hydration and checkout reads the complete new state", async () => {
   const slots = [];
   const effects = [];
   let cursor = 0;
@@ -127,7 +127,7 @@ test("a mounted cart replacement survives delayed storage hydration and checkout
     const modules = {
       react, "react/jsx-runtime": { jsx: (type, props) => ({ type, props }) },
       "next/navigation": { useRouter: () => ({ push: path => pushes.push(path) }) },
-      "@/lib/cart-checkout-storage": { CART_STORAGE_KEY: "karimoff_cart" },
+      "@/lib/cart-checkout-storage": loadTypeScript("src/lib/cart-checkout-storage.ts"),
       "@/lib/cart-pricing": loadTypeScript("src/lib/cart-pricing.ts"),
       "@/lib/cart-line-key": loadTypeScript("src/lib/cart-line-key.ts"),
       "@/lib/replacement-cart": { buildReplacementCartLines },
@@ -139,7 +139,7 @@ test("a mounted cart replacement survives delayed storage hydration and checkout
     const oldCart = render();
     runEffects(); // schedules the original zero-delay hydration read
     const prepared = prepareRepeatOrder([item], [product]).items;
-    oldCart.replaceCart(prepared);
+    await oldCart.replaceCart(prepared);
     runEffects();
     timers.forEach(callback => callback()); // old hydration must not overwrite the replacement
     const next = render();

@@ -21,9 +21,9 @@ function visit(id, fields) {
 }
 
 const rooms = [
-  { id: "r", name: "Зал", locationName: "Точка", locationId: "l", active: true, timezone: "Europe/Moscow",
+  { id: "r", name: "Зал", locationName: "Точка", locationId: "l", schedule: { from: "11:00", to: "21:00" }, active: true, timezone: "Europe/Moscow",
     tables: [{ id: 1, label: "1", capacity: 6, active: true }, { id: 2, label: "2", capacity: 4, active: true }] },
-  { id: "archive", name: "Архив", locationName: "Точка", locationId: "l", active: false, timezone: "Europe/Moscow",
+  { id: "archive", name: "Архив", locationName: "Точка", locationId: "l", schedule: { from: "11:00", to: "21:00" }, active: false, timezone: "Europe/Moscow",
     tables: [{ id: 3, label: "1", capacity: 4, active: false }] }
 ];
 
@@ -112,6 +112,24 @@ test("partial working day clips availability, occupancy and revenue to the repor
   assert.equal(data.heatmap.find(cell => cell.weekday === 7 && cell.hour === 12).availableSeatHours, 5);
   assert.equal(data.heatmap.find(cell => cell.weekday === 7 && cell.hour === 13).fill, null);
   assert.equal(buildHallDashboard({ rooms: [], visits: [], links: [], range: rangeFor(day), now }).seatFill, null);
+});
+
+test("two locations in one time zone use separate schedules, including a partial hour after midnight", () => {
+  const day = "2026-12-20";
+  const night = { ...rooms[0], id: "night", locationId: "club", schedule: { from: "22:30", to: "02:15" },
+    tables: [{ id: 9, label: "А", capacity: 4, active: true }] };
+  const data = buildHallDashboard({
+    rooms: [rooms[0], night], range: rangeFor(day), now: local("2026-12-21", "12:00"), links: [],
+    visits: [
+      visit("early", { roomId: "night", tableIds: [9], seatedAt: local(day, "01:30"), finishedAt: local(day, "02:45") }),
+      visit("closed", { roomId: "night", tableIds: [9], seatedAt: local(day, "12:00"), finishedAt: local(day, "13:00") })
+    ]
+  });
+  assert.equal(data.availableSeatHours, 10 * 10 + 3.75 * 4);
+  assert.equal(data.outsideHoursVisits, 1);
+  assert.equal(data.heatmap.find(cell => cell.weekday === 7 && cell.hour === 2).availableSeatHours, 1);
+  assert.equal(data.heatmap.find(cell => cell.weekday === 7 && cell.hour === 2).guestHours, 0.5);
+  assert.equal(data.heatmap.find(cell => cell.weekday === 7 && cell.hour === 12).visits, 0);
 });
 
 const database = process.env.HALL_RETENTION_TEST_DATABASE;

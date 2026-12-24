@@ -1,8 +1,11 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
-import { getAdminActorHash, isAdminAuthenticated } from "@/lib/admin-auth";
+import { getAdminActorHash, getCurrentStaff, isAdminAuthenticated } from "@/lib/admin-auth";
+import { z } from "zod";
+import { readOperatingWindow } from "@/lib/analytics/operating-hours";
+import { getPostgresSql } from "@/lib/postgres/server";
 import { writeAuditLog } from "@/lib/audit";
 import { normalizeRussianPhone } from "@/lib/phone";
 import { siteSettingsSchema } from "@/lib/settings-schema";
@@ -146,6 +149,9 @@ export async function updateSiteSettingsAction(formData: FormData) {
     },
     sourcePath: "/admin/settings"
   });
+  updateTag("karimoff-analytics");
+  revalidatePath("/admin/loyalty");
+  revalidatePath("/legal/loyalty");
   revalidatePath("/");
   revalidatePath("/menu");
   revalidatePath("/business");
@@ -155,4 +161,48 @@ export async function updateSiteSettingsAction(formData: FormData) {
   revalidatePath("/", "layout");
   revalidatePath("/admin/settings");
   redirect("/admin/settings?saved=1");
+}
+
+export async function updateLocationHoursAction(
+  _previous: { error?: string; saved?: boolean } | null,
+  formData: FormData
+) {
+  const staff = await getCurrentStaff();
+  if (!staff || !["owner", "admin"].includes(staff.role)) redirect("/admin/login");
+  const id = z.guid().safeParse(formData.get("location_id"));
+  if (!id.success) return { error: "Выберите действующую точку." };
+  const from = formData.get("from");
+  const to = formData.get("to");
+  const schedule = readOperatingWindow({ from, to });
+  if (!schedule && (from !== "" || to !== "")) {
+    return { error: "Укажите и открытие, и закрытие или очистите оба поля." };
+  }
+  const sql = getPostgresSql();
+  try {
+    const rows = await sql`
+      update public.order_locations
+      set metadata = case when ${schedule === null}
+        then coalesce(metadata, '{}'::jsonb) - 'operating_hours'
+        else jsonb_set(coalesce(metadata, '{}'::jsonb), '{operating_hours}', ${sql.json(schedule)}::jsonb)
+      end
+      where id = ${id.data}::uuid and is_active
+      returning id
+    `;
+    if (!rows.length) return { error: "Точка недоступна. Обновите страницу." };
+  } catch {
+    return { error: "Не удалось сохранить часы работы. Повторите попытку." };
+  }
+  updateTag("karimoff-analytics");
+  revalidatePath("/admin/settings");
+  revalidatePath("/admin/analytics", "layout");
+  await writeAuditLog({
+    action: "order_location.hours.update",
+    actorRefHash: getAdminActorHash(),
+    actorType: "admin",
+    entityId: id.data,
+    entityType: "order_location",
+    metadata: { schedule },
+    sourcePath: "/admin/settings"
+  });
+  return { saved: true };
 }

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { productionUnits, toBaseProductionQuantity } from "./production-calculations";
 
 export const ingredientUnitSchema = z.enum(["g", "ml", "pcs"]);
 export const productStationSchema = z.enum(["grill", "fryer", "assembly", "drinks", "packing"]);
@@ -36,13 +37,16 @@ export const ingredientFormSchema = z.object({
   }
 });
 
-export const ingredientPriceSchema = z
-  .object({
-    id: z.guid("Некорректный ингредиент"),
+export const ingredientPriceRowSchema = z.object({
+  id: z.guid("Некорректный ингредиент"),
+  waste_percent: z.coerce.number().min(0).max(95)
+});
+
+export const ingredientPriceSchema = ingredientPriceRowSchema
+  .extend({
     package_size: z.coerce.number().positive("Укажите размер упаковки больше нуля").optional(),
     package_price: z.coerce.number().positive("Укажите цену упаковки больше нуля").optional(),
-    cost_per_unit: z.coerce.number().min(0, "Себестоимость не может быть отрицательной").optional(),
-    waste_percent: z.coerce.number().min(0).max(95)
+    cost_per_unit: z.coerce.number().min(0, "Себестоимость не может быть отрицательной").optional()
   })
   .superRefine((value, context) => {
     const hasPackageSize = value.package_size !== undefined;
@@ -66,8 +70,8 @@ export const ingredientPriceSchema = z
 export const productIngredientFormSchema = z.object({
   product_id: z.guid("Некорректный товар"),
   ingredient_id: z.guid("Выберите ингредиент"),
-  quantity: z.coerce.number().min(0, "Количество не может быть отрицательным"),
-  unit: ingredientUnitSchema,
+  quantity: z.preprocess((value) => value === "" || value === null ? undefined : value, z.coerce.number().min(0, "Количество не может быть отрицательным")),
+  unit: z.enum(productionUnits, "Выберите единицу измерения"),
   sort_order: z.coerce.number().int().min(0, "Порядок не может быть отрицательным").default(100),
   is_removable: z.coerce.boolean().default(false),
   is_extra_available: z.coerce.boolean().default(false),
@@ -80,10 +84,10 @@ export const productIngredientFormSchema = z.object({
   station: productStationSchema.optional().or(z.literal("")),
   preparation_time_seconds: z.coerce.number().int().min(0).max(14_400).optional()
 }).superRefine((row, context) => {
-  if (row.quantity < 0.001 && !(row.quantity === 0 && row.is_extra_available)) {
+  if (toBaseProductionQuantity(row.quantity, row.unit) < 0.001 && !(row.quantity === 0 && row.is_extra_available)) {
     context.addIssue({ code: "custom", path: ["quantity"], message: "Нулевое количество допустимо только для добавки." });
   }
-  if (row.is_extra_available && row.extra_quantity < 0.001) {
+  if (row.is_extra_available && toBaseProductionQuantity(row.extra_quantity, row.unit) < 0.001) {
     context.addIssue({ code: "custom", path: ["extra_quantity"], message: "Укажите размер порции добавки." });
   }
 });

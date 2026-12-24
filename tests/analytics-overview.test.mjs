@@ -45,6 +45,7 @@ test("overview places time, fulfillment and payments first, preserves assortment
   const range = getAnalyticsRange({ period: "today", now: new Date("2026-12-23T13:00:00Z") });
   const breakdown = { id: "one", name: "Центральная", revenue: 100, sales: 1, averageCheck: 100, refunds: 0, itemsPerCheck: 2, share: 100, delta: kpi.delta };
   const dashboard = {
+    operatingHours: [9, 10, 11, 12, 13], hasOutsideSales: true,
     filters: parseAnalyticsFilters({ period: "today" }), range, comparisonRange: range,
     kpis: { revenue: kpi, grossProfit: kpi, sales: kpi, averageCheck: kpi, grossProfitAvailable: true, foodCost: kpi, grossMarginPercent: 20, foodCostCoveragePercent: 100,
       averageOrdersPerDay: kpi, averageReceiptsPerDay: kpi, items: kpi, refunds: kpi },
@@ -58,6 +59,9 @@ test("overview places time, fulfillment and payments first, preserves assortment
       basketPairs: [{ leftKey: "one", rightKey: "two", leftName: "Чай", rightName: "Пирог", baskets: 2, support: 50, confidence: 100 }] }
   };
   const html = renderToStaticMarkup(createElement(AnalyticsOverview, { dashboard, fulfillment: [{method: "pickup", sales: 1}], delivery: createElement("section", {id: "delivery-result"}, "Доставка") }));
+  assert.match(html, /09:00–14:00/);
+  assert.equal((html.match(/role="gridcell"/g) ?? []).length, 35);
+  assert.match(html, /Чеки вне графика учтены/);
   const ids = ["main-analytics-chart", "heatmap", "weekday-sales", "fulfillment", "channels", "payments", "payment-operations", "category-intelligence", "hourly-demand", "calendar-demand", "sales-treemap", "products", "locations", "employees", "fiscal-receipts", "delivery-result", "basket-sizes", "basket-intelligence"];
   const positions = ids.map((id) => html.indexOf(`id="${id}"`));
   assert.ok(positions.every((position) => position >= 0));

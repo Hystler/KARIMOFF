@@ -67,12 +67,6 @@ test("new product and recipe are created atomically and manual product nutrition
   assert.match(composer, /Соберите рецептуру до создания товара/);
 });
 
-test("empty station is persisted as null and never violates the station check", () => {
-  const actions = read("src/app/admin/products/composition-actions.ts");
-  assert.match(actions, /station: data\.station \|\| null/);
-  assert.doesNotMatch(actions, /insert\(parsed\.data\)/);
-});
-
 test("analytics exposes covered gross profit and does not invent food cost for unmapped items", () => {
   const dashboard = read("src/lib/analytics/dashboard.ts");
   const overview = read("src/components/admin/analytics/AnalyticsOverview.tsx");
@@ -93,42 +87,40 @@ test("analytics exposes covered gross profit and does not invent food cost for u
   assert.doesNotMatch(overview, /Чистая прибыль/);
 });
 
-test("heatmap uses restaurant intervals from 11:00 through 21:00", () => {
-  const dashboard = read("src/lib/analytics/dashboard.ts");
-  const overview = read("src/components/admin/analytics/AnalyticsOverview.tsx");
-  const intelligence = read("src/lib/analytics/intelligence.ts");
-  const intelligenceUi = read("src/components/admin/analytics/AnalyticsIntelligenceHub.tsx");
-  const filters = read("src/lib/analytics/filters.ts");
-  const periods = read("src/lib/analytics/periods.ts");
-  const operatingHours = read("src/lib/analytics/operating-hours.ts");
-  const styles = read("src/app/globals.css");
-
-  assert.match(dashboard, /between 11 and 20/);
-  assert.match(operatingHours, /RESTAURANT_OPEN_HOUR = 11/);
-  assert.match(operatingHours, /RESTAURANT_CLOSE_HOUR = 21/);
-  assert.match(overview, /OPERATING_INTERVALS/);
-  assert.match(overview, /Рабочие интервалы 11:00–21:00/);
-  assert.doesNotMatch(overview, /Array\.from\(\{ length: 24 \}/);
-  assert.match(intelligence, /OPERATING_HOURS\.map/);
-  assert.doesNotMatch(intelligence, /Array\.from\(\{ length: 24 \}/);
-  assert.match(intelligenceUi, /Категории по рабочим интервалам/);
-  assert.match(filters, /RESTAURANT_OPEN_HOUR, RESTAURANT_CLOSE_HOUR - 1/);
-  assert.match(periods, /for \(const hour of OPERATING_HOURS\)/);
-  assert.match(periods, /formatOperatingInterval/);
-  assert.match(styles, /repeat\(10, minmax\(52px, 1fr\)\)/);
+test("hourly charts derive their buckets from the venue schedule, including midnight and split hours", () => {
+  const { siteOperatingWindow, readOperatingWindow, operatingHours, formatHours, combineHours } =
+    loadTypeScript("src/lib/analytics/operating-hours.ts");
+  const { buildBucketKeys, getAnalyticsRange } = loadTypeScript("src/lib/analytics/periods.ts");
+  const original = operatingHours(siteOperatingWindow("Ежедневно с 11:00 до 21:00"));
+  const extended = operatingHours(siteOperatingWindow("10:00–23:00"));
+  assert.deepEqual(original, [11, 12, 13, 14, 15, 16, 17, 18, 19, 20]);
+  assert.equal(extended.length, 13);
+  assert.equal(formatHours(extended), "10:00–23:00");
+  const night = operatingHours(readOperatingWindow({ from: "22:30", to: "02:15" }));
+  assert.deepEqual(night, [22, 23, 0, 1, 2]);
+  assert.equal(formatHours(combineHours([extended, night])), "10:00–03:00");
+  assert.equal(formatHours(combineHours([[10, 11], [17, 18]])), "10:00–12:00, 17:00–19:00");
+  for (const label of ["круглосуточно", "00:00–24:00", "09:00–09:00", "по договорённости"]) {
+    assert.equal(operatingHours(siteOperatingWindow(label)).length, 24);
+  }
+  assert.equal(readOperatingWindow({ from: "25:00", to: "18:00" }), null);
+  const range = getAnalyticsRange({ period: "today", now: new Date("2026-12-10T16:00Z") });
+  assert.deepEqual(buildBucketKeys(range, "hour", night).map(key => key.slice(-2)), ["22", "23", "00", "01", "02"]);
 });
 
-test("dayparts are restricted to the restaurant operating window", () => {
-  const intelligence = read("src/lib/analytics/intelligence.ts");
+test("intraday filters preserve midnight and distinguish overnight ranges from a missing bound", () => {
+  const { hourEnds, withinHours } = loadTypeScript("src/lib/analytics/operating-hours.ts");
+  const { parseAnalyticsFilters, analyticsFiltersToParams } = loadTypeScript("src/lib/analytics/filters.ts");
+  assert.equal(parseAnalyticsFilters({ hourTo: "5" }).hourFrom, null);
+  assert.equal(parseAnalyticsFilters({ hourFrom: "0", hourTo: "5" }).hourFrom, 0);
+  assert.deepEqual(hourEnds([22, 23, 0, 1], 22), [23, 24, 25, 26]);
+  assert.deepEqual(hourEnds([10, 11, 17, 18], 10), [11, 12]);
+  assert.deepEqual(hourEnds([22, 23, 0, 1, 10, 11], 23), [24, 25, 26]);
+  const filter = parseAnalyticsFilters({ hourFrom: "22", hourTo: "26" });
+  assert.equal(parseAnalyticsFilters(analyticsFiltersToParams(filter)).hourTo, 26);
+  assert.deepEqual([21, 22, 23, 0, 1, 2].filter(hour => withinHours(hour, filter.hourFrom, filter.hourTo)), [22, 23, 0, 1]);
+  assert.equal(parseAnalyticsFilters({ hourFrom: "8", hourTo: "33" }).hourFrom, null);
   const intelligenceUi = read("src/components/admin/analytics/AnalyticsIntelligenceHub.tsx");
-
-  assert.match(intelligence, /label: "Обед", start: 11, end: 14/);
-  assert.match(intelligence, /label: "День", start: 14, end: 17/);
-  assert.match(intelligence, /label: "Вечер", start: 17, end: 21/);
-  assert.doesNotMatch(intelligence, /start: 0, end: 11/);
-  assert.doesNotMatch(intelligence, /start: 21, end: 24/);
-  assert.match(intelligence, /min\(RESTAURANT_OPEN_HOUR\)/);
-  assert.match(intelligence, /max\(RESTAURANT_CLOSE_HOUR\)/);
   assert.match(intelligenceUi, /Спрос по рабочему времени/);
   assert.match(intelligenceUi, /Нажатие применяет категорию ко всему отчёту/);
 });

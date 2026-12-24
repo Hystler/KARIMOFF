@@ -16,6 +16,16 @@ export function localDemoOrigin(environment: DemoEnvironment) {
   }
 }
 
+// WebKit doesn't send Secure cookies on the HTTP-only loopback demo.
+// Require the isolated demo environment *and* a matching local request port.
+export function isLocalDemoRequest(environment: DemoEnvironment, host: string | null) {
+  const origin = localDemoOrigin(environment);
+  if (!origin || !host) return false;
+  const port = new URL(origin).port;
+  const suffix = port ? `:${port}` : "";
+  return host === `localhost${suffix}` || host === `127.0.0.1${suffix}`;
+}
+
 const guestDestinations = ["/profile", "/profile/orders", "/profile/loyalty", "/profile?tab=settings", "/checkout", "/menu", "/"];
 
 export function demoGuestDestination(value: unknown) {

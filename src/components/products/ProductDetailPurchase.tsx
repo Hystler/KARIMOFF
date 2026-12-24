@@ -16,7 +16,7 @@ import { PortionNutrition } from "./PortionNutrition";
 import { getCustomizedNutrition } from "@/lib/product-nutrition";
 
 function formatPrice(value: number) {
-  return new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 }).format(value);
+  return new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 }).format(value);
 }
 
 function selectedCount(group: ProductModifierGroup, selected: Set<string>) {
@@ -39,7 +39,9 @@ export function ProductDetailPurchase({ product: source, composition = [], nutri
   const [selectedOptions, setSelectedOptions] = useState(new Set(defaults.modifierOptionIds));
   const [note, setNote] = useState("");
   const [quantity, setQuantity] = useState(1);
-  const [added, setAdded] = useState(false);
+  const [purchasePending, setPurchasePending] = useState(false);
+  const [purchaseStatus, setPurchaseStatus] = useState<"added" | null>(null);
+  const [purchaseError, setPurchaseError] = useState<string | null>(null);
   const ingredientOptions = product.modifier_options ?? [];
   const portion = getPortionGroup(product);
   const controlledIngredients = getReplacementControlledIngredientIds(product);
@@ -142,19 +144,32 @@ export function ProductDetailPurchase({ product: source, composition = [], nutri
       else if (selectedCount(group, next) < group.max_selections) next.add(optionId);
       return next;
     });
-    setAdded(false);
+    resetPurchaseFeedback();
   }
 
-  function addToCart() {
-    if (!valid) return;
-    addItem(product, customization, quantity);
-    setAdded(true);
-    onAdded?.();
+  function resetPurchaseFeedback() {
+    setPurchaseStatus(null);
+    setPurchaseError(null);
+  }
+
+  async function addToCart() {
+    if (!valid || purchasePending) return;
+    setPurchasePending(true);
+    resetPurchaseFeedback();
+    try {
+      await addItem(product, customization, quantity);
+      setPurchaseStatus("added");
+      onAdded?.();
+    } catch (error) {
+      setPurchaseError(error instanceof Error ? error.message : "Не удалось добавить блюдо.");
+    } finally {
+      setPurchasePending(false);
+    }
   }
 
   function changeQuantity(delta: number) {
     setQuantity((value) => Math.max(1, Math.min(20, value + delta)));
-    setAdded(false);
+    resetPurchaseFeedback();
   }
 
   return (
@@ -196,7 +211,7 @@ export function ProductDetailPurchase({ product: source, composition = [], nutri
                       return next;
                     });
                     setExtras((current) => ({ ...current, [option.ingredient_id]: 0 }));
-                    setAdded(false);
+                    resetPurchaseFeedback();
                   }}
                   className={`flex min-h-12 items-center justify-between gap-3 rounded-lg border px-4 text-left text-sm font-bold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-karimoff-orange ${checked ? "border-karimoff-orange bg-karimoff-soft text-karimoff-orange-contrast" : "border-karimoff-line bg-white hover:border-karimoff-orange/60"}`}
                   aria-pressed={checked}
@@ -229,7 +244,7 @@ export function ProductDetailPurchase({ product: source, composition = [], nutri
                       type="button"
                       onClick={() => {
                         setExtras((current) => ({ ...current, [option.ingredient_id]: Math.max(0, value - 1) }));
-                        setAdded(false);
+                        resetPurchaseFeedback();
                       }}
                       className="grid h-11 place-items-center"
                       aria-label={`Уменьшить ${option.name}`}
@@ -249,7 +264,7 @@ export function ProductDetailPurchase({ product: source, composition = [], nutri
                           ...current,
                           [option.ingredient_id]: Math.min(option.max_extra_quantity, value + 1)
                         }));
-                        setAdded(false);
+                        resetPurchaseFeedback();
                       }}
                       className="grid h-11 place-items-center"
                       aria-label={`Добавить ${option.name}`}
@@ -316,7 +331,7 @@ export function ProductDetailPurchase({ product: source, composition = [], nutri
           value={note}
           onChange={(event) => {
             setNote(event.target.value.slice(0, 300));
-            setAdded(false);
+            resetPurchaseFeedback();
           }}
           rows={compact ? 2 : 3}
           placeholder="Пожелания для кухни"
@@ -326,22 +341,25 @@ export function ProductDetailPurchase({ product: source, composition = [], nutri
 
       <div className={`product-purchase-actions mt-6 flex flex-col gap-4 border-t border-karimoff-line pt-6 sm:flex-row sm:items-center ${compact ? "product-purchase-actions-compact" : ""}`}>
         <div className="grid w-fit grid-cols-[48px_56px_48px] items-center rounded-lg border border-karimoff-line bg-white p-1">
-          <button type="button" onClick={() => { setQuantity((value) => Math.max(1, value - 1)); setAdded(false); }} className="grid h-12 place-items-center rounded-md hover:bg-karimoff-soft" aria-label="Уменьшить количество"><Minus size={20} /></button>
+          <button type="button" onClick={() => changeQuantity(-1)} className="grid h-12 place-items-center rounded-md hover:bg-karimoff-soft" aria-label="Уменьшить количество"><Minus size={20} /></button>
           <strong className="text-center text-xl tabular-nums">{quantity}</strong>
-          <button type="button" onClick={() => { setQuantity((value) => Math.min(20, value + 1)); setAdded(false); }} className="grid h-12 place-items-center rounded-md hover:bg-karimoff-soft" aria-label="Увеличить количество"><Plus size={20} /></button>
+          <button type="button" onClick={() => changeQuantity(1)} className="grid h-12 place-items-center rounded-md hover:bg-karimoff-soft" aria-label="Увеличить количество"><Plus size={20} /></button>
         </div>
         <button
           ref={inlinePurchaseRef}
           type="button"
           onClick={addToCart}
-          disabled={!valid}
-          className={`public-button-primary min-h-14 flex-1 gap-3 text-base ${added ? "public-button-success" : ""}`}
+          disabled={!valid || purchasePending}
+          className="public-button-primary min-h-14 flex-1 gap-3 text-base"
           aria-live="polite"
         >
-          {added ? <Check size={21} aria-hidden /> : <ShoppingBasket size={21} aria-hidden />}
-          <span>{!portionChosen ? "Выберите порцию" : added ? "Добавлено" : <>{compact ? "В корзину" : "Добавить в корзину"} · <span className="font-heading">{formatPrice(total)} ₽</span></>}</span>
+          <ShoppingBasket size={21} aria-hidden />
+          <span>{!portionChosen ? "Выберите порцию" : <>{compact ? "В корзину" : "Добавить в корзину"} · <span className="font-heading">{formatPrice(total)} ₽</span></>}</span>
         </button>
       </div>
+      <p role={purchaseError ? "alert" : "status"} className="mt-2 text-sm text-karimoff-muted">
+        {purchaseError ?? (purchaseStatus === "added" ? "Блюдо добавлено в корзину." : "")}
+      </p>
       {!valid ? <p className="mt-3 text-sm text-karimoff-muted">{!portionChosen ? "Выберите размер порции выше." : "Выберите обязательные варианты блюда."}</p> : null}
       {!compact ? <section className="mt-6 border-t border-karimoff-line pt-6" aria-label="Пищевая ценность выбранного блюда">
         <h2 className="text-xl font-bold text-karimoff-black">КБЖУ на порцию</h2>
@@ -379,14 +397,17 @@ export function ProductDetailPurchase({ product: source, composition = [], nutri
             <button
               type="button"
               onClick={addToCart}
-              disabled={!valid}
-              className={`public-button-primary min-h-14 w-full px-3 text-base ${added ? "public-button-success" : ""}`}
-              aria-label={`${added ? "Добавлено" : "Добавить"}: ${product.name}, ${formatPrice(total)} ₽`}
+              disabled={!valid || purchasePending}
+              className="public-button-primary min-h-14 w-full px-3 text-base"
+              aria-label={`Добавить: ${product.name}, ${formatPrice(total)} ₽`}
               aria-live="polite"
             >
-              {added ? <Check size={19} aria-hidden="true" /> : <ShoppingBasket size={19} aria-hidden="true" />}
-              <span>{added ? "Добавлено" : "Добавить"}</span>
+              <ShoppingBasket size={19} aria-hidden="true" />
+              <span>Добавить</span>
             </button>
+            <p role={purchaseError ? "alert" : "status"} className="mt-1 text-xs text-karimoff-muted">
+              {purchaseError ?? (purchaseStatus === "added" ? "Блюдо добавлено в корзину." : "")}
+            </p>
           </div>
         </div>
       </div>,

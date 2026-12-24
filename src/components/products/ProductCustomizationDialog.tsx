@@ -5,14 +5,13 @@ import { FavouriteButton } from "@/components/FavouriteButton";
 import { X } from "lucide-react";
 import { useEffect, useId, useRef } from "react";
 import { ProductDetailPurchase } from "@/components/products/ProductDetailPurchase";
-import { getProductImageUrl } from "@/lib/product-image-url";
+import { getProductImageUrl, isBistroThumbnail } from "@/lib/product-image-url";
 import type { Product, ProductCompositionItem } from "@/lib/product-types";
 
-export function ProductCustomizationDialog({ product, open, onClose, composition, nutritionIngredients }: {
+export function ProductCustomizationDialog({ product, onClose, composition, nutritionIngredients }: {
   product: Product;
   composition?: ProductCompositionItem[];
   nutritionIngredients?: ProductCompositionItem[];
-  open: boolean;
   onClose: () => void;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -22,10 +21,6 @@ export function ProductCustomizationDialog({ product, open, onClose, composition
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
-    if (!open) {
-      dialog.close();
-      return;
-    }
     dialog.showModal();
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -33,15 +28,11 @@ export function ProductCustomizationDialog({ product, open, onClose, composition
       document.body.style.overflow = previousOverflow;
       dialog.close();
     };
-  }, [open]);
+  }, []);
 
   return (
     <dialog ref={dialogRef} className="product-customization-dialog" aria-labelledby={titleId}
       onCancel={onClose}
-      onClose={event => {
-        // Ignore a queued close event from a previous mount if the dialog has reopened.
-        if (!event.currentTarget.open) onClose();
-      }}
       onClick={(event) => {
         if (event.target !== event.currentTarget) return;
         const bounds = event.currentTarget.getBoundingClientRect();
@@ -50,7 +41,7 @@ export function ProductCustomizationDialog({ product, open, onClose, composition
       <div className="product-customization-content">
         <header className="flex items-start gap-3 border-b border-karimoff-line pb-4">
           <div className="product-photo relative size-20 shrink-0 overflow-hidden rounded-lg">
-            {image.startsWith("/") && !image.endsWith(".svg") ? <Image src={image} alt="" fill sizes="80px" className="object-cover" /> : (
+            {image.startsWith("/") && !image.endsWith(".svg") ? <Image src={image} unoptimized={isBistroThumbnail(image)} alt="" fill sizes="80px" className="object-cover" /> : (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={image} alt="" className="size-full object-cover" />
             )}

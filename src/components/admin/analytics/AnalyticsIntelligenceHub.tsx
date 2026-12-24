@@ -3,10 +3,10 @@ import Link from "next/link";
 import type { CSSProperties } from "react";
 import { analyticsFiltersToParams } from "@/lib/analytics/filters";
 import {
+  formatHour,
+  formatHours,
   formatOperatingInterval,
-  OPERATING_INTERVALS,
-  RESTAURANT_CLOSE_HOUR,
-  RESTAURANT_OPEN_HOUR
+  withinHours
 } from "@/lib/analytics/operating-hours";
 import type { AnalyticsDashboard, AnalyticsFilters, KpiValue } from "@/lib/analytics/types";
 import { rankTreemapItems } from "@/lib/analytics/intelligence-math";
@@ -107,7 +107,7 @@ export function AnalyticsIntelligenceHub({ dashboard }: { dashboard: AnalyticsDa
 
       <section className="analytics-panel analytics-expanded-panel" id="hourly-demand">
         <header className="analytics-panel-heading">
-          <div><h2>Категории по рабочим интервалам</h2><span>11:00–21:00 · до пяти ведущих или выбранных категорий · Москва</span></div>
+          <div><h2>Категории по рабочим интервалам</h2><span>{formatHours(dashboard.operatingHours)} · до пяти ведущих или выбранных категорий · Москва</span></div>
           <div className="analytics-heading-tools">
             <nav className="analytics-mini-tabs" aria-label="Метрика почасового спроса">
               <Link href={analyticsHref(dashboard.filters, { demand: null })} className={dashboard.filters.demandMetric === "revenue" ? "is-active" : ""} scroll={false}>Выручка</Link>
@@ -226,14 +226,14 @@ function HourlyDemandChart({ dashboard }: { dashboard: AnalyticsDashboard }) {
   if (!categories.length) return <AnalyticsEmpty text="Нет категорий для почасового сравнения." />;
   const metric = dashboard.filters.demandMetric;
   const { hourFrom, hourTo } = dashboard.filters;
-  const visibleData = hourFrom !== null && hourTo !== null ? data.filter((point) => point.hour >= hourFrom && point.hour < hourTo) : data;
+  const visibleData = data.filter(point => withinHours(point.hour, hourFrom, hourTo));
   const values = visibleData.flatMap((point) => categories.map((category) => metric === "items" ? point.categories[category]?.quantity ?? 0 : point.categories[category]?.revenue ?? 0));
   if (!values.some((value) => value !== 0)) return <AnalyticsEmpty text="В выбранных интервалах нет значений этой метрики."/>;
   const minimum = Math.min(0, ...values);
   const maximum = Math.max(0, ...values);
   const valueSpan = maximum - minimum || 1;
-  const intervalSpan = RESTAURANT_CLOSE_HOUR - RESTAURANT_OPEN_HOUR - 1;
-  const x = (hour: number) => 82 + ((hour - RESTAURANT_OPEN_HOUR) / intervalSpan) * 888;
+  const x = (hour: number) => data.length === 1
+    ? 526 : 82 + (data.findIndex(point => point.hour === hour) / (data.length - 1)) * 888;
   const y = (value: number) => 258 - ((value - minimum) / valueSpan) * 218;
   const axisFormat = new Intl.NumberFormat("ru-RU", { notation: "compact", maximumFractionDigits: 1 });
   return (
@@ -248,7 +248,9 @@ function HourlyDemandChart({ dashboard }: { dashboard: AnalyticsDashboard }) {
           const points = visibleData.map((point) => `${x(point.hour)},${y(metric === "items" ? point.categories[category]?.quantity ?? 0 : point.categories[category]?.revenue ?? 0)}`).join(" ");
           return <polyline key={category} points={points} style={{ stroke: colors.accent }} />;
         })}
-        {OPERATING_INTERVALS.map(({ hour }) => <text x={x(hour)} y="286" textAnchor="middle" key={hour}>{formatOperatingInterval(hour)}</text>)}
+        {data.map(({ hour }) => <text x={x(hour)} y="286" textAnchor="middle" key={hour}>
+          {data.length > 12 ? formatHour(hour) : formatOperatingInterval(hour)}
+        </text>)}
         {categories.flatMap((category) => visibleData.map((point) => {
           const value = metric === "items" ? point.categories[category]?.quantity ?? 0 : point.categories[category]?.revenue ?? 0;
           if (!value) return null;
