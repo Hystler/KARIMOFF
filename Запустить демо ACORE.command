@@ -74,6 +74,7 @@ const server = spawn(process.execPath, ["server.js"], {
     NODE_ENV: "production", HOSTNAME: "127.0.0.1", PORT: "3001", APP_ORIGIN: origin,
     DATABASE_URL: db.href, ACORE_DEMO: "1", NEXT_TELEMETRY_DISABLED: "1",
     OPENAI_API_KEY: process.env.OPENAI_API_KEY,
+    ACORE_ASSISTANT_MODEL: process.env.ACORE_ASSISTANT_MODEL,
     ACORE_OPENAI_KEY_FILE: state + "/../assistant/openai.key",
     ADMIN_PHONE: process.env.ADMIN_PHONE, ADMIN_PASSWORD_HASH: process.env.ADMIN_PASSWORD_HASH,
     SESSION_SECRET: secret("sessions"), AUTH_RATE_LIMIT_SECRET: secret("limits"),

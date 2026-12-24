@@ -29,11 +29,19 @@ function reserve(actor: string) {
   return bucket;
 }
 
-type Routing =
-  | { route: "openai"; plan: AssistantPlan }
+type Routing<T> =
+  | { route: "openai"; plan: T }
   | { route: Exclude<AssistantAnswer["route"], "openai" | undefined> };
 
-export async function routeQuestion(question: string, actor: string): Promise<Routing> {
+export async function routeQuestion(question: string, actor: string): Promise<Routing<AssistantPlan>> {
+  return withAssistantModel(question, actor, classifyQuestion);
+}
+
+export async function withAssistantModel<T>(
+  question: string,
+  actor: string,
+  request: (key: string, masked: string) => Promise<T>
+): Promise<Routing<T>> {
   if (
     containsCredential(question) ||
     /@|https?:|www\.|sk-|токен|парол|ключ|секрет|паспорт|телефон|фамили|адрес|номер карты|[a-z0-9_-]{18}/i.test(
@@ -47,8 +55,8 @@ export async function routeQuestion(question: string, actor: string): Promise<Ro
   const bucket = reserve(actor);
   if (!bucket) return { route: "busy" };
   try {
-    const masked = question.replace(/[«"][^»"]+[»"]/g, "«ингредиент»").replace(/\d[\d\s.,]*/g, "<число> ");
-    return { route: "openai", plan: await classifyQuestion(key, masked) };
+    const masked = question.replace(/[«"][^»"]+[»"]/g, "«название»").replace(/\d+(?:[.,]\d+)?/g, "<число>");
+    return { route: "openai", plan: await request(key, masked) };
   } catch {
     // Provider errors, refusals and malformed output never become part of an answer or log.
     return { route: "offline" };

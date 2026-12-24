@@ -6,6 +6,7 @@ import { getAnalyticsScope } from "@/lib/analytics/permissions";
 import { answerOwner, assistantIngredients } from "@/lib/analytics/owner-briefing";
 import { getDateKey } from "@/lib/analytics/periods";
 import { containsCredential, interpretQuestion, type AssistantAnswer } from "@/lib/analytics/advisor";
+import { answerDialog, type DialogReply } from "@/lib/analytics/assistant-dialog";
 import { routeQuestion } from "@/lib/analytics/assistant-openai";
 
 const ingredient = z.string().regex(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
@@ -80,5 +81,33 @@ export async function askOwnerAssistant(request: unknown, day: string): Promise<
       title: "Не удалось получить данные",
       body: "Обновите страницу или повторите расчёт через минуту."
     };
+  }
+}
+
+const context = z.string().max(8192).nullable();
+const dialogInput = z.union([
+  z.strictObject({ question: z.string().trim().min(1).max(900), useAI: z.boolean(), context }),
+  z.strictObject({ calculation, context })
+]);
+
+export async function askAssistantDialog(input: unknown, day: string): Promise<DialogReply> {
+  const fail = (title: string, body: string): DialogReply => ({ answer: { title, body }, context: null });
+  const parsed = dialogInput.safeParse(input);
+  if (!parsed.success)
+    return fail("Проверьте вопрос", "Введите вопрос длиной до 900 символов или начните новый диалог.");
+  if ("question" in parsed.data && containsCredential(parsed.data.question))
+    return fail("Секретные данные", "Введите вопрос без ключей и паролей.");
+  const now = new Date();
+  if (day !== getDateKey(now))
+    return fail("Начался новый день", "Обновите страницу, чтобы использовать текущие даты.");
+  try {
+    await assertTrustedRequestOrigin();
+    const scope = await getAnalyticsScope();
+    if (!["owner", "admin"].includes(scope.role) || scope.locationIds !== null)
+      return fail("Нет доступа", "Расчёты по всей сети доступны владельцу и администратору.");
+    return await answerDialog(scope, parsed.data, now);
+  } catch {
+    console.warn("analytics.assistant.dialog_unavailable");
+    return fail("Не удалось получить данные", "Повторите вопрос через минуту.");
   }
 }

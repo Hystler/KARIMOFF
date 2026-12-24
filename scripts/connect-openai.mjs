@@ -2,7 +2,7 @@ import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
-import { classifyQuestion } from "../src/lib/analytics/assistant-router.ts";
+import { assistantModel, classifyQuestion } from "../src/lib/analytics/assistant-router.ts";
 
 async function connect() {
   let key = "";
@@ -20,7 +20,7 @@ async function connect() {
     const reason = {
       openai_http_401: "OpenAI отклонил ключ. Проверьте его и повторите попытку.",
       openai_http_403: "Нет доступа к API. Проверьте права ключа.",
-      openai_http_404: "Проверьте доступ проекта к gpt-5.4-mini.",
+      openai_http_404: "Проверьте доступ проекта к модели " + assistantModel + ".",
       openai_http_429: "Проверьте баланс и лимиты проекта OpenAI."
     }[error.message];
     console.error(

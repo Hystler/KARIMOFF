@@ -9,6 +9,10 @@ export type AssistantRequest =
   | { kind: "stock"; horizon: number; ingredient: string };
 export type AssistantKind = AssistantRequest["kind"];
 export type AssistantAnswer = {
+  parts?: AssistantAnswer[];
+  followUps?: string[];
+  model?: string;
+  focusKey?: string;
   kind?: AssistantKind;
   route?: "openai" | "offline" | "busy" | "private";
   suggestion?: AssistantKind;

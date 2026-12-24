@@ -6,15 +6,14 @@ import {
   ArrowRight,
   ArrowUpRight,
   LoaderCircle,
-  X,
+  Plus,
   ChartNoAxesCombined,
   SlidersHorizontal,
   MessageCircle
 } from "lucide-react";
-import { askOwnerAssistant } from "@/app/admin/assistant/actions";
+import { askAssistantDialog } from "@/app/admin/assistant/actions";
 import {
   containsCredential,
-  interpretQuestion,
   type AssistantAnswer,
   type AssistantKind,
   type AssistantRequest
@@ -51,13 +50,89 @@ const routes = {
   offline: "OpenAI недоступен. Вопрос обработан локально."
 };
 
+type Turn = { id: number; question: string; answer?: AssistantAnswer };
+
+function modelLabel(id: string) {
+  return id
+    .replace(/^gpt-/, "GPT‑")
+    .replaceAll("-", " ")
+    .replace(/terra|sol/, (name) => name[0].toUpperCase() + name.slice(1));
+}
+
+function Answer({ answer }: { answer: AssistantAnswer }) {
+  return (
+    <div className={a.answer}>
+      {(answer.kind || answer.route || answer.model) && (
+        <div className={s.meta}>
+          {answer.kind && <strong className={a.status}>{labels[answer.kind]} · ACORE</strong>}
+          {answer.route && <span>{routes[answer.route]}</span>}
+          {answer.model && <span>{modelLabel(answer.model)}</span>}
+        </div>
+      )}
+      {answer.title && <h3>{answer.title}</h3>}
+      {answer.body && <p>{answer.body}</p>}
+      {!!answer.rows?.length && (
+        <dl className={s.ledger}>
+          {answer.rows.map((r, i) => (
+            <div key={i}>
+              <dt>{r.label}</dt>
+              <dd>{r.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {answer.observations && (
+        <details className={a.details}>
+          <summary>Показать выручку за 12 дней</summary>
+          <dl className={s.ledger}>
+            {answer.observations.map((row) => (
+              <div key={row.day}>
+                <dt>
+                  {row.day}
+                  {row.exceeded ? " · выше порога" : ""}
+                </dt>
+                <dd className={row.exceeded ? a.status : undefined}>{formatRub(row.revenue, 2)}</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+      )}
+      {answer.note && <p className={s.note}>{answer.note}</p>}
+      {!!answer.links?.length && (
+        <div className={s.actions}>
+          <span className={s.muted}>Источники</span>
+          {answer.links.map((link) => (
+            <Link
+              className={s.link}
+              prefetch={false}
+              href={link.href}
+              key={link.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Открыть отчёт в новой вкладке"
+            >
+              <span>{link.label}</span>
+              <ArrowUpRight size={15} />
+            </Link>
+          ))}
+        </div>
+      )}
+      {answer.parts?.map((part, index) => (
+        <Answer key={index} answer={part} />
+      ))}
+    </div>
+  );
+}
+
 export function OwnerAssistant({ data, model }: { data: Briefing; model: string | null }) {
   const configured = Boolean(model);
   const { yesterday, weekAgo, booking, goal, forecast } = data;
   const [value, setValue] = useState("");
-  const [turn, setTurn] = useState<{ question: string; answer?: AssistantAnswer } | null>(null);
+  const [history, setHistory] = useState<Turn[]>([]);
+  const [context, setContext] = useState<string | null>(null);
+  const turn = history.at(-1);
   const [pending, start] = useTransition();
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
   const example =
     data.ingredients.find((i) => i.name.toLowerCase().includes("фарш говяж")) ?? data.ingredients.at(0);
   const [useAI, setUseAI] = useState(configured);
@@ -68,12 +143,19 @@ export function OwnerAssistant({ data, model }: { data: Briefing; model: string 
   const [amount, setAmount] = useState("15");
   const [priceChange, setPriceChange] = useState("7");
   const ingredient = data.ingredients.find((i) => i.id === ingredientId);
-  const panel = useRef<HTMLElement>(null);
   const reply = useRef<HTMLElement>(null);
+  const composer = useRef<HTMLFormElement>(null);
   useEffect(() => {
-    if (!turn?.answer || !reply.current) return;
-    const top = reply.current.getBoundingClientRect().top;
-    if (top + 220 > window.innerHeight || top < 0) reply.current.scrollIntoView({ block: "start" });
+    if (!turn || !reply.current) return;
+    const { top } = reply.current.getBoundingClientRect();
+    const bottom = composer.current?.getBoundingClientRect().bottom ?? window.innerHeight;
+    if (top < 76 || bottom > window.innerHeight) reply.current.scrollIntoView({ block: "start" });
+    if (
+      turn.answer &&
+      (document.activeElement === document.body || document.activeElement === input.current)
+    ) {
+      input.current?.focus({ preventScroll: true });
+    }
   }, [turn]);
   const suggestions: Partial<Record<AssistantKind, string>> = {
     margin: "На какой позиции мы зарабатываем больше всего маржи?",
@@ -88,58 +170,60 @@ export function OwnerAssistant({ data, model }: { data: Briefing; model: string 
     hall: "Сколько гостей придёт сегодня?",
     yesterday: "Какая выручка была вчера?"
   };
-  const followUp = turn?.answer?.suggestion && suggestions[turn.answer.suggestion];
+  const suggestion = turn?.answer?.suggestion && suggestions[turn.answer.suggestion];
+  const followUps = new Set(turn?.answer?.followUps);
+  if (suggestion) followUps.add(suggestion);
+  if (turn) followUps.delete(turn.question);
 
   function ask(raw: string, calculation?: AssistantRequest, withAI = false) {
     const question = raw.trim();
     if (pending || !question) return;
-    if (containsCredential(question)) {
-      setValue("");
-      setTurn({
-        question: "Вопрос не отправлен",
-        answer: {
-          title: "Похоже, в сообщении есть ключ или пароль",
-          body: "Удалите секретные данные и введите вопрос заново."
-        }
-      });
-      return;
-    }
-    const next = calculation
-      ? { query: calculation }
-      : withAI
-        ? { query: { kind: "question", question } }
-        : interpretQuestion(question, data.ingredients, data.today);
-    if ("help" in next) {
-      setTurn({ question, answer: { title: "Давайте уточним вопрос", body: next.help } });
-      setValue(question);
-      input.current?.focus();
-      return;
-    }
-    setTurn({ question });
+    const id = (turn?.id ?? 0) + 1;
+    const previous = history.slice(-11);
     setValue("");
+    if (containsCredential(question)) {
+      setHistory([
+        ...previous,
+        {
+          id,
+          question: "Вопрос не отправлен",
+          answer: {
+            title: "Похоже, в сообщении есть ключ или пароль",
+            body: "Удалите секретные данные и введите вопрос заново."
+          }
+        }
+      ]);
+      return;
+    }
+    const request = calculation ? { calculation, context } : { question, useAI: withAI, context };
+    setHistory([...previous, { id, question }]);
     start(async () => {
       try {
-        const answer = await askOwnerAssistant(next.query, data.today);
-        setTurn({ question, answer });
-        if (withAI && !answer.kind) setValue(question);
+        const result = await askAssistantDialog(request, data.today);
+        setHistory([...previous, { id, question, answer: result.answer }]);
+        setContext(result.context ?? context);
       } catch {
-        setTurn({
-          question,
-          answer: {
-            title: "Не получилось загрузить ответ",
-            body: "Проверьте подключение и повторите вопрос."
+        setHistory([
+          ...previous,
+          {
+            id,
+            question,
+            answer: {
+              title: "Не получилось загрузить ответ",
+              body: "Проверьте подключение и повторите вопрос."
+            }
           }
-        });
-        setValue(question);
+        ]);
+        if (!calculation) setValue(question);
       }
     });
   }
-  function quick(question: string) {
+
+  function quick(question: string, withAI = false) {
     setMode("query");
-    ask(question);
-    if (panel.current && panel.current.getBoundingClientRect().top < 55)
-      panel.current.scrollIntoView({ block: "start" });
+    ask(question, undefined, withAI);
   }
+
   return (
     <div className={s.stack}>
       <dl className={s.summary}>
@@ -169,21 +253,24 @@ export function OwnerAssistant({ data, model }: { data: Briefing; model: string 
         />
       </dl>
       <div className={a.workspace}>
-        <section ref={panel} className={s.panel}>
+        <section className={s.panel}>
           <div className={s.line}>
             <h2>Что хотите проверить?</h2>
-            {configured && mode === "query" ? (
-              <label className={a.toggle}>
-                <input
-                  type="checkbox"
-                  checked={useAI}
-                  disabled={pending}
-                  onChange={(e) => setUseAI(e.target.checked)}
-                />
-                OpenAI · {model?.replace("gpt-", "GPT‑").replace("-mini", " mini")}
-              </label>
-            ) : (
-              <span className={a.status}>Расчёты ACORE</span>
+            {history.length > 0 && (
+              <button
+                type="button"
+                className={a.reset}
+                disabled={pending}
+                onClick={() => {
+                  setHistory([]);
+                  setContext(null);
+                  setValue("");
+                  setMode("query");
+                  input.current?.focus();
+                }}
+              >
+                <Plus size={16} /> Новый диалог
+              </button>
             )}
           </div>
           <div className={a.modes} role="group" aria-label="Режим помощника">
@@ -193,64 +280,14 @@ export function OwnerAssistant({ data, model }: { data: Briefing; model: string 
                 type="button"
                 aria-pressed={mode === id}
                 disabled={pending}
-                onClick={() => {
-                  setMode(id);
-                  setTurn(null);
-                }}
+                onClick={() => setMode(id)}
               >
                 <Icon size={16} />
                 {label}
               </button>
             ))}
           </div>
-          {mode === "query" ? (
-            <>
-              <form
-                className={a.form}
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  ask(value, undefined, useAI);
-                }}
-              >
-                <input
-                  type="text"
-                  ref={input}
-                  aria-label="Вопрос помощнику"
-                  maxLength={240}
-                  placeholder="Например, что если фарш подорожает на 15%?"
-                  value={value}
-                  autoComplete="off"
-                  disabled={pending}
-                  onChange={(e) => setValue(e.target.value)}
-                />
-                <button
-                  type="submit"
-                  disabled={pending || !value.trim()}
-                  className={s.action}
-                  aria-label="Задать вопрос"
-                >
-                  Спросить <ArrowRight size={17} />
-                </button>
-              </form>
-              {useAI ? (
-                <p className={s.muted}>
-                  OpenAI получает текст вопроса со скрытыми числами. Не вводите личные данные. Быстрые вопросы
-                  и все расчёты выполняются в ACORE.
-                </p>
-              ) : (
-                <p className={s.muted}>Вопрос распознаётся локально. Помощник только читает данные ACORE.</p>
-              )}
-              {!configured && (
-                <details className={a.details}>
-                  <summary>Как подключить OpenAI</summary>
-                  <p>
-                    На этом Mac откройте «Подключить OpenAI.command» в папке проекта, введите ключ в терминале
-                    и обновите страницу. Не вставляйте ключ в вопрос.
-                  </p>
-                </details>
-              )}
-            </>
-          ) : mode === "probability" ? (
+          {mode === "query" ? null : mode === "probability" ? (
             <form
               className={s.flow}
               onSubmit={(e) => {
@@ -269,10 +306,7 @@ export function OwnerAssistant({ data, model }: { data: Briefing; model: string 
                   <span>С чем сравнить выручку завтра</span>
                   <select
                     value={custom ? "amount" : "previous"}
-                    onChange={(e) => {
-                      setCustom(e.target.value === "amount");
-                      setTurn(null);
-                    }}
+                    onChange={(e) => setCustom(e.target.value === "amount")}
                   >
                     <option value="previous">Тот же день неделю назад</option>
                     <option value="amount">Свой порог</option>
@@ -289,10 +323,7 @@ export function OwnerAssistant({ data, model }: { data: Briefing; model: string 
                       required
                       inputMode="decimal"
                       value={threshold}
-                      onChange={(e) => {
-                        setThreshold(e.target.value);
-                        setTurn(null);
-                      }}
+                      onChange={(e) => setThreshold(e.target.value)}
                     />
                   </label>
                 )}
@@ -323,13 +354,7 @@ export function OwnerAssistant({ data, model }: { data: Briefing; model: string 
               <fieldset disabled={pending} className={s.fields}>
                 <label className={s.field}>
                   <span>Какую цену меняем</span>
-                  <select
-                    value={ingredientId}
-                    onChange={(e) => {
-                      setIngredientId(e.target.value);
-                      setTurn(null);
-                    }}
-                  >
+                  <select value={ingredientId} onChange={(e) => setIngredientId(e.target.value)}>
                     <option value="">Всё меню · цены продажи</option>
                     <optgroup label="Закупочная цена ингредиента">
                       {data.ingredients.map((i) => (
@@ -349,10 +374,7 @@ export function OwnerAssistant({ data, model }: { data: Briefing; model: string 
                     max={ingredient ? 500 : 60}
                     required
                     value={ingredient ? amount : priceChange}
-                    onChange={(e) => {
-                      (ingredient ? setAmount : setPriceChange)(e.target.value);
-                      setTurn(null);
-                    }}
+                    onChange={(e) => (ingredient ? setAmount : setPriceChange)(e.target.value)}
                   />
                 </label>
               </fieldset>
@@ -371,88 +393,112 @@ export function OwnerAssistant({ data, model }: { data: Briefing; model: string 
               </button>
             </form>
           )}
-          <div aria-live="polite" aria-busy={pending}>
-            {turn && (
-              <article ref={reply} className={a.reply}>
-                <div className={s.line}>
-                  <p className={s.muted}>{turn.question}</p>
-                  <button
-                    type="button"
-                    disabled={pending}
-                    aria-label="Закрыть ответ"
-                    className={s.pill}
-                    onClick={() => {
-                      setTurn(null);
-                      setValue("");
-                      input.current?.focus();
-                    }}
-                  >
-                    <X size={16} />
-                  </button>
+          {!!history.length && (
+            <div aria-live="polite" aria-busy={pending} className={a.history}>
+              {history.map((item) => (
+                <article key={item.id} ref={item === turn ? reply : null} className={a.reply}>
+                  <p className={a.question}>{item.question}</p>
+                  {item.answer ? (
+                    <Answer answer={item.answer} />
+                  ) : (
+                    <p className={s.meta}>
+                      <LoaderCircle size={15} className="motion-safe:animate-spin" />
+                      Считаю по вашим данным…
+                    </p>
+                  )}
+                </article>
+              ))}
+            </div>
+          )}
+          {(mode === "query" || turn) && (
+            <div className={a.composer}>
+              {followUps.size > 0 && (
+                <div className={s.actions} role="group" aria-label="Уточнения">
+                  {Array.from(followUps).map((question) => (
+                    <button
+                      key={question}
+                      type="button"
+                      disabled={pending}
+                      className={s.pill}
+                      onClick={() => quick(question, useAI)}
+                    >
+                      {question}
+                      <ArrowRight size={15} />
+                    </button>
+                  ))}
                 </div>
-                {turn.answer ? (
-                  <>
-                    <div className={s.meta}>
-                      {turn.answer.kind && (
-                        <strong className={a.status}>{labels[turn.answer.kind]} · ACORE</strong>
-                      )}
-                      {turn.answer.route && <span>{routes[turn.answer.route]}</span>}
-                    </div>
-                    <h2>{turn.answer.title}</h2>
-                    <p>{turn.answer.body}</p>
-                    {!!turn.answer.rows?.length && (
-                      <dl className={s.ledger}>
-                        {turn.answer.rows.map((r, i) => (
-                          <div key={i}>
-                            <dt>{r.label}</dt>
-                            <dd>{r.value}</dd>
-                          </div>
-                        ))}
-                      </dl>
-                    )}
-                    {turn.answer.observations && (
-                      <details className={a.details}>
-                        <summary>Показать выручку за 12 дней</summary>
-                        <dl className={s.ledger}>
-                          {turn.answer.observations.map((row) => (
-                            <div key={row.day}>
-                              <dt>
-                                {row.day}
-                                {row.exceeded ? " · выше порога" : ""}
-                              </dt>
-                              <dd className={row.exceeded ? a.status : undefined}>
-                                {formatRub(row.revenue, 2)}
-                              </dd>
-                            </div>
-                          ))}
-                        </dl>
-                      </details>
-                    )}
-                    {turn.answer.note && <p className={s.note}>{turn.answer.note}</p>}
-                    <div className={s.actions}>
-                      {turn.answer.links?.map((l) => (
-                        <Link className={s.link} prefetch={false} href={l.href} key={l.href}>
-                          {l.label}
-                          <ArrowUpRight size={15} />
-                        </Link>
-                      ))}
-                    </div>
-                    {followUp && (
-                      <button type="button" className={s.pill} onClick={() => quick(followUp)}>
-                        {followUp}
-                        <ArrowUpRight size={15} />
-                      </button>
-                    )}
-                  </>
+              )}
+              <form
+                ref={composer}
+                className={a.form}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  quick(value, useAI);
+                }}
+              >
+                <textarea
+                  ref={input}
+                  aria-label="Вопрос помощнику"
+                  maxLength={900}
+                  rows={2}
+                  enterKeyHint="send"
+                  placeholder={
+                    turn
+                      ? "Уточните ответ или задайте новый вопрос"
+                      : "У какого блюда самая большая маржа? А в процентах?"
+                  }
+                  value={value}
+                  autoComplete="off"
+                  readOnly={pending}
+                  onChange={(e) => setValue(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                      e.preventDefault();
+                      e.currentTarget.form?.requestSubmit();
+                    }
+                  }}
+                />
+                <button
+                  type="submit"
+                  disabled={pending || !value.trim()}
+                  className={s.action}
+                  aria-label="Задать вопрос"
+                >
+                  Спросить <ArrowRight size={17} />
+                </button>
+              </form>
+              <div className={s.line}>
+                <span className={a.keys}>Enter — отправить · Shift + Enter — новая строка</span>
+                {model ? (
+                  <label className={a.toggle}>
+                    <input
+                      type="checkbox"
+                      checked={useAI}
+                      disabled={pending}
+                      onChange={(e) => setUseAI(e.target.checked)}
+                    />
+                    OpenAI · {modelLabel(model)}
+                  </label>
                 ) : (
-                  <p className={s.meta}>
-                    <LoaderCircle size={15} className="motion-safe:animate-spin" />
-                    Считаю по вашим данным…
-                  </p>
+                  <span className={a.status}>Расчёты ACORE</span>
                 )}
-              </article>
-            )}
-          </div>
+              </div>
+              <p className={s.muted}>
+                {useAI && configured
+                  ? "В OpenAI передаются текст вопроса со скрытыми числами и названия показателей. Не вводите личные данные. Расчёты выполняет ACORE."
+                  : "ACORE разбирает вопросы и выполняет расчёты на своём сервере."}
+              </p>
+              {!configured && (
+                <details className={a.details}>
+                  <summary>Как подключить OpenAI</summary>
+                  <p>
+                    На этом Mac откройте «Подключить OpenAI.command» в папке проекта, введите ключ в терминале
+                    и обновите страницу. Не вставляйте ключ в вопрос.
+                  </p>
+                </details>
+              )}
+            </div>
+          )}
         </section>
         <section aria-label="Примеры вопросов" className={a.examples}>
           <h2>Быстрые вопросы</h2>

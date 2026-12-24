@@ -69,6 +69,7 @@ export function marginAnswer(rows: MenuRow[], focus: Metric, period: string): As
   const coverage =
     first.count < sold.length ? ` Сопоставимых позиций — ${first.count} из ${sold.length}.` : "";
   return {
+    focusKey: first.winners.length === 1 ? top.key : undefined,
     title: `${first.names} — ${first.estimated ? "≈ " : ""}${first.amount}`,
     body: `${titles[focus]} · ${period} · все точки. ${details}${coverage}`,
     rows: results.map(({ metric, names, estimated, amount }) => ({

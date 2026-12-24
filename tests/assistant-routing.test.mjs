@@ -168,11 +168,17 @@ test("sensitive text, missing keys and local limits do not call the provider", a
 function loadAction(scope, intent) {
   const calls = [],
     remote = [];
-  const { askOwnerAssistant } = loadTypeScript("src/app/admin/assistant/actions.ts", {
+  const { askOwnerAssistant, askAssistantDialog } = loadTypeScript("src/app/admin/assistant/actions.ts", {
     zod: { z },
     "@/lib/security/csrf": { assertTrustedRequestOrigin: async () => {} },
     "@/lib/analytics/permissions": { getAnalyticsScope: async () => scope },
     "@/lib/analytics/advisor": advisor,
+    "@/lib/analytics/assistant-dialog": {
+      answerDialog: async (_scope, request) => {
+        calls.push(request);
+        return { answer: { title: "ACORE", body: "Test" }, context: null };
+      }
+    },
     "@/lib/analytics/periods": { getDateKey: () => day },
     "@/lib/analytics/owner-briefing": {
       assistantIngredients: async () => catalog,
@@ -188,7 +194,12 @@ function loadAction(scope, intent) {
       }
     }
   });
-  return { ask: (input, when = day) => askOwnerAssistant(input, when), calls, remote };
+  return {
+    ask: (input, when = day) => askOwnerAssistant(input, when),
+    dialog: (input, when = day) => askAssistantDialog(input, when),
+    calls,
+    remote
+  };
 }
 
 test("access, stale dates and request validation precede any external call", async () => {
@@ -257,4 +268,22 @@ test("an owner can ask for menu margin in natural language with and without the 
   await ask({ ...expected, days: 0 });
   await ask({ ...expected, metric: "revenue" });
   assert.equal(calls.length, 1);
+});
+
+
+test("dialog rejects restricted roles, stale pages, secrets and untrusted parameters before planning", async () => {
+  const input = { question: "А в процентах?", context: null, useAI: true };
+  const limited = loadAction({ ...owner, locationIds: ["loc"] });
+  assert.equal((await limited.dialog(input)).answer.title, "Нет доступа");
+  assert.deepEqual(limited.calls, []);
+  const { dialog, calls } = loadAction(owner);
+  await dialog(input, "2000-01-01");
+  await dialog({ ...input, question: "sk-example-invalid-token" });
+  await dialog({ ...input, question: "x".repeat(901) });
+  await dialog({ ...input, context: "0".repeat(8193) });
+  await dialog({ ...input, sql: "test" });
+  await dialog({ calculation: { kind: "price", percent: 900 }, context: null });
+  assert.deepEqual(calls, []);
+  await dialog(input);
+  assert.deepEqual(calls, [input]);
 });

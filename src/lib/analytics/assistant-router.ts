@@ -1,7 +1,10 @@
 import { z } from "zod";
 import type { AssistantRequest } from "./advisor";
 
-export const assistantModel = "gpt-5.4-mini";
+const supportedModels = ["gpt-5.4-nano", "gpt-5.4-mini", "gpt-6.1-terra", "gpt-6.2-sol"];
+const configured = process.env.ACORE_ASSISTANT_MODEL;
+export const assistantModel =
+  configured && supportedModels.includes(configured) ? configured : "gpt-6.1-terra";
 
 const intents = [
   "profit",
@@ -28,7 +31,7 @@ const response = z.object({
         type: z.literal("message"),
         role: z.literal("assistant"),
         status: z.literal("completed"),
-        content: z.tuple([z.object({ type: z.literal("output_text"), text: z.string().max(256) })])
+        content: z.tuple([z.object({ type: z.literal("output_text"), text: z.string().max(12000) })])
       })
     ])
   )
@@ -52,42 +55,46 @@ clarify — неподдерживаемые показатели, период�
 
 export type AssistantPlan = z.infer<typeof plan>;
 
-// The only output that crosses the provider boundary is a pair of known identifiers.
-// Both the application and the local setup probe use this exact request and decoder.
-export async function classifyQuestion(key: string, maskedQuestion: string): Promise<AssistantPlan> {
+// Responses are untrusted until decoded by the specific allowlisted schema.
+export async function requestStructured(
+  key: string,
+  instructions: string,
+  input: string,
+  schema: object,
+  maxTokens: number
+): Promise<unknown> {
   const result = await fetch("https://api.openai.com/v1/responses", {
     method: "POST",
     cache: "no-store",
     redirect: "error",
-    signal: AbortSignal.timeout(10_000),
+    signal: AbortSignal.timeout(18_000),
     headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
     body: JSON.stringify({
       model: assistantModel,
       store: false,
-      max_output_tokens: 128,
+      max_output_tokens: maxTokens,
+      reasoning: { effort: assistantModel === "gpt-6.2-sol" ? "low" : "none" },
       instructions,
-      input: maskedQuestion,
-      text: {
-        format: {
-          type: "json_schema",
-          name: "acore_analysis",
-          strict: true,
-          schema: {
-            type: "object",
-            properties: {
-              intent: { type: "string", enum: intents },
-              next: { type: "string", enum: intents }
-            },
-            required: ["intent", "next"],
-            additionalProperties: false
-          }
-        }
-      }
+      input,
+      text: { format: { type: "json_schema", name: "acore_analysis", strict: true, schema } }
     })
   });
   if (!result.ok) throw new Error("openai_http_" + result.status);
   const envelope = response.parse(await result.json());
   const messages = envelope.output.filter((item) => item.type === "message");
   if (messages.length !== 1) throw new Error("openai_missing_message");
-  return plan.parse(JSON.parse(messages[0].content[0].text));
+  return JSON.parse(messages[0].content[0].text);
+}
+
+export async function classifyQuestion(key: string, maskedQuestion: string): Promise<AssistantPlan> {
+  const schema = {
+    type: "object",
+    properties: {
+      intent: { type: "string", enum: intents },
+      next: { type: "string", enum: intents }
+    },
+    required: ["intent", "next"],
+    additionalProperties: false
+  };
+  return plan.parse(await requestStructured(key, instructions, maskedQuestion, schema, 512));
 }
