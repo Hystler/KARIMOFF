@@ -9,7 +9,7 @@ const ingredient = "8203aef1-21a9-445d-a15f-e0193035dd0b";
 const ingredients = [{ id: ingredient, name: "Фарш говяжий" }];
 const lossQuestion = "Если говяжий фарш подорожает на 10%, то какие позиции будут продаваться в минус?";
 
-function dialog(plans = null) {
+function dialog(plans = null, directory = ingredients, lookups = []) {
   const calls = [];
   const scenarios = [];
   const { answerDialog } = loadTypeScript("src/lib/analytics/assistant-dialog.ts", {
@@ -17,7 +17,7 @@ function dialog(plans = null) {
     zod: { z },
     "@/lib/format": loadTypeScript("src/lib/format.ts"),
     "@/lib/reservations/model": {},
-    "@/lib/postgres/server": { getPostgresSql: () => () => ingredients },
+    "@/lib/postgres/server": { getPostgresSql: () => () => directory },
     "./assistant-ingredient": {
       ingredientScenario: async (_, id, percent, mode) => {
         scenarios.push([id, percent, mode]);
@@ -63,7 +63,7 @@ function dialog(plans = null) {
       requestStructured: async (_key, _guide, payload) => {
         const steps = plans[calls.length];
         calls.push(JSON.parse(payload));
-        return { steps };
+        return { steps, lookups };
       }
     }
   });
@@ -129,8 +129,11 @@ test("поддерживает вопрос об убытке до и после
     assert.deepEqual(scenarios.at(-1), [ingredient, 10, "loss"], question);
   }
   assert.equal(scenarios.length, 6);
+  const missing = await ask("Если свиной фарш подорожает на 10%, что уйдет в минус?");
+  assert.equal(missing.answer.title, "Нужно уточнение по ингредиенту");
+  assert.deepEqual(missing.answer.followUps, []);
+  assert.equal(JSON.parse(missing.context).pending.task.percent, 10);
   for (const question of [
-    "Если свиной фарш подорожает на 10%, что уйдет в минус?",
     "Если говяжий фарш подорожает на -10%, что уйдёт в минус?",
     "Что если фарш подорожает на 10%, а мука на 5%?",
     "Что если фарш не подорожает на 10%?"
@@ -189,4 +192,86 @@ test("Terra выбирает отчёт или сценарий, ACORE связ�
   ]);
   assert.deepEqual(calls[1].previous, ["scenario:loss:up"]);
   assert.doesNotMatch(JSON.stringify(calls), /\d|Фарш говяжий/);
+});
+
+const poultry = [
+  { id: "8203aef1-21a9-445d-a15f-e0193035dd0c", name: "Куриное филе" },
+  { id: "8203aef1-21a9-445d-a15f-e0193035dd0d", name: "Яйцо куриное С1" },
+  { id: "8203aef1-21a9-445d-a15f-e0193035dd0e", name: "Филе лосося" }
+];
+const userQuestion = "Какие позиции бцдт давать минус при подорожании курицы нак 15%";
+const chickenLoss = { scenario: "loss", entity: "курицы", parameter: "VALUE_A", direction: "up" };
+test("слово «курицы» выбирает мясо, при этом условие убыточности и процент сохраняются", async () => {
+  for (const isOnline of [true, false]) {
+    const { ask, calls, scenarios } = dialog(
+      isOnline ? [[chickenLoss], [{ ...chickenLoss, entity: "previous", direction: "same" }]] : null,
+      poultry
+    );
+    const first = await ask(userQuestion);
+    assert.equal(first.answer.title, "Сценарий");
+    await ask("А на 20%?", first.context);
+    assert.deepEqual(scenarios, [
+      [poultry[0].id, 15, "loss"],
+      [poultry[0].id, 20, "loss"]
+    ]);
+    assert.doesNotMatch(JSON.stringify(calls), /Куриное филе|Яйцо|лосося|15|20/);
+  }
+});
+test("две части курицы дают выбор, подробность можно дописать или выбрать по порядку без запроса к модели", async () => {
+  const thigh = { id: "8203aef1-21a9-445d-a15f-e0193035dd0f", name: "Бедро куриное" };
+  const directory = [...poultry, thigh];
+  const { ask, calls, scenarios } = dialog([[chickenLoss]], directory, [
+    { mention: "курицы", terms: ["Куриное филе"] }
+  ]);
+  const first = await ask(userQuestion);
+  assert.deepEqual(first.answer.followUps, ["Куриное филе", "Бедро куриное"]);
+  assert.match(first.answer.body, /\+15%/);
+  assert.deepEqual(scenarios, []);
+  for (const choice of ["Филе", "второе", "Бедро куриное"]) {
+    const next = await ask(choice, first.context);
+    assert.equal(next.answer.title, "Сценарий");
+    assert.equal(JSON.parse(next.context).pending, undefined);
+  }
+  assert.deepEqual(
+    scenarios.map((r) => r[0]),
+    [poultry[0].id, thigh.id, thigh.id]
+  );
+  assert.ok(scenarios.every(([, percent, mode]) => percent === 15 && mode === "loss"));
+  directory.pop();
+  await ask("2", first.context);
+  assert.equal(scenarios.length, 3);
+  assert.equal(calls.length, 1);
+});
+test("только подсказка модели требует подтверждения реальной позиции, неопределённый запрос сохраняет условия", async () => {
+  const { ask, scenarios } = dialog([[{ ...chickenLoss, entity: "птицы" }]], poultry, [
+    { mention: "птицы", terms: ["Куриное филе", "Неизвестное название"] }
+  ]);
+  const result = await ask(userQuestion.replace("курицы", "птицы"));
+  assert.deepEqual(result.answer.followUps, ["Куриное филе"]);
+  assert.deepEqual(scenarios, []);
+  await ask("да", result.context);
+  assert.deepEqual(scenarios, [[poultry[0].id, 15, "loss"]]);
+  const absent = dialog([[{ ...chickenLoss, entity: "дичи" }]], poultry);
+  const unknown = await absent.ask(userQuestion.replace("курицы", "дичи"));
+  assert.deepEqual(unknown.answer.followUps, []);
+  await absent.ask("Куриное филе", unknown.context);
+  assert.deepEqual(absent.scenarios, [[poultry[0].id, 15, "loss"]]);
+});
+
+test("уточнение работает и при отключённой модели, и при ответе названием с процентом жирности", async () => {
+  const directory = ["Масло оливковое", "Масло для фритюра", "Масло сливочное 82,5%"].map((name, i) => ({
+    ...poultry[i],
+    name
+  }));
+  const { ask, scenarios } = dialog(null, directory);
+  const first = await ask("Какие позиции уйдут в минус при подорожании масла на 15%?");
+  assert.deepEqual(
+    first.answer.followUps,
+    directory.map((i) => i.name)
+  );
+  for (const name of ["Для фритюра", "Сливочное", "Масло сливочное 82,5%"]) await ask(name, first.context);
+  assert.deepEqual(
+    scenarios,
+    [1, 2, 2].map((i) => [directory[i].id, 15, "loss"])
+  );
 });

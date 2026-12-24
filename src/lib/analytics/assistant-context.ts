@@ -4,12 +4,38 @@ import { validWindow } from "./assistant-periods";
 import type { IngredientScenario } from "./advisor";
 import type { Reference } from "./assistant-calculations";
 
+const ingredientId = z.string().regex(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+const pendingIngredient = z.strictObject({
+  task: z.discriminatedUnion("kind", [
+    z.strictObject({
+      kind: z.literal("ingredient"),
+      percent: z
+        .number()
+        .min(-90)
+        .max(500)
+        .refine((n) => n !== 0),
+      mode: z.literal("loss").optional()
+    }),
+    z.strictObject({ kind: z.literal("stock"), horizon: z.number().int().min(1).max(7) }),
+    z.strictObject({
+      kind: z.literal("inventory"),
+      metric: z
+        .string()
+        .regex(/^inventory\.[a-zA-Z]+$/)
+        .max(80)
+    })
+  ]),
+  candidates: z.array(ingredientId).max(6)
+});
+export type PendingIngredient = z.infer<typeof pendingIngredient>;
+
 const state = z.strictObject({
+  pending: pendingIngredient.optional(),
   day: z.string().length(10),
   scenario: z
     .strictObject({
       kind: z.literal("ingredient"),
-      ingredient: z.string().regex(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/),
+      ingredient: ingredientId,
       percent: z.number().min(-90).max(500),
       mode: z.literal("loss").optional()
     })
@@ -52,7 +78,7 @@ const state = z.strictObject({
 });
 
 // Only store report references or explicit scenario inputs. Never trust a calculated value.
-type DialogContext = { refs: Reference[]; scenario?: IngredientScenario };
+type DialogContext = { refs: Reference[]; scenario?: IngredientScenario; pending?: PendingIngredient };
 export function readContext(token: string | null, day: string, catalog: Catalog): DialogContext {
   const empty: DialogContext = { refs: [] };
   if (!token) return empty;
@@ -73,15 +99,23 @@ export function readContext(token: string | null, day: string, catalog: Catalog)
           )) &&
         (ref.operation ? ref.base && readMeasure(catalog, ref.base) : ref.base === undefined)
     );
-    return { refs, scenario: context.scenario };
+    const pending = context.pending;
+    if (pending?.task.kind === "inventory" && !readMeasure(catalog, pending.task.metric)) return empty;
+    return { refs, scenario: context.scenario, pending };
   } catch {
     return empty;
   }
 }
-export function remember(day: string, refs: Reference[], scenario?: IngredientScenario) {
+export function remember(
+  day: string,
+  refs: Reference[],
+  scenario?: IngredientScenario,
+  pending?: PendingIngredient
+) {
   const kept = refs.slice(0, 8);
-  while (kept.length > 1 && JSON.stringify(kept).length > 7900) kept.pop();
-  return JSON.stringify({ day, refs: kept, scenario });
+  const encode = () => JSON.stringify({ day, refs: kept, scenario, pending });
+  while (kept.length > 1 && encode().length > 8192) kept.pop();
+  return encode();
 }
 
 export function conversationalText(text: string) {

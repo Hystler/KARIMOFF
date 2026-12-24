@@ -1,3 +1,5 @@
+import { matchIngredients } from "./assistant-match";
+import type { PendingIngredient } from "./assistant-context";
 import { addCalendarDays, addCalendarMonths } from "./periods";
 
 export type AssistantRequest =
@@ -11,6 +13,7 @@ export type AssistantKind = AssistantRequest["kind"];
 export type AssistantAnswer = {
   parts?: AssistantAnswer[];
   followUps?: string[];
+  choosingIngredient?: boolean;
   model?: string;
   focusKey?: string;
   kind?: AssistantKind;
@@ -24,15 +27,11 @@ export type AssistantAnswer = {
   links?: { label: string; href: string }[];
 };
 export type IngredientOption = { id: string; name: string };
-type Interpretation = { query: AssistantRequest } | { help: string };
+type Interpretation =
+  | { query: AssistantRequest }
+  | { help: string; choice?: { task: PendingIngredient["task"]; items: IngredientOption[] } };
 const clean = (s: string) => s.toLocaleLowerCase("ru").replaceAll("ё", "е").replaceAll("−", "-");
 const weekdays = ["воскресен", "понедельник", "вторник", "сред", "четверг", "пятниц", "суббот"];
-const stems = (value: string) =>
-  clean(value)
-    .match(/[а-яa-z0-9]+/g)
-    ?.filter((s) => !["без", "для", "или"].includes(s))
-    .map((s) => (s.length > 3 ? s.slice(0, Math.max(3, s.length - 2)) : s)) ?? [];
-
 export function purchaseHorizon(q: string, today: string) {
   const day = weekdays.findIndex((key) =>
     new RegExp("(?:^|\\s)" + key + "[а-я]{0,3}(?=\\s|$|[?!,.])", "u").test(clean(q))
@@ -52,49 +51,36 @@ export function comparisonMonths(today: string) {
   return { current, previous, count };
 }
 
-export function findIngredient(q: string, ingredients: IngredientOption[]): IngredientOption | { help: string } {
+// In local mode there is no planner to isolate the named ingredient.
+// Split at the same price and purchasing terms accepted by the local parser.
+export function findIngredient(q: string, ingredients: IngredientOption[]) {
   const quoted = Array.from(q.matchAll(/[«"]([^»"]+)[»"]/g), (m) => m[1]);
-  const tokens = q.match(/[а-яa-z0-9]+/g) ?? [];
-  const hits = ingredients
-    .map((item) => {
-      if (quoted.length) return { item, score: quoted.includes(clean(item.name)) ? 1 : 0 };
-      const words = stems(item.name);
-      // A common adjective alone ("говяжий") is not enough to identify a product.
-      const matched = words.filter((w) => w.length >= 3 && tokens.some((t) => t.startsWith(w)));
-      const noun = matched.some(
-        (w) =>
-          !/(?:ый|ий|ая|ое|ые|ой)$/.test(
-            clean(item.name)
-              .split(" ")
-              .find((t) => t.startsWith(w)) ?? ""
-          )
-      );
-      return { item, score: noun ? matched.length : 0 };
-    })
-    .filter((hit) => hit.score > 0)
-    .sort((a, b) => b.score - a.score);
-  if (!hits.length || quoted.length > 1)
-    return { help: "Укажите один ингредиент из справочника. Его точное название можно взять в кавычки «…»." };
-  if (hits[1]?.score === hits[0].score || (hits.length > 1 && /(?:^|\s)(?:и|или)(?:\s|$)/.test(q)))
-    return {
-      help:
-        "Уточните ингредиент. Подходят " +
-        hits
+  const phrases = quoted.length
+    ? quoted
+    : q
+        .replace(
+          /(?:^|\s)(?:подорож[а-я]*|подешев[а-я]*|повыш[а-я]*|увелич[а-я]*|выраст[а-я]*|сниж[а-я]*|рост[а-я]*|закуп[а-я]*|заказат[а-я]*|купить|потребуется|нужно|хватит|остат[а-я]*|ингредиент[а-я]*|сырь[а-я]*|цен[а-я]*|если|до|на|на[а-я]?(?= \d)|плюс|минус|завтра|сегодня|кг|грамм[а-я]*|сколько|скольких|нам|мне|у нас|надо|нужен|нужна|нужны|пожалуйста)(?=\s|[?!.,]|$)/g,
+          "|"
+        )
+        .split(/[|?!,%+\d.]+/)
+        .map((s) => s.trim())
+        .filter((s) => s.length >= 3);
+  const exact = quoted.length === 1 ? ingredients.filter((item) => clean(item.name) === quoted[0]) : [];
+  const options = exact.length
+    ? exact
+    : [...new Set(phrases.flatMap((phrase) => matchIngredients(phrase, ingredients)))];
+  if (options.length === 1 && quoted.length <= 1) return options[0];
+  return {
+    help: options.length
+      ? "Уточните ингредиент. Подходят " +
+        options
           .slice(0, 5)
-          .map((h) => h.item.name)
+          .map((o) => o.name)
           .join(", ") +
         "."
-    };
-  if (!quoted.length) {
-    const modifiers = tokens.filter((t) =>
-      /^(говяж|свин|курин|индюш|баран|рыбн|красн|бел[аы]|черн|зелен|теляч|чесноч|сырн)/.test(t)
-    );
-    if (modifiers.some((word) => !stems(hits[0].item.name).some((w) => word.startsWith(w))))
-      return {
-        help: "Не нашёл точного совпадения. Выберите ингредиент из списка или укажите его название в кавычках."
-      };
-  }
-  return hits[0].item;
+      : "Укажите ингредиент из справочника.",
+    options
+  };
 }
 
 function probabilityQuestion(q: string): Interpretation {
@@ -129,7 +115,7 @@ function probabilityQuestion(q: string): Interpretation {
 export type IngredientScenario = Extract<AssistantRequest, { kind: "ingredient" }>;
 
 const lossTerms =
-  /в минус(?:е|ах)?(?=[\s?!.:,]|$)|убыт(?:ок|к[а-я]*)|убыточн|отрицательн[а-я]* (?:марж|прибыл)|ниже себестоимости|себестоимость (?:будет )?(?:выше|больше) цены/;
+  /(?:в|давать|дают|даст) минус(?:е|ах)?(?=[\s?!.:,]|$)|убыт(?:ок|к[а-я]*)|убыточн|отрицательн[а-я]* (?:марж|прибыл)|ниже себестоимости|себестоимость (?:будет )?(?:выше|больше) цены/;
 
 export function ingredientFollowUp(question: string, previous: IngredientScenario): Interpretation | null {
   const q = clean(question).trim();
@@ -209,9 +195,17 @@ function scenario(q: string, ingredients: IngredientOption[]): Interpretation {
   )
     return help;
   if (/цену на/.test(text) && !/закуп|ингредиент|сырь/.test(text)) return help;
-  if ("help" in ingredient) return ingredient;
   if (percent < -90 || percent > 500)
     return { help: "Для закупочной цены укажите изменение от −90% до +500%." };
+  if ("help" in ingredient) {
+    return {
+      help: ingredient.help,
+      choice: {
+        task: { kind: "ingredient", percent, ...(losses ? { mode: "loss" as const } : {}) },
+        items: ingredient.options
+      }
+    };
+  }
   return {
     query: {
       kind: "ingredient",
@@ -304,7 +298,8 @@ export function interpretQuestion(
         help: "Укажите день недели, например «до пятницы». Можно также спросить про сегодня, завтра или неделю."
       };
     const match = findIngredient(q, ingredients);
-    if ("help" in match) return match;
+    if ("help" in match)
+      return { help: match.help, choice: { task: { kind: "stock", horizon }, items: match.options } };
     return { query: { kind: "stock", ingredient: match.id, horizon } };
   }
   if (/вчера|завтра|(?:^| )год|квартал|недел/.test(q)) return help;

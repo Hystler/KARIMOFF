@@ -413,14 +413,18 @@ export function OwnerAssistant({ data, model }: { data: Briefing; model: string 
           {(mode === "query" || turn) && (
             <div className={a.composer}>
               {followUps.size > 0 && (
-                <div className={s.actions} role="group" aria-label="Уточнения">
+                <div
+                  className={s.actions}
+                  role="group"
+                  aria-label={turn?.answer?.choosingIngredient ? "Выбор ингредиента" : "Уточнения"}
+                >
                   {Array.from(followUps).map((question) => (
                     <button
                       key={question}
                       type="button"
                       disabled={pending}
                       className={s.pill}
-                      onClick={() => quick(question, useAI)}
+                      onClick={() => quick(question, useAI && !turn?.answer?.choosingIngredient)}
                     >
                       {question}
                       <ArrowRight size={15} />

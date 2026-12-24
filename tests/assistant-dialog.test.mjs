@@ -57,7 +57,7 @@ function fixture(steps = null, revenue = 12000) {
       assistantModel: "test",
       requestStructured: async (_, guide, input) => {
         calls.push(JSON.parse(input));
-        return { steps: typeof steps === "function" ? steps(calls.length - 1) : steps };
+        return { lookups: [], steps: typeof steps === "function" ? steps(calls.length - 1) : steps };
       }
     }
   });

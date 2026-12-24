@@ -7,6 +7,7 @@ import {
 } from "./advisor";
 import { answerOwner, assistantIngredients } from "./owner-briefing";
 import { breakdowns, loadBreakdown } from "./assistant-breakdowns";
+import { clarify, pickIngredient } from "./assistant-choice";
 import { bindValues } from "./assistant-values";
 import { executePlan, type DialogResult } from "./assistant-execute";
 import { commerce, loadCommerce } from "./assistant-commerce";
@@ -169,6 +170,7 @@ function reply(
           body: "",
           parts: answers
         };
+  const choice = results.find((item) => item.pending);
   const next = refs[0];
   const scenario = results.findLast((item) => item.scenario)?.scenario;
   return {
@@ -176,17 +178,22 @@ function reply(
       ...answer,
       route,
       model: route === "openai" ? assistantModel : undefined,
-      followUps: next
-        ? suggestions(next)
-        : scenario
-          ? [scenario.mode === "loss" ? "Как изменится себестоимость?" : "Какие позиции уйдут в минус?"]
-          : undefined
+      choosingIngredient: choice ? true : undefined,
+      followUps: choice
+        ? choice.answer.followUps
+        : next
+          ? suggestions(next)
+          : scenario
+            ? [scenario.mode === "loss" ? "Как изменится себестоимость?" : "Какие позиции уйдут в минус?"]
+            : undefined
     },
-    context: refs.length
-      ? remember(today, [...refs, ...previous], scenario)
-      : results.every((item) => !item.answer.kind)
-        ? null
-        : remember(today, [], scenario)
+    context: choice
+      ? remember(today, [...refs, ...previous], undefined, choice.pending)
+      : refs.length
+        ? remember(today, [...refs, ...previous], scenario)
+        : results.every((item) => !item.answer.kind)
+          ? null
+          : remember(today, [], scenario)
   };
 }
 
@@ -198,7 +205,7 @@ export async function answerDialog(
   if (scope.locationIds !== null || !["owner", "admin"].includes(scope.role))
     throw new Error("assistant_denied");
   const today = getDateKey(now);
-  const { refs: previous, scenario } = readContext(request.context, today, catalog);
+  const { refs: previous, scenario, pending: waiting } = readContext(request.context, today, catalog);
   const read = reader(scope);
   const classic = async (query: AssistantRequest, span?: Window): Promise<DialogResult> => {
     const answer = await answerOwner(scope, query, now, span);
@@ -222,6 +229,28 @@ export async function answerDialog(
       today
     );
 
+  let directory: ReturnType<typeof assistantIngredients> | undefined;
+  const getIngredients = () => (directory ??= assistantIngredients(scope));
+  if (waiting) {
+    const selected = pickIngredient(question, waiting, await getIngredients());
+    if (selected) {
+      if ("pending" in selected) return reply([selected], previous, today);
+      const { task } = waiting;
+      if (task.kind === "inventory") {
+        const span = { from: today, to: today };
+        const result = await calculateMeasure(
+          catalog,
+          read,
+          simpleStep(task.metric, { selection: "focus" }),
+          question,
+          span,
+          { metric: task.metric, selection: "focus", key: selected.id, span }
+        );
+        return reply([result], previous, today);
+      }
+      return reply([await classic({ ...task, ingredient: selected.id })], previous, today);
+    }
+  }
   if (useAI) {
     const bound = bindValues(question, today);
     if (bound.invalid)
@@ -240,7 +269,6 @@ export async function answerDialog(
       planMeasures(key, bound.text, catalog, tags, bound.windows.length, Object.keys(bound.values))
     );
     if (response.route === "openai") {
-      let ingredients: ReturnType<typeof assistantIngredients> | undefined;
       const results = await executePlan(response.plan, {
         catalog,
         read,
@@ -255,7 +283,7 @@ export async function answerDialog(
             bound.values[key].kind === "number" ? String(bound.values[key].value) : key
           )
         ),
-        ingredients: () => (ingredients ??= assistantIngredients(scope))
+        ingredients: getIngredients
       });
       return reply(results, previous, today, "openai");
     }
@@ -275,7 +303,7 @@ export async function answerDialog(
     /закуп|заказат|сырь|ингредиент|остатк|\d\s*(?:%|процент)|дорож|дешев|хватит|купить|понадоб|нужно/i.test(
       question
     )
-      ? await assistantIngredients(scope)
+      ? await getIngredients()
       : [];
   const complete: DialogResult[] = [];
   const pending: string[] = [];
@@ -377,6 +405,8 @@ export async function answerDialog(
       const item = await classic(local.query, dateWindow);
       complete.push(item);
       focus = item.reference;
+    } else if ("help" in local && local.choice) {
+      complete.push(clarify(local.choice.task, local.choice.items));
     } else if (
       "help" in local &&
       /(?:вероятн|шанс|подорож|подешев|если.*(?:\d\s*%|процент)|заказать.*до )/i.test(part)

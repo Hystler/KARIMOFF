@@ -1,6 +1,5 @@
 import "server-only";
 import {
-  findIngredient,
   purchaseHorizon,
   type AssistantRequest,
   type IngredientOption,
@@ -13,12 +12,14 @@ import {
   type Reference,
   type Result
 } from "./assistant-calculations";
+import type { PendingIngredient } from "./assistant-context";
+import { clarify, resolveIngredient } from "./assistant-choice";
 import { calculateExpression } from "./assistant-expression";
 import { previousWindow, trailing, type Window } from "./assistant-periods";
 import { readMeasure, simpleStep, type Catalog, type PlanStep } from "./assistant-plan";
 import type { BoundValues } from "./assistant-values";
 
-export type DialogResult = Result & { scenario?: IngredientScenario };
+export type DialogResult = Result & { scenario?: IngredientScenario; pending?: PendingIngredient };
 type Execution = {
   catalog: Catalog;
   read: ReadDataset;
@@ -73,17 +74,25 @@ async function simulate(step: Simulation, env: Execution, last?: IngredientScena
     return classic({ kind: "probability", threshold: input.value });
   }
   const price = step.scenario === "price";
-  let id = last?.ingredient;
-  if (!price && step.entity !== "previous") {
-    const name = literal(step.entity, bound);
-    if (!name) return help("Укажите название ингредиента из справочника.");
-    const normalized = name.toLowerCase().replaceAll("ё", "е");
-    const ingredient = findIngredient(
-      Object.hasOwn(bound.names, step.entity) ? "«" + normalized + "»" : normalized,
-      await env.ingredients()
+  const { entity, terms } = step;
+  async function forIngredient(
+    task: Exclude<PendingIngredient["task"], { kind: "inventory" }>
+  ): Promise<DialogResult> {
+    if (entity === "previous") {
+      if (!last) return clarify(task, []);
+      return classic({ ...task, ingredient: last.ingredient });
+    }
+    const name = literal(entity, bound);
+    if (!name) return clarify(task, []);
+    const resolved = resolveIngredient(
+      task,
+      name,
+      await env.ingredients(),
+      terms,
+      Object.hasOwn(bound.names, entity)
     );
-    if ("help" in ingredient) return help(ingredient.help);
-    id = ingredient.id;
+    if ("pending" in resolved) return resolved;
+    return classic({ ...task, ingredient: resolved.id });
   }
   if (step.scenario === "purchase") {
     const horizon =
@@ -92,9 +101,9 @@ async function simulate(step: Simulation, env: Execution, last?: IngredientScena
         : input?.kind === "number"
           ? input.value
           : null;
-    if (!horizon || !Number.isInteger(horizon) || horizon < 1 || horizon > 7 || !id)
+    if (!horizon || !Number.isInteger(horizon) || horizon < 1 || horizon > 7)
       return help("Назовите ингредиент и срок закупки от одного до семи дней.");
-    return classic({ kind: "stock", ingredient: id, horizon });
+    return forIngredient({ kind: "stock", horizon });
   }
   const reuse = step.parameter === "previous" && !price;
   if (reuse && Object.values(bound.values).some((v) => v.kind === "percent"))
@@ -113,11 +122,9 @@ async function simulate(step: Simulation, env: Execution, last?: IngredientScena
       return help("Для цен всего меню задайте целое изменение от −30% до +60%.");
     return classic({ kind: "price", percent });
   }
-  if (!id || percent < -90 || percent > 500)
-    return help("Нужны ингредиент и изменение его цены от −90% до +500%.");
-  return classic({
+  if (percent < -90 || percent > 500) return help("Нужны ингредиент и изменение его цены от −90% до +500%.");
+  return forIngredient({
     kind: "ingredient",
-    ingredient: id,
     percent,
     ...(step.scenario === "loss" ? { mode: "loss" as const } : {})
   });
@@ -180,13 +187,13 @@ async function executeStep(
       requested ?? prior.span
     );
   }
-  const selection = repeat ? (prior.selection === "named" ? "focus" : prior.selection) : step.selection;
+  let selection = repeat ? (prior.selection === "named" ? "focus" : prior.selection) : step.selection;
   const entity = !repeat && selection === "named" ? literal(step.entity, bound) : "";
   if (entity === null) return help("Уточните название из справочника или возьмите его в кавычки.");
   const tokens = repeat ? prior.tokens : "tokens" in step ? step.tokens : undefined;
   const id = repeat ? prior.metric : "metric" in step ? step.metric : undefined;
   const ids = tokens ?? (id ? [id] : []);
-  const focus = repeat
+  let focus = repeat
     ? prior
     : refs.find((r) => ids.some((key) => key.startsWith(r.metric.split(".")[0] + ".")));
   const span = requested ?? (selection === "focus" ? focus?.span : undefined) ?? defaultSpan;
@@ -195,6 +202,25 @@ async function executeStep(
     return help(unavailable.period);
   if (!current && !requested && /(?<![а-яё])завтра(?![а-яё])/i.test(bound.text))
     return help("Продажи за завтра ещё неизвестны. Можно оценить вероятность превышения порога выручки.");
+  if (
+    !repeat &&
+    selection === "named" &&
+    id?.startsWith("inventory.") &&
+    "metric" in step &&
+    step.operation === "value" &&
+    !("where" in step)
+  ) {
+    const choice = resolveIngredient(
+      { kind: "inventory", metric: id },
+      entity,
+      await env.ingredients(),
+      step.terms,
+      Object.hasOwn(bound.names, step.entity)
+    );
+    if ("pending" in choice) return choice;
+    selection = "focus";
+    focus = { metric: id, selection, key: choice.id, span };
+  }
   let condition = repeat ? prior.condition : undefined;
   if ("where" in step) {
     const { field, op, value } = step.where;
@@ -244,7 +270,7 @@ async function executeStep(
           base: prior.base ?? "none"
         })
       : "metric" in step
-        ? { ...step, entity }
+        ? { ...step, entity, selection }
         : null;
     if (!query) return help(unavailable.missing_data);
     result = await calculateMeasure(catalog, read, query, env.question, span, focus, limit, comparison);
