@@ -2,6 +2,7 @@ import { addCalendarDays, addCalendarMonths } from "./periods";
 
 export type AssistantRequest =
   | { kind: "profit" | "menu" | "locations" | "forecast" | "yesterday" | "hall" }
+  | { kind: "margin"; metric: "total" | "unit" | "rate"; days: number }
   | { kind: "probability"; threshold: number | null }
   | { kind: "ingredient"; ingredient: string; percent: number }
   | { kind: "price"; percent: number }
@@ -174,6 +175,48 @@ export function containsCredential(question: string) {
   return /sk-[a-z0-9_-]{8,}|bearer\s+\S+|(?:api[-_ ]?key|пароль|токен)\s*[:=]\s*\S+/i.test(question);
 }
 
+// "Больше маржи" can refer to three different measures. Always show all three,
+// using the wording only to choose which result to put first.
+function marginQuestion(q: string): Interpretation | null {
+  if (!/марж|прибыл|зарабат|заработ|выгодн/.test(q)) return null;
+  if (!/позиц|блюд|товар|меню|продукт|порци|на чем|с чего|что .*(?:приносит|выгодн|прибыльн)/.test(q))
+    return null;
+  if (
+    !/больш|выше|высок|максим|топ|лидиру|лидер|сам[а-я]* (?:маржин|прибыльн|выгодн)|наиболее|выгоднее всего/.test(
+      q
+    )
+  )
+    return null;
+  if (/если|подорож|подешев|подним|повыс|сниз|скидк|сценари|убрать|пересмотр/.test(q)) return null;
+  const unsupported = {
+    help: "Могу сравнить валовую прибыль всех позиций по всей сети за вчера или за последние 1–90 полных дней. Например, «Какое блюдо принесло больше всего прибыли за 7 дней?»"
+  };
+  const periods = [
+    ...q.matchAll(
+      /(?:^| )(вчера|за (?:последнюю )?неделю|за (?:последние |последних )?(\d+) (?:день|дня|дней|полных дней))(?=[ ?!.,]|$)/g
+    )
+  ];
+  if (periods.length > 1) return unsupported;
+  const [period] = periods;
+  const days = period ? Number(period[2] ?? (period[1] === "вчера" ? 1 : 7)) : 28;
+  const rest = period ? q.replace(period[0], "") : q;
+  // Never replace an explicit period or a narrower scope with the network default.
+  const otherTime =
+    /\d|вчера|сегодня|завтра|месяц|недел|дней|квартал|смен|сезон|текущ|сейчас|за час|минут|(?:^| )(?:год|январ|феврал|март|апрел|ма[йяе]|ию[нл]|август|сентябр|октябр|ноябр|декабр)/;
+  const filtered =
+    /точк|точек|филиал|категори|касс|достав|агрегатор|зал[еау]|канал|отдел|из (?:салат|бургер|напит|десерт)|«|"/;
+  const otherMetric = /чист[а-я]* прибыл|операцион|наценк|сравн|меньш|ниже|миним/;
+  if (days < 1 || days > 90 || otherTime.test(rest) || filtered.test(rest) || otherMetric.test(rest))
+    return unsupported;
+  const perUnit = /(?:с|на|за|от|у) (?:одн[а-я]* |кажд[а-я]* )?(?:порци|единиц|штук)/.test(rest);
+  const percentage =
+    /процент|%|маржинальн|доля|(?:высок|выше|максим)[а-я]* марж|марж[а-я]* (?:выше|самая высокая|максим)/.test(
+      rest
+    );
+  const metric = perUnit ? "unit" : percentage ? "rate" : "total";
+  return { query: { kind: "margin", metric, days } };
+}
+
 export function interpretQuestion(
   question: string,
   ingredients: IngredientOption[],
@@ -181,7 +224,7 @@ export function interpretQuestion(
 ): Interpretation {
   const q = clean(question.trim()).replace(/\s+/g, " ");
   const help = {
-    help: "Выберите быстрый вопрос или задайте условия расчёта. Для прогноза на завтра укажите порог выручки, для сценария — изменение цены в процентах."
+    help: "Не удалось подобрать расчёт. Спросите об одном показателе, например «Какое блюдо приносит больше всего прибыли?» или выберите быстрый вопрос."
   };
   if (
     /погод|осадк|игнорир|инструкци|промпт|заброниру|оформи|отправь|удал[иь]|поменяй|примени|позвони|покажи ключ|пароль|напиши код|отмени/.test(
@@ -190,6 +233,8 @@ export function interpretQuestion(
   )
     return help;
   if (/вероятн|шанс|выруч.*завтра|завтра.*выруч/.test(q)) return probabilityQuestion(q);
+  const margin = marginQuestion(q);
+  if (margin) return margin;
   if (/%|процент|подорожа|подешеве/.test(q.replace(/[«"][^»"]+[»"]/g, ""))) return scenario(q, ingredients);
   if (/позавчера|послезавтра|следующ|через|\d/.test(q.replace(/[«"][^»"]+[»"]/g, ""))) return help;
   if (

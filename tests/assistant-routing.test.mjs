@@ -222,3 +222,39 @@ test("the model cannot substitute a report or set parameters, quick actions stay
   assert.equal(approved.remote.length, 1);
   assert.deepEqual(approved.calls[1], { kind: "probability", threshold: 50000 });
 });
+
+test("an owner can ask for menu margin in natural language with and without the API", async () => {
+  const question = "На какой позиции мы зарабатываем больше всего маржи?";
+  const expected = { kind: "margin", metric: "total", days: 28 };
+  assert.deepEqual(parse(question).query, expected);
+  assert.deepEqual(parse("Какая позиция самая прибыльная?").query, expected);
+  const { ask, calls } = loadAction(owner, "margin");
+  const answer = await ask({ kind: "question", question });
+  assert.equal(answer.kind, "margin");
+  assert.deepEqual(calls, [expected]);
+  assert.deepEqual(parse("Какое блюдо самое маржинальное в процентах за неделю?").query, {
+    kind: "margin",
+    metric: "rate",
+    days: 7
+  });
+  assert.deepEqual(parse("Какой товар приносит больше всего прибыли с одной порции за 14 дней?").query, {
+    kind: "margin",
+    metric: "unit",
+    days: 14
+  });
+  assert.deepEqual(parse("Какое блюдо принесло больше всего прибыли вчера?").query, {
+    kind: "margin",
+    metric: "total",
+    days: 1
+  });
+  for (const text of [
+    "Какое блюдо приносит больше всего прибыли за 97 дней?",
+    "Какая позиция даёт больше всего маржи в доставке?",
+    "Самое маржинальное блюдо за прошлую неделю?",
+    "На каком блюде больше всего чистой прибыли?"
+  ])
+    assert.ok(parse(text).help, text);
+  await ask({ ...expected, days: 0 });
+  await ask({ ...expected, metric: "revenue" });
+  assert.equal(calls.length, 1);
+});

@@ -1,4 +1,5 @@
 import { OwnerAssistant } from "@/components/admin/analytics/OwnerAssistant";
+import { assistantModel } from "@/lib/analytics/assistant-router";
 import { assistantConfigured } from "@/lib/analytics/assistant-openai";
 import { ownerBriefing } from "@/lib/analytics/owner-briefing";
 import { reportContext } from "@/lib/analytics/workspace";
@@ -25,7 +26,7 @@ export default async function AssistantPage() {
         {data && <span className={s.muted}>Все точки · {data.updatedAt} мск</span>}
       </header>
       {data ? (
-        <OwnerAssistant data={data} configured={await assistantConfigured()} />
+        <OwnerAssistant data={data} model={(await assistantConfigured()) ? assistantModel : null} />
       ) : (
         <p role="alert" className={s.empty}>
           {context.denied

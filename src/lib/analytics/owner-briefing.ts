@@ -4,6 +4,7 @@ import { people, plural } from "@/lib/reservations/model";
 import { getPostgresSql } from "@/lib/postgres/server";
 import { formatNumber, formatPercent, formatRub } from "@/lib/format";
 import { revenueProbability } from "./assistant-probability";
+import { marginAnswer } from "./assistant-margin";
 import { ingredientScenario } from "./assistant-ingredient";
 import { getForecastData } from "./forecast";
 import { calculateForecast, type ForecastData } from "./forecast-math";
@@ -217,7 +218,8 @@ export async function answerOwner(
 ): Promise<AssistantAnswer> {
   checkAccess(scope);
   const today = getDateKey(now);
-  const input = rangeInput(scope, addCalendarDays(today, -28), 28);
+  const days = request.kind === "margin" ? request.days : 28;
+  const input = rangeInput(scope, addCalendarDays(today, -days), days);
   switch (request.kind) {
     case "probability":
       return revenueProbability(scope, today, request.threshold);
@@ -227,6 +229,13 @@ export async function answerOwner(
       return compareProfit(scope, today);
     case "locations":
       return compareLocations(input);
+    case "margin": {
+      const { rows } = await loadMenu(input);
+      return {
+        ...marginAnswer(rows, request.metric, input.range.label),
+        links: [report("Сверить в матрице меню", "menu", input)]
+      };
+    }
     case "menu": {
       const { rows } = await loadMenu(input);
       const result = menuMatrix(rows, "");

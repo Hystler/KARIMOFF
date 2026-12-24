@@ -11,6 +11,11 @@ import { routeQuestion } from "@/lib/analytics/assistant-openai";
 const ingredient = z.string().regex(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
 const calculation = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.enum(["profit", "menu", "locations", "forecast", "yesterday", "hall"]) }),
+  z.strictObject({
+    kind: z.literal("margin"),
+    metric: z.enum(["total", "unit", "rate"]),
+    days: z.number().int().min(1).max(90)
+  }),
   z.strictObject({ kind: z.literal("price"), percent: z.number().int().min(-30).max(60) }),
   z.strictObject({ kind: z.literal("stock"), ingredient, horizon: z.number().int().min(1).max(7) }),
   z.strictObject({ kind: z.literal("ingredient"), ingredient, percent: z.number().min(-90).max(500) }),
@@ -52,7 +57,7 @@ export async function askOwnerAssistant(request: unknown, day: string): Promise<
       return {
         title: "Давайте уточним вопрос",
         body:
-          candidate && !["price", "ingredient", "probability", "stock"].includes(candidate)
+          candidate && !["price", "ingredient", "probability", "stock", "margin"].includes(candidate)
             ? "Могу проверить близкий вопрос по данным ACORE. Выберите его ниже, если он подходит."
             : "help" in local
               ? local.help

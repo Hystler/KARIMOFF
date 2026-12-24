@@ -41,16 +41,18 @@ const labels: Record<AssistantKind, string> = {
   forecast: "Прогноз",
   hall: "Брони",
   locations: "Сравнение",
+  margin: "Маржа блюд",
   menu: "Анализ меню"
 };
 const routes = {
-  openai: "Вопрос распознан через OpenAI",
+  openai: "Разбор вопроса · OpenAI",
   busy: "Лимит запросов к OpenAI. Вопрос обработан локально.",
   private: "Возможны личные данные. Вопрос обработан локально.",
   offline: "OpenAI недоступен. Вопрос обработан локально."
 };
 
-export function OwnerAssistant({ data, configured }: { data: Briefing; configured: boolean }) {
+export function OwnerAssistant({ data, model }: { data: Briefing; model: string | null }) {
+  const configured = Boolean(model);
   const { yesterday, weekAgo, booking, goal, forecast } = data;
   const [value, setValue] = useState("");
   const [turn, setTurn] = useState<{ question: string; answer?: AssistantAnswer } | null>(null);
@@ -74,6 +76,7 @@ export function OwnerAssistant({ data, configured }: { data: Briefing; configure
     if (top + 220 > window.innerHeight || top < 0) reply.current.scrollIntoView({ block: "start" });
   }, [turn]);
   const suggestions: Partial<Record<AssistantKind, string>> = {
+    margin: "На какой позиции мы зарабатываем больше всего маржи?",
     probability: "Каков шанс, что завтра выручка будет выше, чем неделю назад?",
     ...(example ? { ingredient: "Что если «" + example.name + "» подорожает на 15%?" } : {}),
     price: "Что будет, если поднять цены на 7%?",
@@ -177,7 +180,7 @@ export function OwnerAssistant({ data, configured }: { data: Briefing; configure
                   disabled={pending}
                   onChange={(e) => setUseAI(e.target.checked)}
                 />
-                OpenAI
+                OpenAI · {model?.replace("gpt-", "GPT‑").replace("-mini", " mini")}
               </label>
             ) : (
               <span className={a.status}>Расчёты ACORE</span>
