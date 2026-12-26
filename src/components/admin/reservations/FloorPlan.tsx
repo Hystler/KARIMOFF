@@ -49,7 +49,7 @@ function TableDrawing({ table, used, editing }: { table: Table; used: number; ed
       </g>
     );
   }
-  const count = used ? used + " / " + n : seats(n);
+  const count = used && !editing ? used + " / " + n : seats(n);
   return (
     <svg viewBox={`${-w / 2} ${-h / 2} ${w} ${h}`} aria-hidden="true">
       <g transform={table.rotated ? "rotate(90)" : undefined}>
@@ -61,8 +61,8 @@ function TableDrawing({ table, used, editing }: { table: Table; used: number; ed
         textLength={table.label.length > 4 ? Math.min(70, table.label.length * 10) : undefined} lengthAdjust="spacingAndGlyphs">
         {table.label || "?"}
       </text>
-      <text y="21" textAnchor="middle" className={s.tableCount} fontSize={15}>{editing ? seats(n) : count}</text>
-      <text y="25" textAnchor="middle" className={s.compactCount} fontSize={n >= 10 ? 19 : 23}>{used}/{n}</text>
+      <text y="22" textAnchor="middle" className={s.tableCount} fontSize={16}>{count}</text>
+      <text y="28" textAnchor="middle" className={s.compactCount} fontSize={n >= 10 ? 21 : 26}>{editing ? n : used + "/" + n}</text>
     </svg>
   );
 }
@@ -76,8 +76,9 @@ type FloorProps = {
 type Drag = { id: number; dx: number; dy: number; scale: number; x: number; y: number };
 
 export function FloorPlan({ room, bookings, instant, now, zone, onTable, selected, onMove }: FloorProps) {
-  const [zoom, setZoom] = useState(1);
-  const [fitAll, setFitAll] = useState(false);
+  const initialZoom = onMove ? 1 : "fit";
+  const [zoom, setZoom] = useState<number | "fit">(initialZoom);
+  const fitAll = zoom === "fit";
   const [preview, setPreview] = useState<Table>();
   const drag = useRef<Drag | null>(null);
   const board = useRef<HTMLDivElement>(null);
@@ -104,8 +105,8 @@ export function FloorPlan({ room, bookings, instant, now, zone, onTable, selecte
   return (
     <div className={s.floor} data-edit={!!onMove}>
       <div className={s.panHint}>
-        <span><MoveHorizontal />{fitAll ? "Весь зал" : "Листайте схему вбок"}</span>
-        <button type="button" onClick={() => { setZoom(1); setFitAll(!fitAll); }}>
+        <span>{fitAll ? (onMove ? "Весь зал" : "Занято / всего мест") : <><MoveHorizontal />Листайте схему вбок</>}</span>
+        <button type="button" onClick={() => setZoom(fitAll ? 1 : "fit")}>
           {fitAll ? "Крупнее" : "Весь зал"}
         </button>
       </div>
@@ -150,9 +151,9 @@ export function FloorPlan({ room, bookings, instant, now, zone, onTable, selecte
               <span key={tone} data-tone={tone}><i />{toneLabels[tone]}</span>)}
           </div>}
         <div className={s.zoom}>
-          <button type="button" onClick={() => setZoom(z => z - .25)} disabled={zoom <= 1} aria-label="Уменьшить"><Minus /></button>
-          <button type="button" onClick={() => { setFitAll(false); setZoom(1); }} disabled={zoom === 1 && !fitAll} aria-label="Исходный масштаб"><Scan /></button>
-          <button type="button" onClick={() => { setFitAll(false); if (!fitAll) setZoom(z => z + .25); }} disabled={zoom >= 2} aria-label="Увеличить"><Plus /></button>
+          <button type="button" onClick={() => setZoom(fitAll ? 1 : zoom - .25)} disabled={fitAll || zoom <= 1} aria-label="Уменьшить"><Minus /></button>
+          <button type="button" onClick={() => setZoom(initialZoom)} disabled={zoom === initialZoom} aria-label="Исходный масштаб"><Scan /></button>
+          <button type="button" onClick={() => setZoom(fitAll ? 1.25 : zoom + .25)} disabled={zoom === 2} aria-label="Увеличить"><Plus /></button>
         </div>
       </div>
     </div>

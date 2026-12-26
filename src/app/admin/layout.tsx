@@ -1,3 +1,4 @@
+import "./workspace.css";
 import { BRAND_NAME } from "@/lib/brand";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";

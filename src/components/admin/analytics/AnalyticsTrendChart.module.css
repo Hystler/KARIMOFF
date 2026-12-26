@@ -1,0 +1,235 @@
+.chart {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 14px;
+  padding: 30px 28px 43px 22px;
+  font-variant-numeric: tabular-nums;
+  color: var(--admin-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.scale {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  margin-block: -.5em;
+  text-align: right;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.plot {
+  container-type: inline-size;
+  position: relative;
+  height: clamp(212px, 18vw, 328px);
+}
+
+:global(.analytics-expanded-panel):fullscreen .plot {
+  height: max(300px, calc(100dvh - 290px));
+}
+
+.graph {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.graph :is(line, path) {
+  vector-effect: non-scaling-stroke;
+}
+
+.grid {
+  stroke: var(--admin-border);
+  stroke-dasharray: 3 4;
+  opacity: .85;
+}
+
+.zero {
+  stroke: color-mix(in srgb, var(--admin-border) 82%, var(--admin-muted));
+}
+
+.line {
+  stroke-width: 2.25;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  fill: none;
+}
+
+.line[data-series="current"] {
+  stroke-width: 2.75;
+}
+
+.line[data-series="previous"] {
+  stroke-width: 2;
+  stroke-dasharray: 4 5;
+}
+
+.line[data-series="incomplete"] {
+  stroke-dasharray: 6 6;
+  opacity: .75;
+}
+
+.dates {
+  position: absolute;
+  inset: calc(100% + 14px) 0 auto;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.dates span {
+  position: absolute;
+  transform: translateX(-50%);
+}
+
+.dates span:first-child:not(:only-child) {
+  transform: none;
+}
+
+.dates span:last-child:not(:only-child) {
+  transform: translateX(-100%);
+}
+
+.dates[data-count="3"],
+.dates[data-count="2"] {
+  display: none;
+}
+
+@container (width < 555px) {
+  .dates[data-count="7"] { display: none; }
+  .dates[data-count="3"] { display: block; }
+}
+
+@container (width < 240px) {
+  .dates[data-count="3"] { display: none; }
+  .dates[data-count="2"] { display: block; }
+}
+
+.guide {
+  position: absolute;
+  inset-block: 0;
+  left: var(--cursor-x);
+  width: 1px;
+  background: var(--analytics-ink);
+  opacity: .48;
+}
+
+.dot {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  transform: translate(-50%, -50%);
+  border: 1.75px solid var(--admin-surface);
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.dot[data-pending="true"] {
+  width: 10px;
+  height: 10px;
+  border: 2px solid currentColor;
+  background: var(--admin-surface);
+}
+
+.dot[data-focused="true"] {
+  width: 12px;
+  height: 12px;
+  border-width: 2px;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--analytics-ink) 14%, transparent);
+}
+
+.range {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+
+.plot:has(.range:focus-visible) {
+  outline: 2px solid var(--admin-accent-text);
+  outline-offset: 5px;
+}
+
+.tooltip {
+  position: absolute;
+  top: 0;
+  left: var(--cursor-x);
+  transform: translateX(16px);
+  pointer-events: none;
+  display: grid;
+  gap: 7px;
+  width: max-content;
+  max-width: min(100%, 280px);
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--admin-border);
+  background: var(--admin-surface);
+  box-shadow: 0 5px 20px rgb(19 15 34 / 10%), var(--admin-shadow);
+}
+
+.tooltip[data-right="true"] {
+  transform: translateX(calc(-100% - 16px));
+}
+
+.tooltip > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.tooltip span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.tooltip i {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.tooltip strong {
+  font-weight: 650;
+  color: var(--admin-text);
+  text-align: right;
+}
+
+.tooltip b {
+  color: var(--admin-accent-text);
+  font-weight: 650;
+}
+
+.tooltip > span {
+  padding-top: 6px;
+  border-top: 1px solid var(--admin-border);
+}
+
+@container (width < 600px) {
+  .tooltip,
+  .tooltip[data-right="true"] {
+    left: 0;
+    transform: none;
+    padding: 9px 11px;
+  }
+
+  .tooltip[data-below="true"] {
+    top: auto;
+    bottom: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .chart {
+    gap: 9px;
+    padding: 25px 16px 40px 12px;
+    font-size: 11px;
+  }
+}

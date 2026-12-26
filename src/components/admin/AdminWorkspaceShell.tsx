@@ -24,6 +24,7 @@ import {
   Moon,
   NotebookTabs,
   ReceiptText,
+  Search,
   Settings,
   Sparkles,
   Soup,
@@ -79,6 +80,8 @@ export function AdminWorkspaceShell({ staff, demo = false, children }: { staff: 
   const pathname = usePathname();
   const { theme, toggleTheme } = useTheme();
   const [isOpen, setIsOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const searchBox = useRef<HTMLInputElement>(null);
   const nav = useRef<HTMLElement>(null);
   const mobileToggle = useRef<HTMLButtonElement>(null);
   const closeMenu = useRef<HTMLButtonElement>(null);
@@ -97,13 +100,25 @@ export function AdminWorkspaceShell({ staff, demo = false, children }: { staff: 
   useEffect(() => {
     const list = nav.current;
     const active = list?.querySelector<HTMLElement>('[aria-current="page"]');
-    if (!list || !active) return;
+    if (!list || !active || search) return;
     const top = active.getBoundingClientRect().top - list.getBoundingClientRect().top;
     if (top < 0) list.scrollTop += top - 12;
     else if (top + active.offsetHeight > list.clientHeight) list.scrollTop += top + active.offsetHeight - list.clientHeight + 12;
-  }, [pathname, isOpen]);
+  }, [pathname, isOpen, search]);
+  useEffect(() => {
+    const find = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.code !== "KeyK" || window.innerWidth < 1024 || document.querySelector("dialog[open]")) return;
+      event.preventDefault();
+      searchBox.current?.focus();
+      searchBox.current?.select();
+    };
+    document.addEventListener("keydown", find);
+    return () => document.removeEventListener("keydown", find);
+  }, []);
   const items = navigation.filter((item) => (item.roles as readonly string[]).includes(staff.role));
-  const groups = Array.from(new Set(items.map(item => item.group)));
+  const normalize = (s: string) => s.trim().toLowerCase().replaceAll("ё", "е");
+  const matches = items.filter(item => normalize(item.label + " " + item.group).includes(normalize(search)));
+  const groups = Array.from(new Set(matches.map(item => item.group)));
   const activeHref = items.filter(({ href }) => pathname === href || (href === "/admin/customers" && pathname === "/admin/loyalty") || (href !== "/admin" && pathname.startsWith(`${href}/`)))
     .sort((a, b) => b.href.length - a.href.length)[0]?.href;
 
@@ -111,7 +126,7 @@ export function AdminWorkspaceShell({ staff, demo = false, children }: { staff: 
     <div className="admin-workspace">
       {isOpen ? <button type="button" className="admin-sidebar-overlay" aria-label="Закрыть меню" onClick={() => setIsOpen(false)} /> : null}
       <aside className={`admin-sidebar ${isOpen ? "admin-sidebar-open" : ""}`}>
-        <div className="flex h-16 shrink-0 items-center justify-between border-b border-white/10 px-5">
+        <div className="workspace-brand flex shrink-0 items-center justify-between px-5">
           <Link href={staff.role === "cook" ? "/kitchen" : staff.role === "cashier" ? "/pos" : "/admin"} aria-label={BRAND_NAME} className="inline-flex min-h-11 items-center">
             <BrandWordmark inverse decorative size="sm" />
             {demo && <span className="ml-3 rounded-full bg-[#ded2ff] px-2.5 py-1 text-xs font-bold text-[#402179]">Демо</span>}
@@ -120,14 +135,25 @@ export function AdminWorkspaceShell({ staff, demo = false, children }: { staff: 
             <X size={20} />
           </button>
         </div>
+        {items.length > 5 && <label className="workspace-search">
+          <Search size={16} aria-hidden />
+          <input ref={searchBox} type="search" placeholder="Найти раздел" aria-label="Поиск по разделам" value={search}
+            onChange={e=>setSearch(e.target.value)}
+            onKeyDown={e=>{
+              if(e.key==="Escape" && search) { e.preventDefault(); e.stopPropagation(); setSearch(""); }
+              if(e.key==="Enter") { e.preventDefault(); nav.current?.querySelector<HTMLAnchorElement>("a")?.click(); }
+            }}/>
+          {!search && <kbd aria-hidden>⌘ K</kbd>}
+        </label>}
         <nav ref={nav} id="admin-menu" className="admin-nav" aria-label="Разделы администрирования">
+          {!matches.length && <p className="workspace-no-result" role="status">Такого раздела нет</p>}
           {groups.map(group => (
             <div className="admin-nav-group" key={group}>
               {groups.length > 1 && <p>{group}</p>}
-              {items.filter(item => item.group === group).map(({ href, label, icon: Icon }) => {
+              {matches.filter(item => item.group === group).map(({ href, label, icon: Icon }) => {
                 const active = activeHref === href;
                 return (
-                  <Link key={href} href={href} aria-current={active ? "page" : undefined} onClick={() => setIsOpen(false)} className={`admin-nav-link ${active ? "admin-nav-link-active" : ""}`}>
+                  <Link key={href} href={href} aria-current={active ? "page" : undefined} onClick={() => { setIsOpen(false); setSearch(""); }} className={`admin-nav-link ${active ? "admin-nav-link-active" : ""}`}>
                     <Icon aria-hidden size={19} strokeWidth={active ? 2.1 : 1.8} className="shrink-0" />
                     <span>{label}</span>
                     {href === "/admin/assistant" && <small className="assistant-beta">Бета</small>}
@@ -138,6 +164,7 @@ export function AdminWorkspaceShell({ staff, demo = false, children }: { staff: 
           ))}
         </nav>
         <div className="admin-account">
+          <span className="workspace-initial" aria-hidden>{staff.name.trim().charAt(0).toUpperCase()}</span>
           <div className="min-w-0">
             <p className="truncate text-[13px] font-bold text-white">{staff.name}</p>
             <p className="mt-0.5 truncate text-xs text-white/60">{roleLabels[staff.role]}</p>

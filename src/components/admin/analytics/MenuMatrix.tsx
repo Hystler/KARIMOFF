@@ -41,6 +41,113 @@ const sorts = [
   ["profitPerMinute", "Прибыль за минуту"]
 ] as const;
 
+type Matrix = ReturnType<typeof menuMatrix>;
+
+function tickStep(span: number) {
+  if (span <= 0) return 1;
+  const step = span / 4;
+  const magnitude = 10 ** Math.floor(Math.log10(step));
+  const factor = step / magnitude;
+  return (factor > 2 && factor <= 2.5 ? 2.5 : Math.ceil(factor)) * magnitude;
+}
+
+function DishPlot({
+  items,
+  mean,
+  cutoff,
+  segment,
+  onPick
+}: Pick<Matrix, "items" | "mean" | "cutoff"> & {
+  segment: Segment | "all";
+  onPick: (row: MenuRow) => void;
+}) {
+  const [hovered, setHovered] = useState("");
+  const dots = items.filter((d) => d.segment !== "unknown").sort((a, b) => a.sold - b.sold);
+  const shown = dots.filter((d) => segment === "all" || segment === d.segment);
+  const current = shown.find((row) => row.key === hovered);
+  const maxX = Math.max(1, Math.ceil(tickStep(Math.max(cutoff, ...dots.map((row) => row.sold))))) * 4;
+  const low = Math.min(0, mean, ...dots.map((row) => row.unitProfit!));
+  const high = Math.max(0, mean, ...dots.map((row) => row.unitProfit!));
+  const step = tickStep(high - low);
+  const bottom = Math.floor(low / step) * step;
+  const top = Math.max(Math.ceil(high / step) * step, bottom + step);
+  const yTicks = Array.from({ length: 1 + Math.round((top - bottom) / step) }, (_, i) => bottom + i * step);
+  const x = (value: number) => (value / maxX) * 100 + "%";
+  const y = (value: number) => ((top - value) / (top - bottom)) * 100 + "%";
+  const ticks = [0, 0.25, 0.5, 0.75, 1];
+  return (
+    <div className={m.plotBlock}>
+      <div className={m.axisLabel}>Прибыль с порции, ₽</div>
+      <div
+        className={m.plot}
+        role="group"
+        aria-label="Блюда по числу порций и прибыли. Стрелками выберите блюдо, Enter откроет подробности."
+      >
+        {yTicks.map((t) => (
+          <div key={t} className={m.gridLine} style={{ top: y(t) }}>
+            <span>{formatNumber(t, 2)}</span>
+          </div>
+        ))}
+        {ticks.map((t) => (
+          <div
+            key={t}
+            className={m.gridColumn}
+            data-minor={t === 0.25 || t === 0.75}
+            style={{ left: x(t * maxX) }}
+          >
+            <span>{formatNumber(t * maxX, 1)}</span>
+          </div>
+        ))}
+        <div className={m.thresholdY} style={{ top: y(mean) }} />
+        <div className={m.thresholdX} style={{ left: x(cutoff) }} />
+        {dots.map((row) => {
+          const disabled = segment !== "all" && row.segment !== segment;
+          return (
+            <button
+              type="button"
+              key={row.key}
+              data-group={row.segment}
+              disabled={disabled}
+              tabIndex={row === (current ?? shown[0]) ? 0 : -1}
+              className={m.point}
+              aria-label={`${row.name}, ${formatNumber(row.sold)} порц., ${rub(row.unitProfit)} с порции`}
+              style={{ left: x(row.sold), top: y(row.unitProfit!) }}
+              onMouseEnter={() => setHovered(row.key)}
+              onMouseLeave={() => setHovered("")}
+              onFocus={() => setHovered(row.key)}
+              onBlur={() => setHovered("")}
+              onKeyDown={(event) => {
+                const offset = ["ArrowRight", "ArrowUp"].includes(event.key)
+                  ? 1
+                  : ["ArrowLeft", "ArrowDown"].includes(event.key)
+                    ? -1
+                    : 0;
+                if (!offset) return;
+                event.preventDefault();
+                const points =
+                  event.currentTarget.parentElement!.querySelectorAll<HTMLButtonElement>("button:enabled");
+                points[(shown.indexOf(row) + offset + shown.length) % shown.length]?.focus();
+              }}
+              onClick={() => onPick(row)}
+            />
+          );
+        })}
+      </div>
+      <div className={m.xTitle}>Продано порций</div>
+      <div className={m.plotText} aria-live="polite">
+        {current ? (
+          <>
+            <strong>{current.name}</strong> · {formatNumber(current.sold)} порц. · {rub(current.unitProfit)} с
+            порции
+          </>
+        ) : (
+          "Каждая точка — блюдо. Нажмите на неё, чтобы открыть расчёт."
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function MenuMatrix({ rows, bucket, query, current, ingredients }: Props) {
   const [category, setCategory] = useState("");
   const [segment, setSegment] = useState<Segment | "all">("all");
@@ -79,6 +186,17 @@ export function MenuMatrix({ rows, bucket, query, current, ingredients }: Props)
           </label>
         </header>
         {comparable >= 2 && (
+          <div className={m.visual}>
+          <DishPlot items={items} mean={mean} cutoff={cutoff} segment={segment} onPick={row=>{
+            setSearch("");
+            requestAnimationFrame(()=>{
+              const details=document.getElementById("dish-"+row.key) as HTMLDetailsElement|null;
+              if(!details)return;
+              details.open=true;
+              details.querySelector("summary")?.focus({preventScroll:true});
+              details.scrollIntoView({block:"start"});
+            });
+          }}/>
           <div className={m.matrix} role="group" aria-label="Группы меню">
             {keys.map((key) => {
               const group = items.filter((r) => r.segment === key);
@@ -110,6 +228,7 @@ export function MenuMatrix({ rows, bucket, query, current, ingredients }: Props)
               );
             })}
           </div>
+          </div>
         )}
         <div className={s.line}>
           <div className={s.actions}>
@@ -129,7 +248,7 @@ export function MenuMatrix({ rows, bucket, query, current, ingredients }: Props)
                 type="button"
                 className={s.pill}
                 aria-pressed={segment === "unknown"}
-                onClick={() => setSegment("unknown")}
+                onClick={() => {setSearch("");setSegment("unknown");}}
               >
                 Без оценки · {unknown}
               </button>
@@ -137,7 +256,7 @@ export function MenuMatrix({ rows, bucket, query, current, ingredients }: Props)
           </div>
           <span className={s.muted}>
             {comparable >= 2
-              ? "Пороги группы — " + formatNumber(cutoff, 1) + " порц. и " + rub(mean) + " с порции"
+              ? "Пунктиром отмечены пороги — " + formatNumber(cutoff, 1) + " порц. и " + rub(mean) + " с порции"
               : "Для сравнения нужны два блюда с известной себестоимостью."}
           </span>
         </div>
@@ -157,8 +276,7 @@ export function MenuMatrix({ rows, bucket, query, current, ingredients }: Props)
       </section>
       {items.some((r) => r.estimated) && !current && (
         <p className={s.warning}>
-          Знак «Оценка» указывает на блюдо, для которого часть операций рассчитана без точной исторической
-          цены.
+          «Оценка» означает, что для части продаж нет точной цены ингредиентов на дату заказа.
         </p>
       )}
       <section className={s.panel}>
@@ -217,7 +335,7 @@ export function MenuMatrix({ rows, bucket, query, current, ingredients }: Props)
                 .sort((a, b) => b.units * b.raw.price - a.units * a.raw.price);
               const max = Math.max(1, ...row.trend.map((p) => p.sold));
               return (
-                <details key={row.key} className={m.item}>
+                <details key={row.key} id={"dish-"+row.key} className={m.item}>
                   <summary>
                     <span>
                       <strong>{row.name}</strong>

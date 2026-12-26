@@ -20,7 +20,7 @@ function harness(query = "") {
     require: (name) => {
       if (name === "next/navigation") return { useSearchParams: () => params };
       if (name === "next/link") return { __esModule: true, default: (props) => createElement("a", props) };
-      if (name === "react/jsx-runtime") return require(name);
+      if (["react/jsx-runtime", "react", "lucide-react"].includes(name)) return require(name);
       throw new Error(`Unexpected import: ${name}`);
     }
   });
@@ -75,7 +75,7 @@ test("overview contents use existing fragment targets without losing the current
   assert.doesNotMatch(html, /is-active|aria-current|role="tab|analytics-subnav/);
   const overview = readFileSync("src/components/admin/analytics/AnalyticsOverview.tsx", "utf8");
   const hub = readFileSync("src/components/admin/analytics/AnalyticsIntelligenceHub.tsx", "utf8");
-  assert.match(overview, /<AnalyticsOverviewContents\s*\/>/);
+  assert.match(readFileSync("src/app/admin/analytics/page.tsx", "utf8"), /<AnalyticsOverviewContents\s*\/>/);
   const anchors = hrefs(html);
   assert.deepEqual(anchors, ["#main-analytics-chart", "#heatmap", "#fulfillment", "#payments", "#category-intelligence", "#hourly-demand", "#sales-treemap", "#products", "#locations", "#fiscal-receipts", "#basket-sizes"]);
   const current = new URL("https://example.test/admin/analytics?period=7d&category=A&category=B");

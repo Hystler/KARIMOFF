@@ -2,7 +2,7 @@
 
 import { SortBody, SortHeader, TableSort } from "@/components/admin/TableSort";
 import Link from "next/link";
-import { useActionState, useEffect, useMemo, useRef, useState } from "react";
+import { useActionState, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { ArrowRight, AlertTriangle, CalendarDays, Check, ChevronDown, Clock3, Package, ShoppingBasket, Wallet } from "lucide-react";
 import { saveForecastGoalAction } from "@/app/admin/analytics/forecast/actions";
 import { getChannelLabel } from "@/lib/analytics/channels";
@@ -25,7 +25,7 @@ const percent = (value: number | null) => value === null ? "—" : `${formatNumb
 const dateFormatter = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "short", timeZone: "UTC" });
 const fullDateFormatter = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "long", weekday: "long", timeZone: "UTC" });
 const monthFormatter = new Intl.DateTimeFormat("ru-RU", { month: "long", year: "numeric", timeZone: "UTC" });
-const compactNumber = new Intl.NumberFormat("ru-RU", { notation: "compact", maximumFractionDigits: 1 });
+const compactNumber = new Intl.NumberFormat("ru-RU", { notation: "compact", maximumFractionDigits: 2 });
 const asDate = (date: string) => new Date(`${date}T12:00:00Z`);
 const shortDate = (date: string) => dateFormatter.format(asDate(date));
 const fullDate = (date: string) => fullDateFormatter.format(asDate(date));
@@ -46,11 +46,14 @@ function Notice({ children, tone = "warning" }: { children: React.ReactNode; ton
 }
 
 function CumulativeChart({ days }: { days: ForecastDay[] }) {
+  const gradient = useId();
+  const [active, setActive] = useState<number | null>(null);
   if (!days.some((day) => day.planRevenue !== null || day.actualRevenue || day.projectedRevenue)) {
     return <p className={styles.empty}>Пока нет данных для графика выручки.</p>;
   }
-  const width = 840, height = 255, left = 66, right = 20, top = 18, bottom = 31;
-  const x = (index: number) => left + index * (width - left - right) / Math.max(1, days.length - 1);
+  const last = days.length - 1;
+  const today = days.findIndex((day) => day.state === "today");
+  const x = (index: number) => last ? index / last : 0.5;
   const cumulative = (field: "planRevenue" | "actualRevenue" | "projectedRevenue") => {
     let total = 0;
     return days.flatMap((day, index) => {
@@ -63,33 +66,120 @@ function CumulativeChart({ days }: { days: ForecastDay[] }) {
   const plan = cumulative("planRevenue");
   const actual = cumulative("actualRevenue");
   const projected = days.some((day) => day.state !== "closed" && day.projectedRevenue !== null)
-    ? cumulative("projectedRevenue").filter((point) => point.index >= Math.max(0, days.findIndex((day) => day.state === "today") - 1)) : [];
+    ? cumulative("projectedRevenue").filter((point) => point.index >= Math.max(0, today - 1)) : [];
   const all = [...plan, ...actual, ...projected];
-  const maximum = Math.max(1, ...all.map((point) => point.value)) * 1.04;
+  const maximum = Math.max(1, ...all.map((point) => point.value));
   const minimum = Math.min(0, ...all.map((point) => point.value));
-  const y = (value: number) => top + (maximum - value) * (height - top - bottom) / Math.max(1, maximum - minimum);
-  const points = (series: typeof all) => series.map((point) => `${x(point.index)},${y(point.value)}`).join(" ");
-  const ticks = Array.from({ length: 5 }, (_, index) => minimum + (maximum - minimum) * index / 4);
-  const today = days.findIndex((day) => day.state === "today");
+  const target = (maximum - minimum) / 5;
+  const unit = 10 ** Math.floor(Math.log10(target));
+  const step = [1, 2, 2.5, 3, 4, 5, 6, 8, 10].map((size) => size * unit).find((size) => size >= target) ?? 10 * unit;
+  const top = Math.ceil(maximum / step);
+  const bottom = Math.floor(minimum / step);
+  const ticks = Array.from({ length: top - bottom + 1 }, (_, i) => (top - i) * step);
+  const y = (value: number) => (top - value / step) / (top - bottom);
+  const points = (series: typeof all) => series.map((point) => `${x(point.index) * 1000},${y(point.value) * 300}`).join(" ");
+  const start = actual[0];
+  const end = actual.at(-1);
+  const cursor = Math.min(last, active ?? (today >= 0 ? today : last));
+  const date = days[cursor];
+  const series = [
+    { label: "Факт", data: actual, color: "var(--analytics-ink)", line: styles.actualLine, key: styles.actualLegend },
+    { label: "Прогноз", data: projected, color: "var(--admin-info-text)", line: styles.projectionLine, key: styles.projectionLegend },
+    { label: "Исходный план", data: plan, color: "var(--admin-muted)", line: styles.planLine, key: styles.planLegend }
+  ].filter((item) => item.data.length);
+  const selected = series.flatMap((item) => {
+    if (item.data === projected && date.state === "closed") return [];
+    const point = item.data.find(({ index }) => index === cursor);
+    return point ? [{ ...item, value: point.value }] : [];
+  });
+
+  function inspect(event: PointerEvent<HTMLInputElement>) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const index = Math.round((event.clientX - rect.left) / rect.width * last);
+    setActive(Math.max(0, Math.min(last, index)));
+  }
+
   return <>
     <div className={styles.chartLegend} aria-hidden="true">
-      {plan.length > 0 ? <span><i className={styles.planLegend} />Исходный план</span> : null}
-      <span><i className={styles.actualLegend} />Факт</span>
-      {projected.length > 0 ? <span><i className={styles.projectionLegend} />Прогноз от сегодня</span> : null}
+      {series.map((item) => <span key={item.label}><i className={item.key} />{item.label}</span>)}
     </div>
-    <div className={styles.chartScroll} tabIndex={0} role="region" aria-label="График прогноза выручки">
-      <svg className={styles.chart} viewBox={`0 0 ${width} ${height}`} role="img" aria-label="График накопленной выручки месяца: исходный план, факт и прогноз" >
-        {ticks.map((tick, index) => <g key={index}>
-          <line x1={left} x2={width - right} y1={y(tick)} y2={y(tick)} className={styles.chartGrid}/>
-          <text x={left - 9} y={y(tick) + 4} textAnchor="end" className={styles.chartText}>{compactNumber.format(tick)} ₽</text>
-        </g>)}
-        {today >= 0 ? <line x1={x(today)} x2={x(today)} y1={top} y2={height - bottom} className={styles.todayMarker} /> : null}
-        {plan.length > 0 ? <polyline points={points(plan)} className={styles.planLine}/> : null}
-        {actual.length > 0 ? <polyline points={points(actual)} className={styles.actualLine}/> : null}
-        {projected.length > 0 ? <polyline points={points(projected)} className={styles.projectionLine}/> : null}
-        {actual.length > 0 ? <circle cx={x(actual.at(-1)!.index)} cy={y(actual.at(-1)!.value)} r="4" className={styles.actualDot}/> : null}
-        {days.map((day, index) => (index === 0 || index === days.length - 1 || (index + 1) % 7 === 0 && index < days.length - 2) ? <text key={day.date} x={x(index)} y={height - 9} textAnchor={index === 0 ? "start" : index === days.length - 1 ? "end" : "middle"} className={styles.chartText}>{shortDate(day.date)}</text> : null)}
-      </svg>
+    <div className={styles.chartScroll}>
+      <div className={styles.scale} aria-hidden="true">
+        {ticks.map((tick) => <span key={tick}>{compactNumber.format(tick)} ₽</span>)}
+      </div>
+      <div className={styles.plot} style={{ "--cursor": x(cursor) * 100 + "%", "--today": x(today) * 100 + "%" } as CSSProperties}>
+        <svg className={styles.chart} viewBox="0 0 1000 300" preserveAspectRatio="none" role="img" aria-label="Накопленная выручка за месяц">
+          <defs>
+            <linearGradient id={gradient} gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="0" y2="300">
+              <stop offset="0" stopColor="var(--analytics-ink)" stopOpacity=".2" />
+              <stop offset="1" stopColor="var(--analytics-ink)" stopOpacity=".015" />
+            </linearGradient>
+          </defs>
+          {ticks.map((tick) => (
+            <line key={tick} x1="0" x2="1000" y1={y(tick) * 300} y2={y(tick) * 300} className={styles.chartGrid} />
+          ))}
+          {end && actual.length > 1 && (
+            <polygon points={`${x(start.index) * 1000},${y(0) * 300} ${points(actual)} ${x(end.index) * 1000},${y(0) * 300}`}
+              fill={`url(#${gradient})`} />
+          )}
+          {series.map((item) => (
+            <polyline key={item.label} points={points(item.data)} className={item.line} stroke={item.color} />
+          ))}
+        </svg>
+        {today >= 0 && <div className={styles.todayMarker}><span>Сегодня</span></div>}
+        {active !== null && <i className={styles.chartGuide} />}
+        {series.map((item) => {
+          const point = item.data.at(-1)!;
+          return <i key={item.label} className={styles.chartDot} style={{
+            left: x(point.index) * 100 + "%", top: y(point.value) * 100 + "%", background: item.color
+          }} />;
+        })}
+        {[6, 3, 2].map((count) => {
+          const intervals = Math.min(count - 1, last);
+          return <div key={count} className={styles.chartDates} data-count={count} aria-hidden="true">
+            {Array.from({ length: intervals + 1 }, (_, i) => {
+              const index = intervals ? Math.round(last * i / intervals) : 0;
+              return <span key={index} style={{ left: x(index) * 100 + "%" }}>{shortDate(days[index].date)}</span>;
+            })}
+          </div>;
+        })}
+        <input
+          className={styles.chartRange}
+          type="range"
+          min={0}
+          max={last}
+          value={cursor}
+          aria-label="Накопленная выручка по датам"
+          aria-valuetext={[shortDate(date.date), ...selected.map((item) => item.label + " " + money(item.value))].join(", ")}
+          onChange={(event) => setActive(event.currentTarget.valueAsNumber)}
+          onPointerDown={(event) => {
+            event.preventDefault();
+            event.currentTarget.focus({ preventScroll: true });
+            inspect(event);
+          }}
+          onPointerMove={inspect}
+          onPointerLeave={(event) => {
+            if (event.pointerType !== "touch") setActive(null);
+          }}
+          onFocus={() => setActive(cursor)}
+          onBlur={() => setActive(null)}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") setActive(null);
+          }}
+        />
+        {active !== null && <>
+          {selected.map((item) => <i key={item.label} className={styles.chartDot}
+            style={{ left: "var(--cursor)", top: y(item.value) * 100 + "%", background: item.color }} />)}
+          <div className={styles.chartTip} data-right={cursor > last / 2} aria-hidden="true">
+            <strong>{shortDate(date.date)}{date.state === "today" && " · Сегодня"}</strong>
+            {selected.map((item) => (
+              <div key={item.label}>
+                <i style={{ background: item.color }}/>{item.label}<strong>{money(item.value)}</strong>
+              </div>
+            ))}
+          </div>
+        </>}
+      </div>
     </div>
   </>;
 }
@@ -378,7 +468,7 @@ export function ForecastWorkspace({ data, planning }: { data: ForecastData; plan
           <dl className={styles.goalInputs}>
             <div><dt>Исходная цель по выручке</dt><dd>{money(model.goalRevenue)}</dd></div>
             <div><dt>Требуется выручки с текущего момента</dt><dd>{money(model.requiredRemainingRevenue)}</dd></div>
-            <div><dt>Темп к цели относительно прогноза</dt><dd>{model.requiredUpliftPercent === null ? "—" : `${model.requiredUpliftPercent > 0 ? "+" : ""}${percent(model.requiredUpliftPercent)}`}</dd></div>
+            <div><dt>Темп к цели относительно прогноза</dt><dd>{model.requiredRemainingRevenue === 0 ? "Не требуется" : model.requiredUpliftPercent === null ? "—" : `${model.requiredUpliftPercent > 0 ? "+" : ""}${percent(model.requiredUpliftPercent)}`}</dd></div>
           </dl>
         </div>
         <div className={styles.goalResult}>

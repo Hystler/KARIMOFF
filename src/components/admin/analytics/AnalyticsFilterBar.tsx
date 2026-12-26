@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, ChevronDown, Clock3, Filter, LoaderCircle, RotateCcw, ShoppingBag, Tags, Truck, X } from "lucide-react";
+import { CalendarDays, ChevronDown, Clock3, SlidersHorizontal, LoaderCircle, RotateCcw, Store, Tags, Truck, X } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useOptimistic, useRef, useTransition } from "react";
 import { channelLabels } from "@/lib/analytics/channels";
@@ -49,6 +49,15 @@ export function AnalyticsFilterBar({ filters: applied, options, showSearch = fal
     if (!pending) inFlight.current = null;
   }, [pending, applied]);
 
+  useEffect(()=>{
+    const dismiss=(event:PointerEvent)=>{
+      const el=filtersRef.current;
+      if(el?.open && !el.contains(event.target as Node)) el.open=false;
+    };
+    document.addEventListener("pointerdown",dismiss);
+    return ()=>document.removeEventListener("pointerdown",dismiss);
+  },[]);
+
   // Another click may arrive before the server has returned the previous selection.
   const nextParams = () => new URLSearchParams(inFlight.current ?? analyticsFiltersToParams(applied));
   const apply = (params: URLSearchParams) => {
@@ -93,63 +102,6 @@ export function AnalyticsFilterBar({ filters: applied, options, showSearch = fal
 
   return (
     <div className="analytics-filter-shell">
-      <div className="analytics-selection-mobile">
-        <label className="analytics-select-control">
-          <select aria-label="Канал продаж" value={filters.channel} onChange={e=>navigate({channel:e.target.value})}>
-            <option value="all">Все продажи</option>
-            {options.channels.map(item=><option key={item.value} value={item.value}>{channelLabels[item.value as keyof typeof channelLabels]??item.label}</option>)}
-          </select>
-        </label>
-        <label className="analytics-select-control">
-          <select aria-label="Способ получения" value={filters.fulfillment} onChange={e=>navigate({fulfillment:e.target.value})}>
-            <option value="all">Все способы</option>
-            <option value="pickup">Самовывоз</option>
-            <option value="delivery">Доставка</option>
-          </select>
-        </label>
-      </div>
-      <div className="analytics-sales-modes">
-      <div className="analytics-channel-row" aria-label="Канал продаж">
-        <button
-          type="button"
-          aria-pressed={filters.channel === "all"}
-          className={filters.channel === "all" ? "is-active" : ""}
-          onClick={() => navigate({ channel: "all" })}
-        >
-          Все продажи
-        </button>
-        {options.channels.map((option) => (
-          <button
-            type="button"
-            key={option.value}
-            aria-pressed={filters.channel === option.value}
-            className={filters.channel === option.value ? "is-active" : ""}
-            onClick={() => navigate({ channel: option.value })}
-          >
-            {channelLabels[option.value as keyof typeof channelLabels] ?? option.label}
-          </button>
-        ))}
-      </div>
-
-      <div className="analytics-fulfillment-row" aria-label="Способ получения">
-        {([
-          ["all", "Все", Filter],
-          ["pickup", "Самовывоз", ShoppingBag],
-          ["delivery", "Доставка", Truck]
-        ] as const).map(([value, label, Icon]) => (
-          <button
-            type="button"
-            key={value}
-            aria-pressed={filters.fulfillment === value}
-            className={filters.fulfillment === value ? "is-active" : ""}
-            onClick={() => navigate({ fulfillment: value })}
-          >
-            <Icon size={14} />{label}
-          </button>
-        ))}
-      </div>
-
-      </div>
       <div className="analytics-filter-main">
         <label className="analytics-select-control">
           <CalendarDays size={17} />
@@ -176,6 +128,23 @@ export function AnalyticsFilterBar({ filters: applied, options, showSearch = fal
           </select>
         </label>
 
+
+        <label className="analytics-select-control">
+          <Store size={16} aria-hidden />
+          <select aria-label="Канал продаж" value={filters.channel} onChange={e=>navigate({channel:e.target.value})}>
+            <option value="all">Все продажи</option>
+            {options.channels.map(item=><option key={item.value} value={item.value}>{channelLabels[item.value as keyof typeof channelLabels]??item.label}</option>)}
+          </select>
+        </label>
+        <label className="analytics-select-control">
+          <Truck size={16} aria-hidden />
+          <select aria-label="Способ получения" value={filters.fulfillment} onChange={e=>navigate({fulfillment:e.target.value})}>
+            <option value="all">Все способы</option>
+            <option value="pickup">Самовывоз</option>
+            <option value="delivery">Доставка</option>
+          </select>
+        </label>
+
         {filters.period === "custom" ? (
           <div className="analytics-custom-range">
             <RussianDateRangePicker
@@ -188,9 +157,11 @@ export function AnalyticsFilterBar({ filters: applied, options, showSearch = fal
         ) : null}
 
         {pathname === "/admin/analytics" && <CostControl current={filters.foodCostBasis === "current"} choose={cost=>navigate({cost})} />}
-        <details className="analytics-more-filters group" ref={filtersRef}>
+        <details className="analytics-more-filters group" ref={filtersRef} onKeyDown={e=>{
+          if (e.key==="Escape"){ e.currentTarget.open=false; e.currentTarget.querySelector("summary")?.focus(); }
+        }}>
           <summary>
-            <Filter size={17} />
+            <SlidersHorizontal size={16} />
             Фильтры
             {hasDetailedFilters ? <span className="analytics-filter-dot" /> : null}
             <ChevronDown size={15} className="ml-auto transition-transform group-open:rotate-180" />
@@ -360,7 +331,7 @@ export function AnalyticsFilterBar({ filters: applied, options, showSearch = fal
           <button type="button" className="analytics-active-reset" onClick={() => navigate({
             location: null, terminal: null, employee: null, payment: null, provider: null, category: null,
             product: null, weekday: null, hourFrom: null, hourTo: null
-          })}>Сбросить всё</button>
+          })}>Сбросить фильтры</button>
         </div>
       ) : null}
     </div>

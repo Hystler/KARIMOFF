@@ -1,4 +1,4 @@
-import { ArrowDownRight, ArrowUpRight, Minus, ReceiptText } from "lucide-react";
+import { Wallet, ChartPie, ShoppingBag, Ticket, Layers3, ChevronDown, type LucideIcon, ArrowDownRight, ArrowUpRight, Minus, ReceiptText } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { SortBody, SortHeader, TableSort } from "@/components/admin/TableSort";
@@ -20,7 +20,8 @@ import { AnalyticsBasketSummary, AnalyticsIntelligenceHub } from "./AnalyticsInt
 import styles from "./AnalyticsOverview.module.css";
 import { AnalyticsFullscreenButton } from "./AnalyticsFullscreenButton";
 import { delta, tone } from "./ReportUI";
-import { AnalyticsOverviewContents } from "./AnalyticsSubnav";
+import { ChannelMix } from "./ChannelMix";
+import { addCalendarDays, addCalendarMonths, getDateKey, getZonedParts } from "@/lib/analytics/periods";
 
 const metricTabs: Array<[AnalyticsMetric, string]> = [
   ["revenue", "Выручка"],
@@ -60,6 +61,7 @@ function Delta({ value, inverse = false }: { value: KpiValue; inverse?: boolean 
 
 function KpiCard({
   label,
+  icon: Icon,
   value,
   format,
   inverse = false,
@@ -68,6 +70,7 @@ function KpiCard({
   comparison = true
 }: {
   label: string;
+  icon?: LucideIcon;
   value: KpiValue;
   format: (value: number) => string;
   inverse?: boolean;
@@ -78,7 +81,7 @@ function KpiCard({
   return (
     <article className="analytics-kpi-card">
       <div>
-        <span>{label}</span>
+        <span>{Icon && <Icon size={17} strokeWidth={1.8} aria-hidden/>}{label}</span>
         <div className="analytics-kpi-value"><strong>{available ? format(value.current) : "Нет данных"}</strong></div>
         {hint ? <small className="analytics-kpi-hint">{hint}</small> : null}
       </div>
@@ -94,6 +97,15 @@ function KpiCard({
 
 export function AnalyticsOverview({ dashboard, fulfillment, delivery }: { dashboard: AnalyticsDashboard; fulfillment: FulfillmentRow[] | null; delivery?: ReactNode }) {
   const metricLabel = metricTabs.find(([value]) => value === dashboard.filters.metric)?.[1] ?? "Выручка";
+  const now = new Date();
+  const today = getDateKey(now, dashboard.range.timezone);
+  const hour = getZonedParts(now, dashboard.range.timezone).hour;
+  const incompleteFrom = dashboard.range.toDateKeyExclusive > today ? dashboard.timeline.findIndex(({key})=>{
+    if(dashboard.granularity==="hour") return key >= today + "T" + String(hour).padStart(2,"0");
+    if(dashboard.granularity==="week") return addCalendarDays(key,7)>today;
+    if(dashboard.granularity==="month") return addCalendarMonths(key,1)>today;
+    return key >= today;
+  }) : -1;
   const maxHeat = Math.max(
     1,
     ...dashboard.heatmap.map((cell) => Math.abs(
@@ -115,35 +127,26 @@ export function AnalyticsOverview({ dashboard, fulfillment, delivery }: { dashbo
   const maxWeekday = Math.max(1, ...dashboard.weekdays.map((row) => row.revenue));
 
   return (
-    <div className="contents [&_[id]]:scroll-mt-64">
-      <section className="analytics-kpi-grid" aria-label="Основные показатели">
-        <KpiCard label="Выручка" value={dashboard.kpis.revenue} format={(value) => formatRub(value)} />
-        <KpiCard label="Валовая прибыль блюд" value={kpis.grossProfit} format={formatRub}
+    <div className="contents [&_[id]]:scroll-mt-20">
+      <section className={styles.totals} aria-label="Основные показатели">
+        <KpiCard icon={Wallet} label="Выручка" value={dashboard.kpis.revenue} format={(value) => formatRub(value)} />
+        <KpiCard icon={ChartPie} label="Валовая прибыль блюд" value={kpis.grossProfit} format={formatRub}
           available={kpis.grossProfitAvailable} comparison={kpis.previousProfitAvailable}
-          hint={kpis.grossProfitAvailable ? `Маржа ${formatPercent(kpis.grossMarginPercent)}` : "Проверьте техкарты и цены"} />
-        <KpiCard label="Завершённые продажи" value={kpis.sales} format={formatNumber} />
-        <KpiCard label={dashboard.itemFiltered ? "Выручка выбора на чек" : "Средний чек"} value={kpis.averageCheck} format={formatRub} />
+          hint={!kpis.grossProfitAvailable ? "Проверьте техкарты и цены" : undefined} />
+        <KpiCard icon={ShoppingBag} label="Завершённые продажи" value={kpis.sales} format={formatNumber} />
+        <KpiCard icon={Ticket} label={dashboard.itemFiltered ? "Выручка выбора на чек" : "Средний чек"} value={kpis.averageCheck} format={formatRub} />
       </section>
-      {kpis.sales.previous > 0 && kpis.sales.current > 0 && <section className="analytics-drivers" aria-label="Изменение выручки">
-        <strong>Выручка {delta(bridge.current - bridge.previous)}</strong>
-        {drivers.map(([label, amount]) => <span key={label}>{label} <b data-tone={tone(amount)}>{delta(amount)}</b></span>)}
-      </section>}
-      {kpis.grossProfitAvailable && <p className="analytics-cost-source">
-        Валовая прибыль блюд · себестоимость {formatRub(kpis.foodCost.current)} · покрытие {formatPercent(kpis.foodCostCoveragePercent)}. {costSource}.
-      </p>}
-
-      <AnalyticsOverviewContents />
-
+      <div className={styles.chartPair}>
       <section className="analytics-panel analytics-main-chart analytics-expanded-panel" id="main-analytics-chart">
         <header className="analytics-panel-heading">
           <div>
             <h2>{metricLabel}</h2>
-            <span>{dashboard.range.label} · Москва</span>
+            <span>{dashboard.range.label} · МСК</span>
           </div>
           <div className="analytics-chart-actions">
             <nav aria-label="Метрика графика">
               {metricTabs.map(([value, label]) => (
-                <Link key={value} href={analyticsHref(dashboard.filters, { metric: value })} className={dashboard.filters.metric === value ? "is-active" : ""} scroll={false}>{label}</Link>
+                <Link key={value} href={analyticsHref(dashboard.filters, { metric: value })} className={dashboard.filters.metric === value ? "is-active" : ""} aria-current={dashboard.filters.metric === value ? "true" : undefined} scroll={false}>{label}</Link>
               ))}
             </nav>
             <Link
@@ -151,24 +154,39 @@ export function AnalyticsOverview({ dashboard, fulfillment, delivery }: { dashbo
               className={`analytics-breakdown-toggle ${dashboard.filters.breakdown ? "is-active" : ""}`}
               scroll={false}
             >
-              По каналам
+              <Layers3 size={15} /> По каналам
             </Link>
             <AnalyticsFullscreenButton targetId="main-analytics-chart" />
           </div>
         </header>
-        <AnalyticsTrendChart data={dashboard.timeline} metric={dashboard.filters.metric} breakdown={dashboard.filters.breakdown} />
+        <AnalyticsTrendChart incompleteFrom={incompleteFrom<0?undefined:incompleteFrom} data={dashboard.timeline} metric={dashboard.filters.metric} breakdown={dashboard.filters.breakdown} />
         <div className="analytics-chart-legend">
           {!dashboard.filters.breakdown ? (
-            <><span><i className="bg-karimoff-orange" />Текущий период</span><span><i className="bg-[#AAA7A1]" />{dashboard.comparisonRange.label}</span></>
+            <><span><i className={styles.currentLine} />Текущий период</span>{dashboard.timeline.some(point=>point.previousValue!==null) && <span><i className={styles.previousLine} />{dashboard.comparisonRange.label}</span>}</>
           ) : dashboard.revenueMix.map((row) => (
             <span key={row.channel}><i style={{ background: channelColors[row.channel] }} />{getChannelLabel(row.channel)}</span>
           ))}
         </div>
       </section>
 
+      <ChannelMix rows={dashboard.revenueMix}/>
+      </div>
+      {(kpis.grossProfitAvailable || (kpis.sales.previous>0 && kpis.sales.current>0)) && <details className={styles.explanation}>
+        <summary>
+          <span>Как изменились показатели</span>
+          {kpis.sales.previous>0 && kpis.sales.current>0 && <span>Выручка <b data-tone={tone(bridge.current-bridge.previous)}>{delta(bridge.current-bridge.previous)}</b></span>}
+          {kpis.grossProfitAvailable && kpis.grossMarginPercent!=null && <span>Маржа блюд <b>{formatPercent(kpis.grossMarginPercent)}</b></span>}
+          <ChevronDown size={17}/>
+        </summary>
+        {kpis.sales.previous>0 && kpis.sales.current>0 && <div className="analytics-drivers">
+          <strong>Вклад в изменение выручки</strong>
+          {drivers.map(([label, amount])=><span key={label}>{label} <b data-tone={tone(amount)}>{delta(amount)}</b></span>)}
+        </div>}
+        {kpis.grossProfitAvailable && <p className="analytics-cost-source">Себестоимость блюд — {formatRub(kpis.foodCost.current)}. Покрытие расчёта — {formatPercent(kpis.foodCostCoveragePercent)}. {costSource}.</p>}
+      </details>}
       <section className="analytics-panel analytics-expanded-panel" id="heatmap">
         <header className="analytics-panel-heading">
-          <div><h2>День недели × интервал</h2><span>Рабочие интервалы {formatHours(dashboard.operatingHours)} · Москва</span>
+          <div><h2>Продажи по дням и часам</h2><span>{formatHours(dashboard.operatingHours)} · МСК</span>
             {dashboard.hasOutsideSales && <span>Чеки вне графика учтены в итогах и на графике выручки.</span>}</div>
           <div className="analytics-heading-tools">
             <nav className="analytics-mini-tabs" aria-label="Метрика тепловой карты">
@@ -179,6 +197,10 @@ export function AnalyticsOverview({ dashboard, fulfillment, delivery }: { dashbo
             <AnalyticsFullscreenButton targetId="heatmap" />
           </div>
         </header>
+        <div className={styles.heatKey}>
+          <span>Меньше</span>{[6,28,50,72,94].map(p=><i key={p} style={{background:`color-mix(in srgb,var(--analytics-ink) ${p}%,var(--admin-surface))`}}/>)}<span>Больше</span>
+          {dashboard.filters.heatmapMetric==="revenue" && dashboard.heatmap.some(cell=>cell.revenue<0) && <span>Красным отмечена отрицательная выручка</span>}
+        </div>
         <div className="analytics-heatmap-scroll">
           <div className="analytics-heatmap" style={{ gridTemplateColumns: `34px repeat(${dashboard.operatingHours.length}, minmax(52px, 1fr))` }} role="grid" aria-label="Продажи по дням недели и рабочим интервалам">
             <span />
@@ -197,12 +219,14 @@ export function AnalyticsOverview({ dashboard, fulfillment, delivery }: { dashbo
                   const label = dashboard.filters.heatmapMetric === "revenue"
                     ? formatRub(value)
                     : `${formatNumber(value, dashboard.filters.heatmapMetric === "items" ? 2 : 0)} ${dashboard.filters.heatmapMetric === "items" ? "товаров" : "продаж"}`;
-                  const color = value < 0 ? "220, 38, 38" : "112, 66, 211";
+                  const color = value < 0 ? "var(--admin-danger-text)" : "var(--analytics-ink)";
                   const included = (!dashboard.filters.weekdays.length || dashboard.filters.weekdays.includes(weekday)) &&
                     withinHours(hour, dashboard.filters.hourFrom, dashboard.filters.hourTo);
                   const cellLabel = `${weekdays[weekday - 1]}, ${formatOperatingInterval(hour)} — ${included ? label : "вне выбранного среза"}`;
                   return <span key={hour} role="gridcell" tabIndex={included ? 0 : undefined} aria-label={cellLabel} title={cellLabel}
-                    className={included ? undefined : styles.excludedInterval} style={included ? { backgroundColor: `rgba(${color}, ${0.05 + intensity * 0.9})` } : undefined} />;
+                    className={included ? undefined : styles.excludedInterval} style={included ? { backgroundColor: `color-mix(in srgb, ${color} ${6+intensity*88}%, var(--admin-surface))` } : undefined}>
+                    {included && <span className={styles.heatValue}>{label}</span>}
+                  </span>;
                 })}
               </div>
             ))}

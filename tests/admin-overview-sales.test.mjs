@@ -47,3 +47,24 @@ test("a sales database failure remains unavailable instead of becoming an appare
     revenue: null, sales: null, error: true
   });
 });
+
+test("week chart uses the last seven closed Moscow days within the manager's locations, with signed revenue", async () => {
+  let query;
+  const { getRecentSales } = overview({unsafe: async (text, values) => {
+    query = { text, values };
+    return [{day:"2026-12-31",revenue:"615.5"},{day:"2027-01-01",revenue:"-300"}];
+  }});
+  const days = await getRecentSales({role:"manager",locationIds:["fixture"],cacheKey:"test"},new Date("2027-01-01T21:01:00Z"));
+  assert.match(query.text, /s\.analytics_included = true/);
+  assert.match(query.text, /s\.location_id = any/);
+  assert.deepEqual(query.values, ["2026-12-25T21:00:00.000Z", "2027-01-01T21:00:00.000Z", ["fixture"]]);
+  assert.equal(days.length,7);
+  assert.equal(days[0].day,"2026-12-26");
+  assert.deepEqual(days.slice(-2),[{day:"2026-12-31",revenue:615.5},{day:"2027-01-01",revenue:-300}]);
+});
+
+test("failed and empty reports never render a fictitious week of zero sales", async () => {
+  const scope = {role:"owner",locationIds:null,cacheKey:"all"};
+  assert.equal(await overview({unsafe:async()=>{throw Error("offline")}}).getRecentSales(scope),null);
+  assert.deepEqual(await overview({unsafe:async()=>[]}).getRecentSales(scope),[]);
+});

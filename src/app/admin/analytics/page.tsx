@@ -4,7 +4,7 @@ import { AnalyticsFilterBar } from "@/components/admin/analytics/AnalyticsFilter
 import { AnalyticsOverview } from "@/components/admin/analytics/AnalyticsOverview";
 import { AnalyticsRefreshButton } from "@/components/admin/analytics/AnalyticsRefreshButton";
 import { DeliveryAnalyticsOverview } from "@/components/admin/analytics/DeliveryAnalyticsOverview";
-import { AnalyticsSubnav } from "@/components/admin/analytics/AnalyticsSubnav";
+import { AnalyticsOverviewContents, AnalyticsSubnav } from "@/components/admin/analytics/AnalyticsSubnav";
 import { getCurrentStaff } from "@/lib/admin-auth";
 import { getAnalyticsDashboard } from "@/lib/analytics/dashboard";
 import { getDeliveryAnalyticsSummary } from "@/lib/analytics/delivery";
@@ -70,6 +70,7 @@ export default async function AnalyticsPage({ searchParams }: PageProps) {
               Касса · {evotorSyncLabel}
             </span>
           )}
+          <AnalyticsOverviewContents />
           <AnalyticsRefreshButton />
         </div>
       </header>

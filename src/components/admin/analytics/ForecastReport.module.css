@@ -103,22 +103,158 @@
 .error { color: var(--admin-danger-text); background: var(--admin-danger-bg); }
 .costNote { margin: 0; color: var(--admin-muted); background: var(--admin-surface-raised); }
 .costNote svg { color: var(--admin-accent-text); }
-.chartLegend { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; margin-bottom: -10px; font-size: 12px; color: var(--admin-muted); }
-.chartLegend span { display: inline-flex; gap: 7px; align-items: center; }
-.chartLegend i { width: 19px; height: 0; border-top: 2px solid; }
-.chartLegend .planLegend { border-color: var(--admin-accent-text); border-top-style: dashed; }
-.chartLegend .actualLegend { border-color: var(--admin-text); }
-.chartLegend .projectionLegend { border-color: var(--admin-info-text); border-top-style: dashed; }
-.chartScroll { min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; }
-.chart { width: 100%; min-width: 530px; height: auto; overflow: visible; vertical-align: middle; }
-.chartGrid { stroke: var(--admin-border); stroke-width: 1; }
-.chartText { fill: var(--admin-muted); font-size: 11px; font-weight: 500; font-variant-numeric: tabular-nums; }
-.todayMarker { stroke: var(--admin-muted); stroke-dasharray: 2 5; stroke-width: 1; opacity: .65; }
-.planLine, .actualLine, .projectionLine { fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
-.planLine { stroke: var(--admin-accent-text); stroke-dasharray: 6 5; }
-.actualLine { stroke: var(--admin-text); stroke-width: 3; }
-.projectionLine { stroke: var(--admin-info-text); stroke-dasharray: 3 4; stroke-width: 3; }
-.actualDot { fill: var(--admin-text); stroke: var(--admin-surface); stroke-width: 1.5; }
+.chartLegend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--admin-muted);
+}
+.chartLegend span { display: inline-flex; gap: 8px; align-items: center; }
+.chartLegend i { width: 22px; height: 0; border-top: 2px solid; }
+.chartLegend .planLegend { border-color: var(--admin-muted); border-top-style: dashed; }
+.chartLegend .actualLegend { border-color: var(--analytics-ink); border-top-width: 3px; }
+.chartLegend .projectionLegend { border-color: var(--admin-info-text); border-top-style: dotted; border-top-width: 3px; }
+
+.chartScroll {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 14px;
+  padding: 21px 6px 36px 0;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--admin-muted);
+}
+.scale {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  text-align: right;
+  line-height: 1;
+  margin-block: -.5em;
+  white-space: nowrap;
+}
+.plot {
+  height: clamp(210px, 19vw, 325px);
+  container-type: inline-size;
+  position: relative;
+}
+.chart { width: 100%; height: 100%; overflow: visible; }
+.chart :is(line, polyline) { vector-effect: non-scaling-stroke; }
+.chartGrid { stroke: var(--admin-border); stroke-dasharray: 3 4; }
+.planLine, .actualLine, .projectionLine {
+  fill: none;
+  stroke-width: 2.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.planLine { stroke-dasharray: 7 6; stroke-width: 2; }
+.actualLine { stroke-width: 3; }
+.projectionLine { stroke-dasharray: 1 5; stroke-width: 3; }
+
+.chartDates {
+  position: absolute;
+  inset: calc(100% + 12px) 0 auto;
+  white-space: nowrap;
+}
+.chartDates span { position: absolute; transform: translateX(-50%); }
+.chartDates span:first-child:not(:only-child) { transform: none; }
+.chartDates span:last-child:not(:only-child) { transform: translateX(-100%); }
+.chartDates[data-count="3"], .chartDates[data-count="2"] { display: none; }
+@container (width < 480px) {
+  .chartDates[data-count="6"] { display: none; }
+  .chartDates[data-count="3"] { display: block; }
+}
+@container (width < 230px) {
+  .chartDates[data-count="3"] { display: none; }
+  .chartDates[data-count="2"] { display: block; }
+}
+
+.todayMarker, .chartGuide {
+  position: absolute;
+  inset-block: 0;
+  width: 100%;
+  pointer-events: none;
+}
+.todayMarker::before, .chartGuide::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: var(--today);
+  border-left: 1px dashed var(--analytics-ink);
+  opacity: .65;
+}
+.todayMarker span {
+  position: absolute;
+  left: clamp(34px, var(--today), 100% - 34px);
+  top: -26px;
+  transform: translateX(-50%);
+  border-radius: 6px;
+  padding: 3px 8px;
+  background: var(--admin-accent-bg);
+  color: var(--admin-accent-text);
+  font-size: 11px;
+  line-height: 1.4;
+  font-weight: 650;
+}
+.chartGuide::before { left: var(--cursor); border-left-style: solid; }
+.chartDot {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 2px solid var(--admin-surface);
+  pointer-events: none;
+}
+.chartRange {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+.plot:has(.chartRange:focus-visible) {
+  outline: 2px solid var(--admin-accent-text);
+  outline-offset: 4px;
+}
+.chartTip {
+  position: absolute;
+  left: var(--cursor);
+  top: 0;
+  transform: translateX(16px);
+  pointer-events: none;
+  display: grid;
+  gap: 7px;
+  width: max-content;
+  max-width: min(100%, 242px);
+  padding: 11px 13px;
+  color: var(--admin-text);
+  border-radius: 12px;
+  border: 1px solid var(--admin-border);
+  background: var(--admin-surface);
+  box-shadow: 0 5px 20px rgb(19 15 34 / 10%), var(--admin-shadow);
+}
+.chartTip[data-right="true"] { transform: translateX(calc(-100% - 16px)); }
+.chartTip div { display: flex; align-items: center; min-width: 0; gap: 7px; color: var(--admin-muted); }
+.chartTip i { flex: none; width: 7px; height: 7px; border-radius: 50%; }
+.chartTip strong { color: var(--admin-text); font-weight: 650; }
+.chartTip div strong { margin-left: auto; text-align: right; }
+@container (width < 530px) {
+  .chartTip[data-right] { left: 0; transform: none; padding: 8px 10px; }
+  .chartTip[data-right="true"] { top: auto; bottom: 0; }
+}
+@media (max-width: 560px) {
+  .chartScroll { font-size: 11px; gap: 8px; }
+  .chartLegend { gap: 8px 12px; font-size: 11px; }
+  .chartLegend i { width: 15px; }
+}
 .summaryTable { display: grid; gap: 8px; }
 .scroll { max-width: 100%; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; border: 1px solid var(--admin-border); border-radius: 10px; scrollbar-color: var(--admin-border) var(--admin-surface-raised); }
 .table { width: 100%; min-width: 590px; border-collapse: collapse; font-size: 13px; line-height: 1.45; text-align: left; }
@@ -185,7 +321,7 @@
 .assumptionRows { margin: 0 0 10px; }
 .assumptionRows > div { padding: 8px 0; }
 .srOnly { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
-.workspace :is(a, button, input, select, summary):focus-visible, .scroll:focus-visible, .chartScroll:focus-visible { outline: 2px solid var(--admin-accent-text); outline-offset: 2px; }
+.workspace :is(a, button, input, select, summary):focus-visible, .scroll:focus-visible { outline: 2px solid var(--admin-accent-text); outline-offset: 2px; }
 .workspace ::selection { background: var(--admin-accent-bg); color: var(--admin-accent-text); }
 .workspace input { caret-color: var(--admin-accent-text); }
 @media (max-width: 1140px) {
@@ -201,6 +337,8 @@
 }
 @media (max-width: 560px) {
   .panel { padding: 16px; gap: 14px; }
+  .goalInputs > div, .goalResult dl > div { gap: 8px; }
+  .goalInputs dd, .goalResult dd { flex: none; max-width: 52%; font-size: 14px; overflow-wrap: break-word; }
   .dayMetrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dayMetrics > div { padding: 12px 10px; }
   .dayMetrics > div:nth-child(2n) { border-right: 0; padding-right: 0; }

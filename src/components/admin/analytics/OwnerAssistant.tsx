@@ -4,11 +4,23 @@ import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import {
   ArrowRight,
+  ArrowUp,
   ArrowUpRight,
+  BadgePercent,
+  CalendarClock,
+  ChartLine,
+  ChefHat,
   LoaderCircle,
   Plus,
   ChartNoAxesCombined,
+  Receipt,
+  ShieldCheck,
+  ShoppingBasket,
   SlidersHorizontal,
+  Sparkles,
+  Store,
+  UsersRound,
+  Wallet,
   MessageCircle
 } from "lucide-react";
 import { askAssistantDialog } from "@/app/admin/assistant/actions";
@@ -21,7 +33,7 @@ import {
 import type { Briefing } from "@/lib/analytics/owner-briefing";
 import { people } from "@/lib/reservations/model";
 import { formatNumber, formatRub, formatPercent } from "@/lib/format";
-import { Stat, delta } from "./ReportUI";
+import { Stat, delta, tone } from "./ReportUI";
 import s from "./Reports.module.css";
 import a from "./OwnerAssistant.module.css";
 
@@ -29,6 +41,19 @@ const modes = [
   { id: "query", label: "Вопрос", icon: MessageCircle },
   { id: "probability", label: "Вероятность", icon: ChartNoAxesCombined },
   { id: "scenario", label: "Что если", icon: SlidersHorizontal }
+] as const;
+const topics = [
+  ["yesterday", Receipt],
+  ["hall", UsersRound],
+  ["profit", Wallet],
+  ["forecast", ChartLine],
+  ["margin", BadgePercent],
+  ["menu", ChefHat],
+  ["locations", Store],
+  ["stock", ShoppingBasket],
+  ["ingredient", SlidersHorizontal],
+  ["price", ChartNoAxesCombined],
+  ["probability", CalendarClock]
 ] as const;
 const labels: Record<AssistantKind, string> = {
   probability: "Оценка по истории",
@@ -82,20 +107,7 @@ function Answer({ answer }: { answer: AssistantAnswer }) {
         </dl>
       )}
       {answer.observations && (
-        <details className={a.details}>
-          <summary>Показать выручку за 12 дней</summary>
-          <dl className={s.ledger}>
-            {answer.observations.map((row) => (
-              <div key={row.day}>
-                <dt>
-                  {row.day}
-                  {row.exceeded ? " · выше порога" : ""}
-                </dt>
-                <dd className={row.exceeded ? a.status : undefined}>{formatRub(row.revenue, 2)}</dd>
-              </div>
-            ))}
-          </dl>
-        </details>
+        <Observations days={answer.observations} />
       )}
       {answer.note && <p className={s.note}>{answer.note}</p>}
       {!!answer.links?.length && (
@@ -121,6 +133,34 @@ function Answer({ answer }: { answer: AssistantAnswer }) {
         <Answer key={index} answer={part} />
       ))}
     </div>
+  );
+}
+
+function Observations({ days }: { days: NonNullable<AssistantAnswer["observations"]> }) {
+  const peak = Math.max(1, ...days.map((day) => day.revenue));
+  const showBars = days.every((day) => day.revenue >= 0);
+  return (
+    <details className={a.details}>
+      <summary>Показать выручку за 12 дней</summary>
+      <dl className={a.observations}>
+        {days.map((row) => (
+          <div key={row.day}>
+            <dt>
+              {row.day}
+              {row.exceeded && <span> · выше порога</span>}
+            </dt>
+            <dd>
+              {showBars && (
+                <span className={a.track} aria-hidden="true">
+                  <span style={{ width: (row.revenue / peak) * 100 + "%" }} />
+                </span>
+              )}
+              <span>{formatRub(row.revenue, 2)}</span>
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </details>
   );
 }
 
@@ -225,13 +265,20 @@ export function OwnerAssistant({ data, model }: { data: Briefing; model: string 
 
   return (
     <div className={s.stack}>
-      <dl className={s.summary}>
+      <dl className={`${s.summary} ${a.overview}`}>
         <Stat
           name="Выручка за вчера"
           value={yesterday.available ? formatRub(yesterday.revenue) : "—"}
           detail={
             yesterday.available && weekAgo.available
-              ? delta(yesterday.revenue - weekAgo.revenue) + " к тому же дню неделю назад"
+              ? (
+                  <>
+                    <strong data-tone={tone(yesterday.revenue - weekAgo.revenue)}>
+                      {delta(yesterday.revenue - weekAgo.revenue)}
+                    </strong>{" "}
+                    к тому же дню неделю назад
+                  </>
+                )
               : "Недостаточно данных для сравнения"
           }
         />
@@ -252,9 +299,11 @@ export function OwnerAssistant({ data, model }: { data: Briefing; model: string 
         />
       </dl>
       <div className={a.workspace}>
-        <section className={s.panel}>
+        <section className={`${s.panel} ${a.dialog}`}>
           <div className={s.line}>
-            <h2>Что хотите проверить?</h2>
+            <h2>
+              <Sparkles size={20} /> Что хотите проверить?
+            </h2>
             {history.length > 0 && (
               <button
                 type="button"
@@ -265,7 +314,8 @@ export function OwnerAssistant({ data, model }: { data: Briefing; model: string 
                   setContext(null);
                   setValue("");
                   setMode("query");
-                  input.current?.focus();
+                  input.current?.focus({ preventScroll: true });
+                  input.current?.closest("section")?.scrollIntoView({ block: "nearest" });
                 }}
               >
                 <Plus size={16} /> Новый диалог
@@ -463,36 +513,41 @@ export function OwnerAssistant({ data, model }: { data: Briefing; model: string 
                     }
                   }}
                 />
-                <button
-                  type="submit"
-                  disabled={pending || !value.trim()}
-                  className={s.action}
-                  aria-label="Задать вопрос"
-                >
-                  Спросить <ArrowRight size={17} />
-                </button>
+                <div className={a.toolbar}>
+                  {model ? (
+                    <label className={a.toggle}>
+                      <input
+                        type="checkbox"
+                        checked={useAI}
+                        disabled={pending}
+                        onChange={(e) => setUseAI(e.target.checked)}
+                      />
+                      OpenAI · {modelLabel(model)}
+                    </label>
+                  ) : (
+                    <span className={a.status}>Расчёты ACORE</span>
+                  )}
+                  <button
+                    type="submit"
+                    disabled={pending || !value.trim()}
+                    className={s.action}
+                    aria-label="Задать вопрос"
+                  >
+                    Спросить <ArrowUp size={17} />
+                  </button>
+                </div>
               </form>
-              <div className={s.line}>
-                <span className={a.keys}>Enter — отправить · Shift + Enter — новая строка</span>
-                {model ? (
-                  <label className={a.toggle}>
-                    <input
-                      type="checkbox"
-                      checked={useAI}
-                      disabled={pending}
-                      onChange={(e) => setUseAI(e.target.checked)}
-                    />
-                    OpenAI · {modelLabel(model)}
-                  </label>
-                ) : (
-                  <span className={a.status}>Расчёты ACORE</span>
-                )}
+              <span className={a.keys}>Enter — отправить · Shift + Enter — новая строка</span>
+              <div className={a.privacy}>
+                <ShieldCheck size={16} />
+                <p>
+                  {useAI && configured
+                    ? "OpenAI получает вопрос со скрытыми числами и названиями в кавычках, а также названия и единицы измерения активных ингредиентов. Цены и остатки остаются в ACORE. Не вводите личные данные."
+                    : configured
+                      ? "В локальном режиме используйте быстрые вопросы или укажите название из справочника. Для поиска по смыслу включите OpenAI."
+                      : "ACORE обрабатывает вопросы локально. Выберите быстрый вопрос или укажите точное название из справочника."}
+                </p>
               </div>
-              <p className={s.muted}>
-                {useAI && configured
-                  ? "OpenAI получает вопрос со скрытыми числами и названиями в кавычках, а также названия и единицы измерения активных ингредиентов. Цены и остатки остаются в ACORE. Не вводите личные данные."
-                  : "Локальный режим поддерживает быстрые вопросы и расчёты. Для поиска по смыслу включите OpenAI или укажите название из справочника."}
-              </p>
               {!configured && (
                 <details className={a.details}>
                   <summary>Как подключить OpenAI</summary>
@@ -505,20 +560,24 @@ export function OwnerAssistant({ data, model }: { data: Briefing; model: string 
             </div>
           )}
         </section>
-        <section aria-label="Примеры вопросов" className={a.examples}>
+        <section aria-label="Примеры вопросов" className={`${s.panel} ${a.examples}`}>
           <h2>Быстрые вопросы</h2>
-          {Object.values(suggestions).map((q) => (
-            <button
-              type="button"
-              key={q}
-              disabled={pending}
-              onClick={() => quick(q)}
-              aria-pressed={turn?.question === q}
-            >
-              {q}
-              <ArrowUpRight size={15} />
-            </button>
-          ))}
+          {topics.map(([kind, Icon]) => {
+            const question = suggestions[kind];
+            return question && (
+              <button
+                type="button"
+                key={kind}
+                disabled={pending}
+                onClick={() => quick(question)}
+                aria-pressed={turn?.question === question}
+              >
+                <Icon size={17} />
+                <span>{question}</span>
+                <ArrowUpRight size={15} />
+              </button>
+            );
+          })}
         </section>
       </div>
     </div>

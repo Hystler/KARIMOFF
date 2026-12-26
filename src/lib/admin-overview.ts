@@ -2,7 +2,7 @@ import "server-only";
 
 import { getPostgresSql } from "@/lib/postgres/server";
 import { parseAnalyticsFilters } from "@/lib/analytics/filters";
-import { getAnalyticsRange } from "@/lib/analytics/periods";
+import { addCalendarDays, getDateKey, getAnalyticsRange } from "@/lib/analytics/periods";
 import { buildSalesWhere } from "@/lib/analytics/query";
 import type { AnalyticsScope } from "@/lib/analytics/types";
 
@@ -57,6 +57,36 @@ export async function getAdminDailySales(scope: AnalyticsScope, now = new Date()
     return { revenue: numeric(row.revenue), sales: numeric(row.sales), error: false };
   } catch {
     return { revenue: null, sales: null, error: true };
+  }
+}
+
+// Only completed Moscow days belong in this comparison. The live shift has its own total.
+export async function getRecentSales(scope: AnalyticsScope, now = new Date()) {
+  const today = getDateKey(now);
+  const dateFrom = addCalendarDays(today, -7);
+  const dateTo = addCalendarDays(today, -1);
+  const range = getAnalyticsRange({ period: "custom", dateFrom, dateTo, now });
+  const filters = parseAnalyticsFilters({ period: "custom", from: dateFrom, to: dateTo });
+  const where = buildSalesWhere(filters, range, scope, { includedOnly: true });
+  try {
+    const rows = await getPostgresSql().unsafe<{ day: string; revenue: string | number }[]>(
+      `
+      select to_char(s.analytics_at at time zone 'Europe/Moscow','YYYY-MM-DD') as day,
+             sum(s.net_revenue)::numeric as revenue
+        from public.canonical_analytics_sales s
+       where ${where.text}
+       group by 1
+    `,
+      where.values as never[]
+    );
+    if (!rows.length) return [];
+    const amounts = new Map(rows.map((row) => [row.day, numeric(row.revenue)]));
+    return Array.from({ length: 7 }, (_, index) => {
+      const day = addCalendarDays(dateFrom, index);
+      return { day, revenue: amounts.get(day) ?? 0 };
+    });
+  } catch {
+    return null;
   }
 }
 

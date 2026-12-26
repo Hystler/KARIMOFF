@@ -18,7 +18,7 @@ import {
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { SortBody, SortHeader, TableSort } from "@/components/admin/TableSort";
-import { getAdminDailySales, getAdminOverviewSnapshot } from "@/lib/admin-overview";
+import { getAdminDailySales, getRecentSales, getAdminOverviewSnapshot } from "@/lib/admin-overview";
 import { getAnalyticsScope } from "@/lib/analytics/permissions";
 import { getCurrentStaff } from "@/lib/admin-auth";
 import { getAdminOrders } from "@/lib/orders";
@@ -59,6 +59,75 @@ function DashboardLink({
   );
 }
 
+function LastWeek({ days }: { days: Awaited<ReturnType<typeof getRecentSales>> }) {
+  if (!days?.length)
+    return (
+      <section className="week-report">
+        <h2>Выручка за 7 полных дней</h2>
+        <p>{days ? "В этот период нет продаж." : "Не удалось загрузить продажи за неделю."}</p>
+      </section>
+    );
+  const revenue = days.map((item) => item.revenue);
+  const max = Math.max(0, ...revenue);
+  const min = Math.min(0, ...revenue);
+  const range = max - min || 1;
+  const label = new Intl.DateTimeFormat("ru-RU", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC"
+  });
+  const peak = Math.max(max, -min);
+  const unit = peak >= 1_000_000 ? 1_000_000 : peak >= 1_000 ? 1_000 : 1;
+  const compact = new Intl.NumberFormat("ru-RU", {
+    maximumFractionDigits: unit > 1 && peak / unit < 100 ? 1 : 0
+  });
+  const date = (day: string) => new Date(day + "T12:00:00Z");
+  return (
+    <section className="week-report">
+      <header>
+        <h2>Выручка за 7 полных дней</h2>
+        <Link href={`/admin/analytics?period=custom&from=${days[0].day}&to=${days[6].day}`}>
+          К отчёту <ArrowUpRight size={15} />
+        </Link>
+      </header>
+      <p className="week-unit">
+        {unit === 1 ? "В рублях" : unit === 1_000 ? "В тысячах рублей" : "В миллионах рублей"}
+      </p>
+      <div className="week-bars">
+        {days.map(({ day, revenue: value }) => {
+          const caption = label.format(date(day));
+          const title = caption + " · " + number.format(value) + " ₽";
+          return (
+            <Link
+              key={day}
+              href={`/admin/analytics?period=custom&from=${day}&to=${day}`}
+              prefetch={false}
+              title={title}
+              aria-label={title}
+            >
+              <b>{compact.format(value / unit)}</b>
+              <span style={{ "--zero": (-min / range) * 100 + "%" } as React.CSSProperties}>
+                <i
+                  data-negative={value < 0}
+                  data-max={max > 0 && value === max}
+                  style={{
+                    height: (Math.abs(value) / range) * 100 + "%",
+                    bottom: ((Math.min(value, 0) - min) / range) * 100 + "%"
+                  }}
+                />
+              </span>
+              <small>
+                {caption.split(",")[0]} {Number(day.slice(-2))}
+              </small>
+            </Link>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 export default async function AdminPage() {
   const staff = await getCurrentStaff();
   if (!staff) redirect("/admin/login");
@@ -70,11 +139,12 @@ export default async function AdminPage() {
     ? null
     : locations.map((location) => location.id);
   const scope = await getAnalyticsScope();
-  const [{ orders, error, notConfigured }, overview, dailySales, dining] = await Promise.all([
+  const [{ orders, error, notConfigured }, overview, dailySales, dining, recent] = await Promise.all([
     getAdminOrders(locationIds),
     getAdminOverviewSnapshot(),
     getAdminDailySales(scope),
-    dailyDiningSummary(locations)
+    dailyDiningSummary(locations),
+    getRecentSales(scope)
   ]);
   const activeOrders = orders
     .filter((order) => order.is_operational && !isStaleActiveOrder(order) && !["handed_out", "cancelled"].includes(order.kitchen_status))
@@ -128,6 +198,8 @@ export default async function AdminPage() {
         </article>
       </section>
 
+      <div className="overview-shift">
+      <LastWeek days={recent} />
       <section className="admin-overview-workflow" aria-labelledby="overview-workflow-title">
         <header><h2 id="overview-workflow-title">Поток заказов</h2><Link href="/admin/orders">Все заказы <ArrowUpRight size={15} aria-hidden="true" /></Link></header>
         <div className="admin-overview-lanes">
@@ -146,6 +218,7 @@ export default async function AdminPage() {
         </div>
       </section>
 
+      </div>
       <section className="admin-overview-modules" aria-labelledby="overview-modules-title">
         <h2 id="overview-modules-title">Рабочие разделы</h2>
         <div className="admin-overview-module-grid">

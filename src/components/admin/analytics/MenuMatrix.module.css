@@ -173,3 +173,212 @@
     grid-template-columns: 1fr;
   }
 }
+
+.visual {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr);
+  align-items: center;
+  gap: 32px;
+}
+.visual [data-group="star"] {
+  --segment: var(--analytics-ink);
+}
+.visual [data-group="hidden"] {
+  --segment: var(--channel-mobile);
+}
+.visual [data-group="review"] {
+  --segment: var(--admin-warning-text);
+}
+.visual [data-group="volume"] {
+  --segment: var(--channel-aggregator);
+}
+.visual .matrix {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0;
+}
+.visual .matrix button {
+  padding: 11px 14px;
+  gap: 1px;
+  border: 0;
+  background: transparent;
+  border-radius: 10px;
+}
+.visual .matrix button:is([aria-pressed="true"], :hover) {
+  background: var(--admin-surface-raised);
+}
+.visual .matrix button[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1px var(--segment);
+}
+.visual .matrix strong {
+  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+}
+.visual .matrix strong::before {
+  content: "";
+  background: var(--segment);
+  border-radius: 50%;
+  height: 9px;
+  width: 9px;
+  flex: none;
+}
+.visual .matrix button b {
+  font-size: 17px;
+  color: var(--admin-text);
+}
+.visual .matrix span {
+  color: var(--admin-muted);
+  font-size: 12px;
+  line-height: 1.5;
+  padding-left: 18px;
+}
+.visual .matrix small {
+  font-size: 12px;
+  margin: 3px 0 0 18px;
+  font-weight: 600;
+}
+.plotBlock {
+  min-width: 0;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+.axisLabel,
+.xTitle,
+.plotText {
+  font-size: 12px;
+  color: var(--admin-muted);
+}
+.xTitle {
+  text-align: right;
+}
+.plot {
+  position: relative;
+  margin: 18px 18px 33px 58px;
+  height: 232px;
+}
+.gridLine,
+.gridColumn,
+.thresholdX,
+.thresholdY {
+  position: absolute;
+  pointer-events: none;
+}
+.gridLine,
+.thresholdY {
+  width: 100%;
+  height: 0;
+  border-top: 1px solid var(--admin-border);
+}
+.gridColumn,
+.thresholdX {
+  height: 100%;
+  width: 0;
+  border-left: 1px solid var(--admin-border);
+}
+.gridColumn {
+  border-color: color-mix(in srgb, var(--admin-border) 65%, transparent);
+}
+.thresholdX,
+.thresholdY {
+  border-color: var(--admin-muted);
+  border-style: dashed;
+  opacity: 0.78;
+}
+.gridLine span,
+.gridColumn span {
+  position: absolute;
+  color: var(--admin-muted);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.gridLine span {
+  right: calc(100% + 11px);
+  transform: translateY(-50%);
+}
+.gridColumn span {
+  top: calc(100% + 7px);
+  transform: translateX(-50%);
+}
+.point {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+.point::before {
+  content: "";
+  width: 11px;
+  height: 11px;
+  background: var(--segment);
+  border-radius: 50%;
+  border: 1px solid var(--admin-surface);
+}
+.point:disabled {
+  opacity: 0.12;
+  pointer-events: none;
+}
+.point:enabled:is(:hover, :focus-visible) {
+  z-index: 2;
+  background: var(--segment);
+  outline: 2px solid var(--admin-surface);
+}
+.point:is(:hover, :focus-visible)::before {
+  border-color: var(--segment);
+}
+.plotText {
+  min-height: 23px;
+  margin-top: 8px;
+}
+.plotText strong {
+  color: var(--admin-text);
+}
+.item {
+  scroll-margin-top: 78px;
+}
+@container (max-width:920px) {
+  .visual {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .visual .matrix {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .visual .matrix button {
+    padding: 11px;
+    background: var(--admin-surface-raised);
+  }
+  .visual .matrix small {
+    display: none;
+  }
+  .visual .matrix button span {
+    padding: 0;
+  }
+  .visual .matrix strong {
+    gap: 5px;
+    font-size: 13px;
+  }
+  .plot {
+    height: 190px;
+    margin-left: 49px;
+  }
+}
+@container (max-width:420px) {
+  .visual .matrix strong {
+    font-size: 12px;
+  }
+  .visual .matrix button {
+    padding: 9px;
+  }
+  .visual .matrix button b {
+    font-size: 14px;
+  }
+  .gridColumn[data-minor="true"] span {
+    display: none;
+  }
+}

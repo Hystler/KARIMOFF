@@ -188,6 +188,15 @@ export function ReservationWorkspace({ initial, initialRoom, initialView, initia
     }
   }
   const dialog = { close: () => show(), submit: save, busy, error: problem, clearError: () => setProblem("") };
+  const roomHeader = room && (
+    <div className={s.boardHeader}>
+      <div className={s.rooms}>
+        {rooms.map(r => <button type="button" key={r.id} aria-pressed={r.id === room.id} onClick={() => setRoomId(r.id)}>{r.name}</button>)}
+        {canEdit && <button type="button" className={s.addRoom} aria-label="Добавить зал" title="Добавить зал" onClick={() => editor()}><Plus /></button>}
+      </div>
+      {canEdit && <button type="button" className={s.editRoom} aria-label="Редактировать зал" onClick={() => editor(room)}><Pencil /><span>Редактировать зал</span></button>}
+    </div>
+  );
   return (
     <main className={`admin-content ${s.workspace}`}>
       <header className={s.heading}>
@@ -241,16 +250,11 @@ export function ReservationWorkspace({ initial, initialRoom, initialView, initia
           </div>
         </div>
         <div className={s.work} aria-busy={loading} inert={loading}>
-          {tab !== "prep" && <div className={s.boardHeader}>
-            <div className={s.rooms}>
-              {rooms.map(r => <button type="button" key={r.id} aria-pressed={r.id === room.id} onClick={() => setRoomId(r.id)}>{r.name}</button>)}
-              {canEdit && <button type="button" className={s.addRoom} aria-label="Добавить зал" title="Добавить зал" onClick={() => editor()}><Plus /></button>}
-            </div>
-            {canEdit && <button type="button" className={s.editRoom} aria-label="Редактировать зал" onClick={() => editor(room)}><Pencil /><span>Редактировать зал</span></button>}
-          </div>}
+          {tab === "list" && roomHeader}
           {tab === "prep" ? <Preparation key={location.id + day} board={board} manage={manage} open={open} /> :
             tab === "list" ? <BookingList board={board} bookings={visits} open={open} /> : <div className={s.split}>
             <section className={s.stage} aria-label={room.name}>
+              {roomHeader}
               {tab === "calendar" ? <Month board={board} bookings={visits} chooseDay={chooseDay} /> :
                 <>
                   <div className={s.occupancy}>
