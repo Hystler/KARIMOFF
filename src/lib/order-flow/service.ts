@@ -192,11 +192,12 @@ export async function transitionOrder(params: {
   actorRole: OrderActorRole;
   deviceSource: string;
   station?: "snacks" | "main";
+  allowDemoTable?: boolean;
 }) {
   const data = await getPostgresSql().begin(async (sql) => {
-    const [order] = await sql<{ delivery_type: string; kitchen_status: string; is_test: boolean; source: string; payment_status: string; payment_provider: string | null }[]>`
+    const [order] = await sql<{ delivery_type: string; kitchen_status: string; is_test: boolean; source: string; payment_status: string; payment_provider: string | null; visit_id: string | null }[]>`
       select delivery_type, kitchen_status, is_test, source, payment_status,
-             source_metadata->>'payment_provider' as payment_provider
+             source_metadata->>'payment_provider' as payment_provider, source_metadata->>'acore_demo_visit' as visit_id
       from public.orders where id = ${params.orderId}::uuid for update
     `;
     const fail = (message: string): never => { throw Object.assign(new Error(message), { code: "P0001" }); };
@@ -212,7 +213,15 @@ export async function transitionOrder(params: {
     if (params.status === "cancelled" && order.kitchen_status === "handed_to_courier") {
       fail("После передачи курьеру заказ нельзя отменить из кухни.");
     }
-    if (params.status === "handed_out" && !order.is_test && ["pos", "kiosk"].includes(order.source)
+    // The local table simulator alone allows serving an unpaid dish.
+    const atTable = params.allowDemoTable && process.env.ACORE_DEMO === "1"
+      && process.env.PAYMENTS_ENABLED === "false" && order.source === "pos"
+      && order.payment_provider === "acore_demo_table" && order.visit_id;
+    if (params.status === "cancelled" && order.payment_status === "paid"
+      && (order.payment_provider === "acore_demo_table" || order.payment_provider === "acore_demo_counter")) {
+      fail("Оплаченный заказ нельзя отменить на кухне.");
+    }
+    if (!atTable && params.status === "handed_out" && !order.is_test && ["pos", "kiosk"].includes(order.source)
       && !["paid", "partially_refunded"].includes(order.payment_status)) {
       fail("Оплата не подтверждена. Сначала оплатите заказ на кассе.");
     }

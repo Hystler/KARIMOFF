@@ -3,6 +3,8 @@
 import { useActionState, useEffect, useRef, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import { BrandWordmark } from "@/components/Logo";
+import { DemoRoleSwitcher } from "@/components/operations/DemoRoleSwitcher";
+import type { DemoRole } from "@/lib/demo-roles";
 import { BRAND_NAME } from "@/lib/brand";
 import styles from "./KitchenWorkspace.module.css";
 import {
@@ -38,22 +40,27 @@ import {
   type OrderActorRole,
   type OrderFlowItem,
   type OrderFlowOrder,
-  type OrderLocation,
-  kitchenStatusLabel
+  type OrderLocation
 } from "@/lib/order-flow/types";
 import { kitchenStations, kitchenStationLabels, kitchenViewStatus, stationItems, stationStatus, type KitchenView } from "@/lib/order-flow/kitchen-stations";
 
 const columns: Array<{ status: KitchenStatus; title: string; empty: string }> = [
-  { status: "new", title: "Новые", empty: "Новых заказов нет" },
-  { status: "cooking", title: "Готовятся", empty: "Сейчас ничего не готовится" },
-  { status: "ready", title: "Готово", empty: "Нет заказов к выдаче" }
+  { status: "new", title: "Новые", empty: "Здесь появятся заказы с кассы и из приложения." },
+  { status: "cooking", title: "Готовятся", empty: "Когда кухня начнёт готовить, заказ переместится сюда." },
+  { status: "ready", title: "Готово", empty: "Здесь собираются заказы к выдаче." }
 ];
 
 const actionLabels: Partial<Record<KitchenStatus, string>> = {
-  cooking: "Начать готовить",
-  ready: "Готово",
-  handed_out: "Выдан"
+  cooking: "Взять в работу",
+  ready: "Готово"
 };
+function kitchenHint(role: OrderActorRole, demoRole?: DemoRole) {
+  if (demoRole === "kitchen_worker") return "Возьмите в работу блюда своей станции. Готовность отметит повар.";
+  if (role === "cook") return "Возьмите блюда в работу и нажмите «Готово», когда они приготовлены. Нажмите на блюдо, чтобы открыть техкарту.";
+  if (role === "cashier") return "Дождитесь готовности всех блюд. Когда передадите заказ гостю или курьеру, отметьте выдачу.";
+  return "Возьмите блюда в работу на каждой станции. Когда все станции отметят «Готово», заказ можно выдать.";
+}
+
 const stationPreferenceKey = "karimoff.kitchen.station.v1";
 
 function formatRequested(value: string) {
@@ -194,6 +201,7 @@ function RecipeDrawer({ item, onClose }: { item: OrderFlowItem; onClose: () => v
 function OrderTicket({
   order,
   role,
+  demoRole,
   sla,
   now,
   view,
@@ -201,6 +209,7 @@ function OrderTicket({
 }: {
   order: OrderFlowOrder;
   role: OrderActorRole;
+  demoRole?: DemoRole;
   sla: KitchenSla;
   now: number;
   view: KitchenView;
@@ -214,16 +223,23 @@ function OrderTicket({
   const tone = elapsed === null ? "normal" : classifySla(elapsed, sla);
   const visibleItems = stationItems(order, view);
   const viewStatus = kitchenViewStatus(order, view);
+  const table = order.source === "pos" ? order.comment?.match(/^Стол [^·\n]+ · \d+ гост(?:ь|я|ей)(?= · |$)/i)?.[0] : undefined;
+  const comment = table ? order.comment?.slice(table.length).replace(/^ · /, "") : order.comment;
   const awaitingTerminalPayment = order.paymentProvider === "evotor" && order.paymentStatus === "pending";
   const target = order.kitchenStatus === "ready"
     ? order.fulfillmentType === "delivery" ? "handed_to_courier" : "handed_out"
     : undefined;
-  const canAdvance = target && !awaitingTerminalPayment ? canTransitionKitchen(role, order.kitchenStatus, target) : false;
+  const paidInDemo = Boolean(demoRole) && order.paymentStatus === "paid"
+    && (order.paymentProvider === "acore_demo_table" || order.paymentProvider === "acore_demo_counter");
+  const payAtTable = Boolean(demoRole) && order.paymentProvider === "acore_demo_table";
+  const needsPayment = order.source === "pos" && !order.isTest && !payAtTable
+    && !["paid", "partially_refunded"].includes(order.paymentStatus);
+  const canAdvance = target && !awaitingTerminalPayment && !needsPayment && canTransitionKitchen(role, order.kitchenStatus, target);
   const toneClasses = viewStatus === "ready"
     ? "border-emerald-500 bg-emerald-50"
     : viewStatus === "cooking"
       ? "border-amber-400 bg-amber-50"
-      : "border-red-500 bg-red-50";
+      : "border-violet-400 bg-white";
 
   return (
     <article className={`${styles.ticket} rounded-lg border-2 shadow-sm ${toneClasses}`} data-order-ticket={order.id}>
@@ -232,10 +248,10 @@ function OrderTicket({
           <div className="flex flex-wrap items-center gap-2">
             <strong className="text-xl font-black tabular-nums">{order.displayNumber}</strong>
             <span className="rounded-full bg-black/5 px-2.5 py-1 text-[11px] font-black uppercase text-black/55">{orderSourceLabel(order.source)}</span>
-            {order.isTest ? <span className="rounded-full bg-sky-100 px-2.5 py-1 text-[11px] font-black uppercase text-sky-800">Test</span> : null}
+            {order.isTest ? <span className="rounded-full bg-sky-100 px-2.5 py-1 text-[11px] font-black uppercase text-sky-800">Тест</span> : null}
             {awaitingTerminalPayment ? <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-black uppercase text-amber-900">Ожидает оплаты</span> : null}
           </div>
-          <p className="mt-1 break-words text-sm font-bold text-black/65">{order.publicDisplayName}</p>
+          {!table ? <p className="mt-1 break-words text-sm font-bold text-black/65">{order.publicDisplayName}</p> : null}
         </div>
         <div className={`shrink-0 rounded-md px-2 py-1 text-right ${tone === "critical" ? "bg-red-600 text-white" : tone === "warning" ? "bg-amber-400 text-black" : "bg-[#121214] text-white"}`}>
           <p className="font-mono text-base font-black tabular-nums">{elapsed === null ? "—" : formatElapsed(elapsed)}</p>
@@ -243,10 +259,17 @@ function OrderTicket({
       </header>
 
       <div className="mt-2 flex flex-wrap gap-1 text-xs font-bold text-black/60">
-        <span className="inline-flex min-h-8 items-center gap-1.5 rounded-lg bg-black/5 px-2.5">
-          {order.fulfillmentType === "pickup" ? <PackageCheck size={15} /> : <MapPin size={15} />}
-          {order.fulfillmentType === "pickup" ? "Самовывоз" : "Доставка"}
-        </span>
+        {table ? (
+          <strong className={styles.table}>{table}</strong>
+        ) : (
+          <span className="inline-flex min-h-8 items-center gap-1.5 rounded-lg bg-black/5 px-2.5">
+            {order.fulfillmentType === "pickup" ? <PackageCheck size={15} /> : <MapPin size={15} />}
+            {order.fulfillmentType === "pickup" ? "Самовывоз" : "Доставка"}
+          </span>
+        )}
+        {payAtTable && ["pending", "unpaid"].includes(order.paymentStatus) ? (
+          <span className="inline-flex min-h-8 items-center rounded-lg bg-black/5 px-2.5">Оплата за столом</span>
+        ) : null}
         {order.fulfillmentMode === "scheduled" && order.requestedAt ? (
           <span className="inline-flex min-h-8 items-center gap-1.5 rounded-lg bg-[var(--kitchen-accent-bg)] px-2.5 text-[var(--kitchen-accent)]">
             <Clock3 size={15} /> К {formatRequested(order.requestedAt)}
@@ -277,9 +300,9 @@ function OrderTicket({
         ))}
       </div>
 
-      {order.comment ? (
+      {comment ? (
         <p className="mt-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-sm font-bold leading-5 text-amber-900">
-          {order.comment}
+          {comment}
         </p>
       ) : null}
 
@@ -292,6 +315,9 @@ function OrderTicket({
 
       {view !== "all" && viewStatus === "ready" && order.kitchenStatus !== "ready" ? <p className={styles.waiting}>Станция готова. Остальные позиции: {order.items.filter((item) => item.kitchenStatus !== "ready").length}</p> : null}
       {awaitingTerminalPayment ? <p className={styles.waiting}>Заказ виден кухне. Начните готовить после оплаты на терминале.</p> : null}
+      {order.kitchenStatus === "ready" && needsPayment && !awaitingTerminalPayment ? (
+        <p className={styles.waiting}>Касса должна подтвердить оплату перед выдачей.</p>
+      ) : null}
       <div className={styles.actions}>
         {order.kitchenStatus !== "ready" && !awaitingTerminalPayment ? kitchenStations.filter((station) => view === "all" || view === station).map((station) => {
           const items = stationItems(order, station);
@@ -299,6 +325,9 @@ function OrderTicket({
           const from = stationStatus(items);
           const to = from === "new" ? "cooking" : "ready";
           if (from === "ready") return <p className={styles.stationDone} key={station}><CheckCircle2 size={16} />{kitchenStationLabels[station]}: готово</p>;
+          if (demoRole === "kitchen_worker" && to === "ready") {
+            return <p className={styles.waiting} key={station}>{kitchenStationLabels[station]} · повар отметит готовность</p>;
+          }
           if (!canTransitionKitchen(role, from, to)) return null;
           return <form action={action} key={station}>
             <input type="hidden" name="order_id" value={order.id} />
@@ -320,11 +349,11 @@ function OrderTicket({
             <input type="hidden" name="device_source" value="kds" />
             <button type="submit" disabled={pending} className={`${styles.advance} ${styles.ready}`}>
               <CheckCircle2 size={18} />
-              {pending ? "Сохраняем…" : order.fulfillmentType === "delivery" ? "Передать курьеру" : kitchenStatusLabel(target)}
+              {pending ? "Сохраняем…" : order.fulfillmentType === "delivery" ? "Передать курьеру" : table ? "Подать на стол" : "Выдать заказ"}
             </button>
           </form>
         ) : null}
-        {canCancelOrder(role) && order.kitchenStatus !== "ready" && !awaitingTerminalPayment ? (
+        {canCancelOrder(role) && order.kitchenStatus !== "ready" && !awaitingTerminalPayment && !paidInDemo ? (
           <form action={action}>
             <input type="hidden" name="order_id" value={order.id} />
             <input type="hidden" name="from_status" value={order.kitchenStatus} />
@@ -345,6 +374,7 @@ export function KitchenWorkspace({
   sla,
   metrics,
   role,
+  demoRole,
   staffName,
   initialCursor,
   embedded = false
@@ -355,11 +385,13 @@ export function KitchenWorkspace({
   sla: KitchenSla;
   metrics: KitchenOperationsMetrics;
   role: OrderActorRole;
+  demoRole?: DemoRole;
   staffName: string;
   initialCursor: number;
   embedded?: boolean;
 }) {
   const router = useRouter();
+  const posUrl = `/pos?location=${encodeURIComponent(location.id)}`;
   const [now, setNow] = useState(0);
   const [selectedItem, setSelectedItem] = useState<OrderFlowItem | null>(null);
   const [view, setView] = useState<KitchenView>("all");
@@ -467,7 +499,8 @@ export function KitchenWorkspace({
               <button type="button" onClick={() => router.refresh()} className={`grid h-11 w-11 place-items-center rounded-lg ${embedded ? "border border-black/10 bg-white" : "bg-white/10"}`} aria-label="Обновить очередь" title="Обновить очередь">
                 <RefreshCw size={19} />
               </button>
-              {!embedded && role !== "cook" ? <a href="/pos" className="inline-flex min-h-11 items-center rounded-lg bg-[#bb9aff] px-4 text-sm font-black text-[#121214]">POS</a> : null}
+              {!embedded && role !== "cook" ? <a href={posUrl} className="inline-flex min-h-11 items-center rounded-lg bg-[#bb9aff] px-4 text-sm font-black text-[#121214]">Касса</a> : null}
+              {demoRole && !embedded ? <DemoRoleSwitcher role={demoRole} locationId={location.id} /> : null}
             </div>
           </div>
           <div className={styles.stats}>
@@ -488,6 +521,12 @@ export function KitchenWorkspace({
             onClick={() => selectView(key)} title={key === "main" ? "Бургеры, шаурма, роллы, хот-доги" : label}
           >{label}<span>{orders.filter((order) => stationItems(order, key).length > 0).length}</span></button>)}
         </div>
+        {!embedded ? (
+          <div className={styles.guide}>
+            <ChefHat size={20} aria-hidden="true" />
+            <p>{kitchenHint(role, demoRole)}</p>
+          </div>
+        ) : null}
         <div id="kitchen-queue" role="tabpanel" aria-labelledby={`station-tab-${view}`} className={styles.board}
           style={{ "--kitchen-columns": queueColumns.map((column) => column.orders.length || !visibleOrders.length ? "minmax(0, 1fr)" : "155px").join(" ") } as CSSProperties}>
           {queueColumns.map((column) => {
@@ -500,9 +539,18 @@ export function KitchenWorkspace({
                 </div>
                 <div className={styles.tickets} tabIndex={items.length ? 0 : undefined} role="region" aria-label={`${column.title}: заказы`}>
                   {items.length ? items.map((order) => (
-                    <OrderTicket key={`${order.id}:${view}`} order={order} view={view} role={role} sla={sla} now={now} onRecipe={setSelectedItem} />
+                    <OrderTicket key={`${order.id}:${view}`} order={order} view={view} role={role} demoRole={demoRole} sla={sla} now={now} onRecipe={setSelectedItem} />
                   )) : (
-                    <p className={embedded ? styles.empty : "py-2 text-sm text-black/45"}>{column.empty}</p>
+                    <div className={styles.empty}>
+                      {view !== "all" && !visibleOrders.length && orders.length > 0 && column.status === "new" ? (
+                        <button type="button" onClick={() => selectView("all")}>Показать все заказы ({orders.length})</button>
+                      ) : !orders.length && column.status === "new" && role !== "cook" && !embedded ? (
+                        <>
+                          <p>Отправьте заказ на кухню с кассы этой точки.</p>
+                          <a href={posUrl}>Открыть кассу</a>
+                        </>
+                      ) : <p>{column.empty}</p>}
+                    </div>
                   )}
                 </div>
               </section>

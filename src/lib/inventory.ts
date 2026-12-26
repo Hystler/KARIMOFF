@@ -110,8 +110,22 @@ function inventoryTableError(message: string | null | undefined, table = "invent
   return formatMissingTableError(message, table);
 }
 
-function hasGlobalInventoryAccess(staff: Awaited<ReturnType<typeof getCurrentStaff>>) {
-  return Boolean(staff && (staff.legacy || staff.role === "owner" || staff.role === "admin"));
+function visibleMovement(staff: NonNullable<Awaited<ReturnType<typeof getCurrentStaff>>>) {
+  const sql = getPostgresSql();
+  if (staff.legacy || staff.role === "owner" || staff.role === "admin") return sql`true`;
+  if (staff.demoRole === "manager") {
+    return sql`movement.order_id is null or exists (
+      select 1 from public.orders order_row
+      where order_row.id = movement.order_id and order_row.location_id = ${staff.demoLocationId ?? null}::uuid
+    )`;
+  }
+  return sql`movement.order_id is null or exists (
+    select 1 from public.orders order_row
+    join public.staff_location_access access
+      on access.order_location_id = order_row.location_id
+     and access.staff_id = ${staff.id}::uuid
+    where order_row.id = movement.order_id
+  )`;
 }
 
 function canViewInventory(staff: Awaited<ReturnType<typeof getCurrentStaff>>) {
@@ -120,23 +134,11 @@ function canViewInventory(staff: Awaited<ReturnType<typeof getCurrentStaff>>) {
 
 async function countVisibleInventoryMovementsSince(createdAt: string, staff: NonNullable<Awaited<ReturnType<typeof getCurrentStaff>>>) {
   const sql = getPostgresSql();
-  const unrestricted = hasGlobalInventoryAccess(staff);
   const [row] = await sql<{ count: number }[]>`
     select count(*)::int as count
     from public.inventory_movements movement
     where movement.created_at >= ${createdAt}::timestamptz
-      and (
-        ${unrestricted}::boolean
-        or movement.order_id is null
-        or exists (
-          select 1
-          from public.orders order_row
-          join public.staff_location_access access
-            on access.order_location_id = order_row.location_id
-           and access.staff_id = ${staff.id}::uuid
-          where order_row.id = movement.order_id
-        )
-      )
+      and (${visibleMovement(staff)})
   `;
   return Number(row?.count ?? 0);
 }
@@ -264,7 +266,6 @@ export async function getInventoryMovements(filters?: { ingredientId?: string; m
   const ingredientsResult = await getAdminIngredients();
   const ingredientNames = new Map(ingredientsResult.ingredients.map((ingredient) => [ingredient.id, ingredient.name]));
   const sql = getPostgresSql();
-  const unrestricted = hasGlobalInventoryAccess(staff);
   let data: Record<string, unknown>[] = [];
   let error: { message?: string } | null = null;
   try {
@@ -275,18 +276,7 @@ export async function getInventoryMovements(filters?: { ingredientId?: string; m
       from public.inventory_movements movement
       where (${filters?.ingredientId ?? null}::text is null or movement.ingredient_id::text = ${filters?.ingredientId ?? null}::text)
         and (${filters?.movementType ?? null}::text is null or movement.movement_type = ${filters?.movementType ?? null}::text)
-        and (
-          ${unrestricted}::boolean
-          or movement.order_id is null
-          or exists (
-            select 1
-            from public.orders order_row
-            join public.staff_location_access access
-              on access.order_location_id = order_row.location_id
-             and access.staff_id = ${staff.id}::uuid
-            where order_row.id = movement.order_id
-          )
-        )
+        and (${visibleMovement(staff)})
       order by movement.created_at desc
       limit 100
     `;

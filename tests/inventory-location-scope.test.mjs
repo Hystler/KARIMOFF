@@ -201,6 +201,15 @@ test('order-linked inventory movements are scoped by assigned order location; gl
     const managerABIds = new Set(managerABResult.movements.map(row => row.id));
     for (const id of movementIds) assert.equal(managerABIds.has(id), true);
 
+    for (const id of [null, managerAB.id]) {
+      currentStaff = { id, role: 'manager', legacy: false, demoRole: 'manager', demoLocationId: pointA.id };
+      const scoped = await inventory.getInventoryMovements();
+      const scopedIds = new Set(scoped.movements.map(row => row.id));
+      for (const visible of [movementA.id, ...expectedGlobalIds]) assert.equal(scopedIds.has(visible), true);
+      assert.equal(scopedIds.has(movementB.id), false);
+      assert.equal((await inventory.getInventoryCards()).movementsToday, baselineMovementCount + 3);
+    }
+
     for (const role of ['owner', 'admin']) {
       currentStaff = { id: null, role, legacy: false };
       const allRows = await inventory.getInventoryMovements();

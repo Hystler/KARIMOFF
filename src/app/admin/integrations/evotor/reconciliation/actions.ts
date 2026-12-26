@@ -80,7 +80,11 @@ export async function confirmSaleReconciliationAction(formData: FormData) {
         `;
         if (!proof) throw new Error("POS_PROOF_REQUIRED");
       }
-      if (!staff.legacy && !["owner", "admin"].includes(staff.role)) {
+      if (staff.demoRole === "manager") {
+        if (!staff.demoLocationId || staff.demoLocationId !== order.location_id || receipt.location_id !== staff.demoLocationId) {
+          throw new Error("FORBIDDEN");
+        }
+      } else if (!staff.legacy && !["owner", "admin"].includes(staff.role)) {
         const access = await transaction<{ allowed: boolean }[]>`
           select exists (
             select 1
@@ -173,7 +177,9 @@ export async function removeSaleReconciliationAction(formData: FormData) {
       `;
       const link = links[0];
       if (!link) throw new Error("NOT_FOUND");
-      if (!staff.legacy && !["owner", "admin"].includes(staff.role)) {
+      if (staff.demoRole === "manager") {
+        if (!staff.demoLocationId || staff.demoLocationId !== link.location_id) throw new Error("FORBIDDEN");
+      } else if (!staff.legacy && !["owner", "admin"].includes(staff.role)) {
         const access = await transaction<{ allowed: boolean }[]>`
           select exists (
             select 1

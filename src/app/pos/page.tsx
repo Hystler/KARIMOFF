@@ -27,7 +27,9 @@ async function loadPosResource<T>(resource: string, load: () => Promise<T>): Pro
   }
 }
 
-export default async function PosPage() {
+export default async function PosPage({ searchParams }: {
+  searchParams: Promise<{ location?: string; visit?: string }>;
+} = { searchParams: Promise.resolve({}) }) {
   const staff = await getCurrentStaff();
   if (!staff) redirect("/admin/login?redirectTo=/pos");
   if (!canCreatePosOrder(staff.role)) redirect("/kitchen");
@@ -44,7 +46,10 @@ export default async function PosPage() {
   } catch {
     return <OperationsUnavailable title="POS временно недоступен" message="Не удалось загрузить меню и точку. Проверьте связь и повторите." />;
   }
-  const location = locations.find((item) => item.isDefault) ?? locations[0];
+  const params = await searchParams;
+  const location = locations.find((item) => item.id === params.location || item.key === params.location)
+    ?? locations.find((item) => item.id === staff.demoLocationId)
+    ?? locations.find((item) => item.isDefault) ?? locations[0];
   if (!location) return <OperationsUnavailable title="Не настроена точка продаж" message="Добавьте активную точку в настройках ERP." />;
   if (paymentsEnabled) {
     const locationIds = locations.map((item) => item.id);
@@ -59,6 +64,7 @@ export default async function PosPage() {
   const details = await loadPosResource("nutrition", () => getPublicProductComposition(products)).catch(() => new Map());
   return (
     <PosWorkspace
+      key={location.id}
       details={details}
       products={products}
       locations={locations}
@@ -66,6 +72,8 @@ export default async function PosPage() {
       initialLocationId={location.id}
       initialIdempotencyKey={randomUUID()}
       staffName={staff.name}
+      demoRole={staff.demoRole}
+      initialVisit={staff.demoRole && typeof params.visit === "string" ? params.visit : undefined}
       showOverview={staff.role !== "cashier"}
       testMode={process.env.TEST_ORDER_MODE === "true"}
       paymentsEnabled={paymentsEnabled}

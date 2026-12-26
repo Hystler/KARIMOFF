@@ -75,3 +75,26 @@
   .catalogBody h2 { font-size: 13px; }
   .catalogBody button { word-break: normal; overflow-wrap: break-word; }
 }
+.workspace[data-demo=true] .catalogCard { border-radius:15px; box-shadow:0 2px 8px #11122c06; }
+.workspace[data-demo=true] .catalogBody { padding:13px; }
+.workspace[data-demo=true] .checkout {padding-bottom:32px}
+.workspace[data-demo=true] .catalogBody h2 {font-weight:670}
+@media (min-width: 1280px) {
+  .workspace[data-demo=true] .layout { grid-template-columns: minmax(0, 1fr) 396px; }
+}
+@media (max-width: 700px) {
+  .workspace[data-demo=true] .topBar>div { padding-block:8px; }
+  .workspace[data-demo=true] .topBar nav { gap:5px; }
+  .workspace[data-demo=true] .topBar nav a { min-width:38px; min-height:38px; padding:7px; }
+}
+@media (max-width: 760px) {
+  .workspace[data-demo=true] .topBar nav { width:100%; }
+  .workspace[data-demo=true] .topBar nav button[popovertarget] {
+    position:absolute;
+    top:10px;
+    right:12px;
+    max-width:44vw;
+  }
+  .workspace[data-demo=true] .topBar > div > div:first-child { max-width:49vw; }
+  .workspace[data-demo=true] :global(#pos-order) { scroll-margin-top:114px; }
+}

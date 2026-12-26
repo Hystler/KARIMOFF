@@ -1,0 +1,347 @@
+.bar,
+.service,
+.modal,
+.actions {
+  --ink: var(--admin-text, #211e32);
+  --soft: var(--admin-muted, #666577);
+  --line: var(--admin-border, #e3e2eb);
+  --paper: var(--admin-surface, #fff);
+  --violet: var(--admin-accent-text, #6938cb);
+  --tint: var(--admin-accent-bg, #f1ebff);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.bar {
+  padding: 12px 16px 10px;
+  margin: auto;
+  max-width: 1800px;
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+}
+.toolbar,
+.tabs,
+.help,
+.row,
+.modal header,
+.fields,
+.choose {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.tabs {
+  flex: 1;
+  overflow-x: auto;
+  min-width: 0;
+  padding: 3px;
+  scrollbar-width: thin;
+}
+.tabs button,
+.table,
+.choose,
+.secondary,
+.primary,
+.bar select,
+.fields select {
+  padding: 9px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--ink);
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 640;
+  line-height: 1.45;
+}
+.tabs button {
+  flex: none;
+  min-width: 120px;
+  text-align: left;
+  padding-block: 6px;
+}
+.tabs strong,
+.choose strong {
+  display: block;
+}
+.tabs button[aria-pressed="true"],
+.table[aria-pressed="true"],
+.table[data-seated="true"],
+.choose:hover,
+.secondary:hover {
+  background: var(--tint);
+  color: var(--violet);
+  border-color: color-mix(in srgb, var(--violet) 56%, var(--paper));
+}
+.bar small,
+.modal small,
+.service small,
+.actions small,
+.help {
+  display: block;
+  color: var(--soft);
+  font-size: 12px;
+  line-height: 1.55;
+  font-weight: 500;
+}
+.help {
+  display: flex;
+  margin-top: 5px;
+  align-items: baseline;
+  gap: 8px;
+}
+.help span {
+  font-weight: 730;
+  color: var(--violet);
+}
+.help a {
+  display: inline-flex;
+  align-items: center;
+  color: var(--violet);
+  font-weight: 700;
+  white-space: nowrap;
+  margin-left: auto;
+}
+.bar select,
+.fields select {
+  width: auto;
+  padding-right: 34px;
+  max-width: 180px;
+}
+.primary,
+.secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 45px;
+  width: 100%;
+  font-size: 14px;
+  font-weight: 700;
+  transition: background-color 0.15s;
+}
+.primary {
+  background: #7041d4;
+  border-color: transparent;
+  color: white;
+}
+.primary:hover:not(:disabled) {
+  background: #6031c6;
+}
+.toolbar > .primary {
+  width: auto;
+  flex: none;
+}
+.secondary {
+  color: var(--violet);
+  border-color: color-mix(in srgb, var(--violet) 30%, var(--paper));
+}
+.bar button:disabled,
+.service button:disabled,
+.actions button:disabled,
+.modal button:disabled {
+  opacity: 0.53;
+  cursor: default;
+}
+.service,
+.actions,
+.seat {
+  display: grid;
+  gap: 10px;
+}
+.service {
+  margin-bottom: 14px;
+}
+.row,
+.modal header,
+.choose {
+  justify-content: space-between;
+}
+.row > strong {
+  font-size: 17px;
+}
+.row > h2 {
+  font-size: 20px;
+  font-weight: 760;
+}
+.bill {
+  border: 1px solid var(--line);
+  padding: 14px;
+  border-radius: 15px;
+  background: var(--admin-surface-raised, #f7f6fb);
+}
+.bill .secondary,
+.round .primary {
+  margin-top: 12px;
+}
+.round {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  margin-top: 10px;
+  font-size: 13px;
+}
+.round p {
+  margin: 4px 0;
+  line-height: 1.55;
+}
+.round .row b {
+  white-space: nowrap;
+}
+.choose {
+  width: 100%;
+  text-align: left;
+  gap: 10px;
+}
+.choose > span {
+  flex: 1;
+}
+.choose svg,
+.invoice svg {
+  color: var(--violet);
+}
+.success,
+.error {
+  border-radius: 10px;
+  padding: 11px 13px;
+  font-size: 13px;
+  line-height: 1.5;
+  font-weight: 600;
+}
+.success {
+  background: #daf6e9;
+  color: #145a41;
+}
+.error {
+  background: #ffeee9;
+  color: #962c25;
+}
+.modal {
+  width: min(520px, calc(100vw - 28px));
+  max-height: calc(100dvh - 34px);
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: var(--paper);
+  margin: auto;
+  box-shadow: 0 18px 70px #0d0a263d;
+  overscroll-behavior: contain;
+}
+.modal[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.modal::backdrop {
+  background: #100d21a6;
+}
+.modal header h2 {
+  font-size: 21px;
+  font-weight: 750;
+  letter-spacing: -0.025em;
+}
+.modal header button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  height: 36px;
+  width: 36px;
+}
+.room {
+  overflow-y: auto;
+  min-height: 100px;
+  scrollbar-width: thin;
+}
+.room section + section {
+  margin-top: 16px;
+}
+.modal h3 {
+  font-weight: 710;
+  font-size: 15px;
+  margin-bottom: 7px;
+}
+.tables {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(95px, 1fr));
+  gap: 8px;
+}
+.table {
+  padding: 8px;
+  line-height: 1.5;
+  text-align: left;
+}
+.table:hover:not(:disabled) {
+  border-color: var(--violet);
+}
+.seat {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+.fields label {
+  display: grid;
+  gap: 5px;
+  flex: 1;
+  color: var(--soft);
+  font-size: 13px;
+  min-width: 0;
+}
+.fields select {
+  width: 100%;
+  max-width: 100%;
+}
+.modal > p:not(.error) {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--soft);
+}
+.invoice {
+  display: grid;
+  justify-items: center;
+  gap: 7px;
+  background: var(--tint);
+  padding: 20px;
+  border-radius: 15px;
+}
+.invoice strong {
+  font-size: 32px;
+  line-height: 1.2;
+  font-weight: 780;
+}
+@media (max-width: 660px) {
+  .toolbar {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .tabs {
+    flex: 0 0 100%;
+  }
+  .bar select,
+  .toolbar > .primary {
+    flex: 1;
+  }
+  .help {
+    align-items: flex-start;
+  }
+  .modal {
+    padding: 16px;
+  }
+  .tables {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .table {
+    font-size: 13px;
+  }
+}
+
+.reminder {
+  color: var(--soft);
+  margin-top: 10px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  font-size: 13px;
+}
+:global(html[data-theme="dark"]) .success { background:#18362d; color:#92e5c5; }
+:global(html[data-theme="dark"]) .error { background:#3a1d28; color:#ffb5bc; }

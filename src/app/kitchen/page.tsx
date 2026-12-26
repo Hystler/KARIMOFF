@@ -41,5 +41,17 @@ export default async function KitchenPage({
   } catch {
     return <OperationsUnavailable title="Очередь не загрузилась" message="Заказы не изменены. Проверьте сеть и повторите." />;
   }
-  return <KitchenWorkspace orders={orders.filter((order) => isOrderVisibleToKitchen(order, sla))} location={location} locations={locations} sla={sla} metrics={metrics} role={staff.role} staffName={staff.name} initialCursor={initialCursor} />;
+  return (
+    <KitchenWorkspace
+      orders={orders.filter((order) => isOrderVisibleToKitchen(order, sla))}
+      location={location}
+      locations={locations}
+      sla={sla}
+      metrics={metrics}
+      role={staff.role}
+      demoRole={staff.demoRole}
+      staffName={staff.name}
+      initialCursor={initialCursor}
+    />
+  );
 }

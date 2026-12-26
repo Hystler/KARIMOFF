@@ -7,18 +7,7 @@ import { createEvotorPosPayment } from "@/lib/integrations/evotor/pos-payments";
 import { canStaffAccessOrderLocation } from "@/lib/order-flow/access";
 import type { PosOrderActionState } from "@/lib/order-flow/pos-action-state";
 import { isStagingUiMode } from "@/lib/staging-ui-mode";
-
-const itemSchema = z.object({
-  product_id: z.guid(),
-  quantity: z.number().int().min(1).max(20),
-  removed_ingredient_ids: z.array(z.guid()).max(50).default([]),
-  extras: z.array(z.object({
-    ingredient_id: z.guid(),
-    quantity: z.number().int().min(1).max(20)
-  })).max(30).default([]),
-  modifier_option_ids: z.array(z.string().uuid()).max(20).default([]),
-  note: z.string().trim().max(300).default("")
-});
+import { itemSchema } from "@/lib/order-flow/pos-input";
 
 const payloadSchema = z.object({
   locationId: z.guid(),

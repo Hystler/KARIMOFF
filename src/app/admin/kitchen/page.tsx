@@ -17,6 +17,7 @@ export default async function KitchenPage({
 }) {
   const staff = await getCurrentStaff();
   if (!staff) redirect("/admin/login");
+  if (staff.demoRole && (staff.role === "cook" || staff.demoRole === "waiter")) redirect("/kitchen");
   const params = await searchParams;
   let locations;
   try {
@@ -47,7 +48,7 @@ export default async function KitchenPage({
     <main className="admin-content admin-content-wide">
       {params.saved ? <div className="admin-alert admin-alert-success">Настройки кухни сохранены.</div> : null}
       {params.error ? <div className="admin-alert admin-alert-error">{params.error}</div> : null}
-      <KitchenWorkspace orders={orders.filter((order) => isOrderVisibleToKitchen(order, sla))} location={location} locations={locations} sla={sla} metrics={metrics} role={staff.role} staffName={staff.name} initialCursor={initialCursor} embedded />
+      <KitchenWorkspace orders={orders.filter((order) => isOrderVisibleToKitchen(order, sla))} location={location} locations={locations} sla={sla} metrics={metrics} role={staff.role} staffName={staff.name} initialCursor={initialCursor} demoRole={staff.demoRole} embedded />
       {staff.legacy || ["owner", "admin", "manager"].includes(staff.role) ? (
         <details className="admin-card group mt-5 px-4 py-3 sm:px-5 sm:py-4">
           <summary className="flex cursor-pointer list-none items-center gap-3 text-sm font-bold"><SlidersHorizontal size={18} strokeWidth={1.8}/>Время приготовления и приём заказов<ChevronDown size={18} className="ml-auto transition-transform group-open:rotate-180" /></summary>

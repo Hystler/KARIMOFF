@@ -10,6 +10,7 @@ export async function getAccessibleOrderLocations(
 ): Promise<OrderLocation[]> {
   const locations = await getOrderLocations();
   if (staff.legacy || staff.role === "owner" || staff.role === "admin") return locations;
+  if (staff.demoRole) return locations.filter((location) => location.id === staff.demoLocationId);
   if (!staff.id) return [];
 
   const sql = getPostgresSql();
@@ -39,11 +40,12 @@ export async function canStaffAccessOrderLocation(
 
 export async function canStaffAccessOrder(staff: CurrentStaff, orderId: string) {
   const sql = getPostgresSql();
-  const [order] = await sql<{ is_test: boolean }[]>`
-    select is_test from public.orders where id = ${orderId}::uuid
+  const [order] = await sql<{ is_test: boolean; location_id: string }[]>`
+    select is_test, location_id from public.orders where id = ${orderId}::uuid
   `;
   if (!order || order.is_test !== (process.env.TEST_ORDER_MODE === "true")) return false;
   if (staff.legacy || staff.role === "owner" || staff.role === "admin") return true;
+  if (staff.demoRole) return canStaffAccessOrderLocation(staff, order.location_id);
   if (!staff.id) return false;
   const rows = await sql<{ allowed: boolean }[]>`
     select exists (

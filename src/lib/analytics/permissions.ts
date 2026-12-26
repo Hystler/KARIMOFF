@@ -24,6 +24,10 @@ export async function getAnalyticsScope(): Promise<AnalyticsScope> {
     return { role: "admin", locationIds: null, cacheKey: `admin:${staff.id ?? "all"}` };
   }
 
+  if (staff.demoRole === "manager") {
+    const locationIds = staff.demoLocationId ? [`order:location:${staff.demoLocationId}`] : [];
+    return { role: "manager", locationIds, cacheKey: `manager:demo:${locationIds.join(",") || "none"}` };
+  }
   if (!staff.id) throw new AnalyticsAccessError();
 
   const sql = getPostgresSql();

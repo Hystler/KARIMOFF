@@ -21,8 +21,35 @@
 .tabs button { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 8px 12px; border-bottom: 3px solid transparent; font-size: 14px; font-weight: 700; }
 .tabs button[aria-selected="true"] { border-bottom-color: var(--kitchen-accent); color: var(--kitchen-accent); }
 .tabs button span { font-size: 12px; color: #50555b; font-variant-numeric: tabular-nums; }
+.guide { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; color: #41404b; font-size: 14px; line-height: 1.45; }
+.guide svg { flex: none; color: var(--kitchen-accent); }
+.table {
+  padding: 5px 10px;
+  border-radius: 8px;
+  color: #4c269e;
+  background: #ede5ff;
+  font-size: 15px;
+  font-weight: 800;
+}
 .board { display: grid; gap: 16px; }
 .column { min-width: 0; }
+.workspace:not(.embedded) .column {
+  --stage: #7042d3;
+  --stage-bg: #efe8ff;
+  padding: 12px;
+  background: #fff;
+  border: 1px solid #dfe1e6;
+  border-radius: 12px;
+}
+.workspace:not(.embedded) .column[data-status="cooking"] { --stage: #9a4b04; --stage-bg: #fff0d4; }
+.workspace:not(.embedded) .column[data-status="ready"] { --stage: #087747; --stage-bg: #dff8ed; }
+.workspace:not(.embedded) .column h2 { display: flex; align-items: center; gap: 8px; }
+.workspace:not(.embedded) .column h2::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--stage); }
+.workspace:not(.embedded) .column > div:first-child > span { background: var(--stage-bg); color: var(--stage); }
+.tickets:has(.empty) { grid-template-columns: 1fr; scrollbar-gutter: auto; }
+.empty { padding: 18px 4px; font-size: 14px; line-height: 1.5; color: #535861; }
+.empty a, .empty button { display: inline-flex; align-items: center; min-height: 44px; color: var(--kitchen-accent); font-weight: 750; }
+.empty a:hover, .empty button:hover { text-decoration: underline; }
 .tickets { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 265px), 1fr)); align-items: start; gap: 8px; }
 .ticket { padding: 10px; overflow-wrap: anywhere; }
 .lines { display: grid; margin-top: 8px; border-top: 1px solid #0002; }
@@ -86,7 +113,6 @@
   border-radius: 8px;
 }
 .embedded .empty { padding: 16px 0; font-size: 13px; color: var(--admin-muted); }
-.embedded .tickets:has(.empty) { grid-template-columns: 1fr; scrollbar-gutter: auto; }
 @container (max-width: 880px) {
   .embedded .board { grid-template-columns: minmax(0, 1fr); }
   .embedded .tickets { max-height: none; }
@@ -97,4 +123,40 @@
   .embedded .stat strong { font-size: 17px; }
   .embedded .tabs { gap: 4px; justify-content: space-between; }
   .embedded .tabs button { padding-inline: 1px; gap: 4px; font-size: 12px; }
+}
+
+:global(html[data-theme="dark"]) .workspace {
+  --kitchen-accent: #c6adff;
+  --kitchen-accent-on: #21123e;
+  --kitchen-accent-bg: #382858;
+  background: var(--admin-bg);
+  color: var(--admin-text);
+}
+:global(html[data-theme="dark"]) .workspace:not(.embedded) .column {
+  background: var(--admin-surface);
+  border-color: var(--admin-border);
+}
+:global(html[data-theme="dark"]) .workspace :is(.guide, .empty, .tabs button span) { color: var(--admin-muted); }
+:global(html[data-theme="dark"]) .workspace :is(.tabs, .line, .lines) { border-color: var(--admin-border); }
+:global(html[data-theme="dark"]) .workspace .ticket {
+  background: #24202e !important;
+  color: var(--admin-text);
+}
+:global(html[data-theme="dark"]) .workspace [data-status="cooking"] .ticket { background: #30291e !important; }
+:global(html[data-theme="dark"]) .workspace [data-status="ready"] .ticket { background: #142e29 !important; }
+:global(html[data-theme="dark"]) .workspace .line:hover { background: #ffffff0c; }
+:global(html[data-theme="dark"]) .workspace .cancel { color:#ff9ba7; }
+:global(html[data-theme="dark"]) .workspace :is(.waiting, .stationDone) { color:#7ad9b5; }
+
+@media (max-width: 760px) {
+  .workspace:not(.embedded) > header { position: relative; }
+  .workspace:not(.embedded) > header button[popovertarget] {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    max-width: 44vw;
+  }
+  .workspace:not(.embedded) > header:has(button[popovertarget]) > div > div:first-child > div:first-child {
+    width: 50%;
+  }
 }

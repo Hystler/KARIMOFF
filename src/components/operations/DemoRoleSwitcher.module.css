@@ -1,0 +1,99 @@
+.trigger, .panel {
+  --ink: #24202f;
+  --muted: #645f74;
+  --accent: #6335be;
+  --tint: #f2edff;
+  --line: #ded8ea;
+  --surface: #fff;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  font: inherit;
+}
+
+:global(html[data-theme="dark"]) :is(.trigger, .panel) {
+  --ink: #faf8ff;
+  --muted: #c5bfd5;
+  --accent: #d3bcff;
+  --tint: #39295e;
+  --line: #4c435e;
+  --surface: #211e2c;
+}
+
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 0;
+  min-height: 38px;
+  padding: 0 12px;
+  border-radius: 12px;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.trigger span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trigger svg { flex-shrink: 0; }
+
+.panel {
+  position: fixed;
+  inset: 64px 16px auto auto;
+  margin: 0;
+  padding: 6px;
+  width: min(350px, 100vw - 32px);
+  max-height: calc(100dvh - 80px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 18px;
+  box-shadow: 0 14px 44px #1f143825;
+}
+
+.panel > strong {
+  display: block;
+  padding: 10px 12px;
+  font-size: 15px;
+}
+
+.option {
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr) 20px;
+  gap: 2px 8px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  text-align: left;
+  color: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.35;
+  cursor: pointer;
+}
+
+.option small {
+  grid-column: 1;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.option svg { grid-area: 1 / 2 / 3 / 3; align-self: center; }
+.option:disabled { cursor: progress; }
+.option[aria-pressed="true"], .option:hover, .trigger:hover {
+  background: var(--tint);
+  color: var(--accent);
+}
+
+@media (max-width: 480px) {
+  .trigger { min-height: 42px; gap: 4px; padding-inline: 8px; }
+  .trigger svg:first-child { display: none; }
+  .panel { inset: auto 8px 8px; width: auto; max-height: calc(100dvh - 16px); }
+  .panel::backdrop { background: #10092755; }
+}

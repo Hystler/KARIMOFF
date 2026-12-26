@@ -12,8 +12,8 @@ const confirmCopy = {
   seated: ["Сколько гостей пришло?", "Посадить", "Гости за столом"]
 };
 
-export function Visit({ booking: b, board, close, busy, error, submit, edit, readOnly }: DialogProps & {
-  booking: Reservation; board: Board; edit: () => void; readOnly: boolean;
+export function Visit({ demo, booking: b, board, close, busy, error, submit, edit, readOnly }: DialogProps & {
+  demo: boolean; booking: Reservation; board: Board; edit: () => void; readOnly: boolean;
 }) {
   const [confirm, setConfirm] = useState<Confirm>();
   const [arrived, setArrived] = useState(b.guests);
@@ -50,6 +50,9 @@ export function Visit({ booking: b, board, close, busy, error, submit, edit, rea
         {b.status === "pending" && b.end > board.now &&
           <button type="button" className={s.secondary} disabled={busy} onClick={() => submit({ ...base, to: "confirmed" }, "Бронь подтверждена")}><Check />Подтвердить</button>}
         {canSeat && <button type="button" className={s.primary} disabled={busy} onClick={() => setConfirm("seated")}><Armchair />Посадить</button>}
+        {demo && b.status === "seated" && (
+          <a className={s.primary} href={`/pos?location=${board.location.id}&visit=${b.id}`}>Счёт стола</a>
+        )}
         {b.status === "seated" && <button type="button" className={s.primary} disabled={busy} onClick={() => setConfirm("finished")}><UserRoundCheck />Завершить визит</button>}
       </> : undefined}>
       <div className={s.visit}>

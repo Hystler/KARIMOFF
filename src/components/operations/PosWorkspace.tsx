@@ -1,5 +1,8 @@
 "use client";
 
+import { DemoRoleSwitcher } from "./DemoRoleSwitcher";
+import { useDemoDining } from "./DemoTableService";
+import type { DemoRole } from "@/lib/demo-roles";
 import { BRAND_NAME } from "@/lib/brand";
 import { useActionState, useCallback, useEffect, useMemo, useState } from "react";
 import { BrandWordmark } from "@/components/Logo";
@@ -98,6 +101,8 @@ export function PosWorkspace({
   initialLocationId,
   initialIdempotencyKey,
   staffName,
+  demoRole,
+  initialVisit,
   showOverview,
   testMode,
   paymentsEnabled,
@@ -110,6 +115,8 @@ export function PosWorkspace({
   initialLocationId: string;
   initialIdempotencyKey: string;
   staffName: string;
+  demoRole?: DemoRole;
+  initialVisit?: string;
   showOverview: boolean;
   testMode: boolean;
   paymentsEnabled: boolean;
@@ -288,6 +295,11 @@ export function PosWorkspace({
   const itemCount = cart.reduce((sum, line) => sum + line.quantity, 0);
   const total = cart.reduce((sum, line) => sum + getPosLineUnitPrice(line) * line.quantity, 0);
 
+  const dining = useDemoDining({
+    enabled: Boolean(demoRole), locationId, locations, initialVisit, cart, total, idempotencyKey,
+    customerId: guest.loyaltyCustomer?.id, guestName: guest.name, comment: guest.comment, reset: resetOrder
+  });
+
   function quickAdd(product: Product) {
     if (!canQuickAddProduct(product)) {
       setCustomizer({ product, line: null });
@@ -323,7 +335,7 @@ export function PosWorkspace({
   }
 
   return (
-    <main className={`${styles.workspace} min-h-dvh bg-[#F4F5F6] text-[#121214]`}>
+    <main data-demo={!!dining} className={`${styles.workspace} min-h-dvh bg-[#F4F5F6] text-[#121214]`}>
       <header className={`${styles.topBar} sticky top-0 z-30 border-b border-white/10 bg-[#121214] text-white shadow-lg`}>
         <div className="mx-auto flex min-h-14 max-w-[1800px] flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-1">
           <div className="flex min-w-0 items-center gap-3">
@@ -343,7 +355,7 @@ export function PosWorkspace({
               <LayoutGrid size={19} aria-hidden="true" />
               <span className={styles.navLabel}>Обзор</span>
             </a>}
-            <a href={`/admin/reservations?point=${encodeURIComponent(locationId)}`} target="_blank" rel="noopener noreferrer"
+            <a href={`/admin/reservations?point=${encodeURIComponent(locationId)}${dining ? "&time=now" : ""}`} target="_blank" rel="noopener noreferrer"
               aria-label="Зал и брони, новая вкладка" title="Зал и брони, новая вкладка"
               className={styles.navLink}>
               <Armchair size={19} aria-hidden="true" />
@@ -353,6 +365,7 @@ export function PosWorkspace({
               <ChefHat size={19} aria-hidden="true" />
               <span className={styles.navLabel}>Открыть кухню</span>
             </a>
+            {demoRole && <DemoRoleSwitcher role={demoRole} locationId={locationId} />}
           </nav>
         </div>
       </header>
@@ -364,7 +377,9 @@ export function PosWorkspace({
         </div>
       ) : null}
 
-      <div className={`${styles.layout} mx-auto grid max-w-[1800px] gap-0`}>
+      {dining?.bar}
+      {dining?.dialog}
+      <div inert={dining?.busy} className={`${styles.layout} mx-auto grid max-w-[1800px] gap-0`}>
         <section id="pos-menu" className="min-w-0 scroll-mt-14 px-4 py-4 lg:border-r lg:border-black/10">
           <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
             <div>
@@ -425,17 +440,18 @@ export function PosWorkspace({
         </section>
 
         <aside id="pos-order" className="min-w-0 scroll-mt-14 bg-white">
-          <form action={formAction} className={`${styles.checkout} flex flex-col p-4`}>
+          <form action={dining ? undefined : formAction} onSubmit={dining ? e => e.preventDefault() : undefined} className={`${styles.checkout} flex flex-col p-4`}>
             <a className="mb-2 flex min-h-10 w-fit items-center gap-1.5 text-sm font-bold text-[var(--admin-accent-text)] lg:hidden" href="#pos-menu">
               <ChevronDown className="rotate-180" size={16} aria-hidden="true" />К меню
             </a>
+            {dining?.history}
             <input type="hidden" name="idempotency_key" value={idempotencyKey} />
             <input type="hidden" name="items" value={JSON.stringify(serializePosCart(cart))} />
             <input type="hidden" name="customer_id" value={guest.loyaltyCustomer?.id ?? ""} />
-            <div className="flex items-center justify-between gap-3">
-              <div><p className="text-xs font-bold text-[var(--admin-accent-text)]">Текущий заказ</p><h2 className="mt-1 text-lg font-black">{itemCount ? `${itemCount} поз.` : "Пусто"}</h2></div>
+            {(!dining || itemCount > 0) && <div className="flex items-center justify-between gap-3">
+              <div><p className="text-xs font-bold text-[var(--admin-accent-text)]">{dining?.visit ? "Добавить к счёту" : "Текущий заказ"}</p><h2 className="mt-1 text-lg font-black">{itemCount ? `${itemCount} поз.` : "Пусто"}</h2></div>
               <button type="button" onClick={resetOrder} disabled={pending || Boolean(payment)} className="grid h-11 w-11 place-items-center rounded-lg border border-red-200 text-red-600 disabled:opacity-40" aria-label="Очистить заказ"><Trash2 size={19} /></button>
-            </div>
+            </div>}
 
             <div className="mt-3 space-y-2">
               {cart.length ? cart.map((line) => {
@@ -467,19 +483,22 @@ export function PosWorkspace({
                     </div>
                   </article>
                 );
-              }) : <div className="grid min-h-[160px] place-items-center rounded-lg border border-dashed border-black/15 bg-[var(--admin-surface-raised)] p-6 text-center"><div><ShoppingBag className="mx-auto text-black/25" size={30} /><p className="mt-3 text-sm font-bold text-black/45">Добавьте позиции из меню</p></div></div>}
+              }) : dining ? null : <div className="grid min-h-[160px] place-items-center rounded-lg border border-dashed border-black/15 bg-[var(--admin-surface-raised)] p-6 text-center"><div><ShoppingBag className="mx-auto text-black/25" size={30} /><p className="mt-3 text-sm font-bold text-black/45">Добавьте позиции из меню</p></div></div>}
             </div>
 
-            <div className="mt-3 space-y-2 border-t border-black/10 pt-3">
+            <div className={dining && !itemCount ? "space-y-2" : "mt-3 space-y-2 border-t border-black/10 pt-3"}>
+              {(!dining || itemCount > 0) && <>
               <PosLoyaltyIdentifier key={orderVersion} customer={guest.loyaltyCustomer} onChange={changeLoyaltyCustomer} />
-              <label className="block">
+              {!dining?.visit && <label className="block">
                 <span className="mb-1.5 flex items-center gap-2 text-xs font-black text-black/60"><UserRound size={15} /> Имя для выдачи</span>
                 <input name="customer_name" value={guest.name} onChange={(event) => { const name = event.target.value.slice(0, 40); setGuest((current) => ({ ...current, name })); }} onFocus={(event) => { if (event.currentTarget.value === "Гость") event.currentTarget.select(); }} maxLength={40} autoComplete="off" inputMode="text" className="min-h-12 w-full rounded-lg border border-black/10 px-4 text-base font-bold outline-none focus:border-[var(--admin-accent-text)] focus:ring-2 focus:ring-[var(--admin-accent-text)]" />
-              </label>
+              </label>}
               <details key={orderVersion} className="group rounded-lg border border-black/10 bg-[var(--admin-surface-raised)] px-3 py-2">
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-black text-black/60">Комментарий ко всему заказу<ChevronDown size={17} className="shrink-0 transition-transform group-open:rotate-180" /></summary>
                 <textarea name="comment" value={guest.comment} onChange={(event) => { const comment = event.target.value; setGuest((current) => ({ ...current, comment })); }} maxLength={500} rows={2} placeholder="Пожелание гостя" className="mt-2 w-full resize-none rounded-lg border border-black/10 bg-white px-4 py-3 text-base outline-none focus:border-[var(--admin-accent-text)] focus:ring-2 focus:ring-[var(--admin-accent-text)]" />
               </details>
+              </>}
+              {dining ? dining.payment : <>
               {locations.length > 1 ? <label className="block"><span className="mb-1.5 block text-xs font-black text-black/60">Точка</span><select name="location_id" value={locationId} onChange={(event) => { setLocationId(event.target.value); setTerminalId(""); }} className="min-h-12 w-full rounded-lg border border-black/10 bg-white px-4 text-base font-bold outline-none focus:border-[var(--admin-accent-text)]">{locations.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}</select></label> : <input type="hidden" name="location_id" value={initialLocationId} />}
               {availableTerminals.length > 1 || (terminalId && !selectedTerminalId && availableTerminals.length > 0) ? <label className="block"><span className="mb-1.5 block text-xs font-black text-black/60">Касса для оплаты</span><select value={selectedTerminalId} onChange={(event) => setTerminalId(event.target.value)} className="min-h-12 w-full rounded-lg border border-black/10 bg-white px-4 text-base font-bold"><option value="">Выберите кассу</option>{availableTerminals.map((device) => <option key={device.id} value={device.id}>{device.label}</option>)}</select></label> : null}
               <input type="hidden" name="terminal_device_id" value={selectedTerminalId} />
@@ -488,6 +507,7 @@ export function PosWorkspace({
               <div className="flex items-center justify-between text-lg font-black"><span>Итого</span><span className="text-2xl tabular-nums text-[var(--admin-accent-text)]">{formatRub(total)} ₽</span></div>
               {terminalMessage || state.status !== "idle" ? <div role="status" aria-live="polite" className={`rounded-lg px-4 py-3 text-sm font-bold ${state.status === "error" || terminalMessage.startsWith("Оплата не прошла") ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-800"}`}>{state.status === "success" && !terminalMessage ? <CheckCircle2 className="mr-2 inline" size={18} /> : null}{terminalMessage || state.message}</div> : null}
               <button type="submit" disabled={!itemCount || pending || Boolean(payment) || testMode || !paymentsEnabled || !selectedTerminalId} className="inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-lg bg-[var(--admin-accent-text)] px-5 text-base font-black text-[var(--admin-surface)] shadow-[0_14px_32px_rgba(112,66,211,0.28)] transition active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40"><CreditCard size={21} />{pending ? "Отправляем на терминал…" : testMode ? "Оплата отключена в тестовом режиме" : !paymentsEnabled ? "Оплата через терминал пока отключена" : !selectedTerminalId ? onlineTerminals.length && !availableTerminals.length ? "Касса занята" : "Выберите свободную кассу" : "Перейти к оплате"}</button>
+              </>}
             </div>
           </form>
         </aside>

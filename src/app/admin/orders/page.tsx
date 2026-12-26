@@ -93,6 +93,7 @@ export default async function AdminOrdersPage({
   const staff = await getCurrentStaff();
   if (!staff) redirect("/admin/login");
   if (staff.role === "cook") redirect("/kitchen");
+  if (staff.demoRole === "waiter") redirect("/pos");
   const canViewDeliveryAddress = staff.legacy || ["owner", "admin", "manager"].includes(staff.role);
 
   const params = await searchParams;

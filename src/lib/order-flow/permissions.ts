@@ -43,6 +43,7 @@ export function canTransitionKitchen(
 export function isOrderVisibleToKitchen(order: OrderFlowOrder, sla: KitchenSla) {
   // Test orders exercise the full operational flow without depending on a real payment provider.
   if (order.isTest) return true;
+  if (order.source === "pos" && order.paymentProvider === "acore_demo_table" && process.env.ACORE_DEMO === "1" && process.env.PAYMENTS_ENABLED === "false") return true;
   // A terminal command is not payment evidence; the bridge marks paid only with a receipt reference.
   if (order.source === "pos" && order.paymentProvider === "evotor") {
     return ["paid", "partially_refunded"].includes(order.paymentStatus)
@@ -54,7 +55,7 @@ export function isOrderVisibleToKitchen(order: OrderFlowOrder, sla: KitchenSla) 
   return true;
 }
 
-export function isPickupDisplayOrder(order: Pick<OrderFlowOrder, "fulfillmentType" | "kitchenStatus">) {
-  return order.fulfillmentType === "pickup"
+export function isPickupDisplayOrder(order: Pick<OrderFlowOrder, "fulfillmentType" | "kitchenStatus"> & { paymentProvider?: string | null }) {
+  return order.paymentProvider !== "acore_demo_table" && order.fulfillmentType === "pickup"
     && !["handed_to_courier", "handed_out", "cancelled"].includes(order.kitchenStatus);
 }

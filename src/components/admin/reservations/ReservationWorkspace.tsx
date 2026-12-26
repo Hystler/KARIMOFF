@@ -274,7 +274,7 @@ export function ReservationWorkspace({ initial, initialRoom, initialView, initia
       {!modal && message && <div className={s.toast} role="status"><Check />{message}<button type="button" onClick={() => setMessage("")} aria-label="Скрыть сообщение"><X /></button></div>}
       {modal?.kind === "editor" && <RoomEditor initial={modal.room} zone={zone} {...dialog} />}
       {modal?.kind === "form" && <BookingForm form={modal.form} board={board} room={room} {...dialog} />}
-      {modal?.kind === "visit" && <Visit booking={modal.booking} board={board} {...dialog} readOnly={readOnly}
+      {modal?.kind === "visit" && <Visit demo={demo} booking={modal.booking} board={board} {...dialog} readOnly={readOnly}
         edit={() => show({ kind: "form", form: { existing: modal.booking, instant } })} />}
     </main>
   );

@@ -3,12 +3,14 @@ import "server-only";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { isLocalDemoRequest } from "./demo-guest";
+import { demoRoles, isDemoRole, type DemoRole } from "./demo-roles";
 import { normalizeRussianPhone } from "@/lib/phone";
 import { createDatabaseServerClient } from "@/lib/database/server";
 import { verifyPassword } from "@/lib/password-auth";
 import { verifyTotpCode } from "@/lib/totp";
 
 const ADMIN_COOKIE_NAME = "karimoff_admin_session";
+const DEMO_ROLE_COOKIE = "acore_demo_role";
 const SESSION_TTL_SECONDS = 60 * 60 * 4;
 
 export type StaffRole = "owner" | "admin" | "manager" | "cashier" | "cook";
@@ -19,6 +21,8 @@ export type CurrentStaff = {
   phone: string;
   role: StaffRole;
   legacy: boolean;
+  demoRole?: DemoRole;
+  demoLocationId?: string;
 };
 
 function isConfigured() {
@@ -156,9 +160,7 @@ export async function clearAdminSession() {
   });
 }
 
-export async function getCurrentStaff(): Promise<CurrentStaff | null> {
-  const cookieStore = await cookies();
-  const token = cookieStore.get(ADMIN_COOKIE_NAME)?.value;
+async function readStaffSession(token: string): Promise<CurrentStaff | null> {
   const database = createDatabaseServerClient();
   if (!token || !database) return null;
 
@@ -201,6 +203,41 @@ export async function getCurrentStaff(): Promise<CurrentStaff | null> {
     role: staff.role as StaffRole,
     legacy: false
   };
+}
+
+export async function getCurrentStaff(): Promise<CurrentStaff | null> {
+  const store = await cookies();
+  const token = store.get(ADMIN_COOKIE_NAME)?.value;
+  if (!token) return null;
+  const staff = await readStaffSession(token);
+  if (!staff || (!staff.legacy && staff.role !== "owner") || process.env.ACORE_DEMO !== "1") return staff;
+  if (!isLocalDemoRequest(process.env, (await headers()).get("host"))) return staff;
+
+  const [choice, location, signature] = (store.get(DEMO_ROLE_COOKIE)?.value ?? "").split(".");
+  const valid = isDemoRole(choice) && signature && safeCompare(signature, hmac(`demo:${token}:${choice}:${location}`));
+  const demoRole = valid ? choice : "owner";
+  return {
+    ...staff,
+    demoRole,
+    demoLocationId: valid && location ? location : undefined,
+    name: demoRoles[demoRole].label,
+    role: demoRoles[demoRole].role,
+    legacy: staff.legacy && demoRole === "owner"
+  };
+}
+
+export async function setDemoRole(role: DemoRole, locationId: string) {
+  const staff = await getCurrentStaff();
+  if (!staff?.demoRole || !isDemoRole(role)) throw new Error("Недостаточно прав для смены роли.");
+  const store = await cookies();
+  const token = store.get(ADMIN_COOKIE_NAME)?.value;
+  const signature = hmac(`demo:${token}:${role}:${locationId}`);
+  store.set(DEMO_ROLE_COOKIE, `${role}.${locationId}.${signature}`, {
+    httpOnly: true,
+    sameSite: "strict",
+    path: "/",
+    maxAge: SESSION_TTL_SECONDS
+  });
 }
 
 export async function isAdminAuthenticated() {

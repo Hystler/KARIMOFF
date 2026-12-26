@@ -1,6 +1,7 @@
 import type { AudienceDashboard } from "@/lib/analytics/types";
 import type { RetentionDashboard } from "@/lib/analytics/retention-query";
 import { formatNumber, formatPercent, formatRub } from "@/lib/format";
+import { ReportBreakdown } from "./ReportBreakdown";
 import { RetentionReport } from "./RetentionReport";
 import styles from "./RetentionReport.module.css";
 
@@ -13,6 +14,7 @@ function Bar({ value, tone = "accent" }: { value: number; tone?: "accent" | "suc
 }
 
 export function AudienceAnalytics({ dashboard }: { dashboard: AudienceDashboard & { retention: RetentionDashboard } }) {
+  const { firstTimeGuests, returningGuests } = dashboard.retention.summary;
   const maxPreferenceRevenue = Math.max(1, ...dashboard.preferences.map(row => row.revenue));
   return (
     <div className={styles.audienceRoot}>
@@ -29,6 +31,30 @@ export function AudienceAnalytics({ dashboard }: { dashboard: AudienceDashboard 
           ? "Все гости и заказы вымышлены. Сегменты рассчитаны по частоте и давности покупок."
           : "Профиль строится по реальным заказам и способам входа. Предполагаемые пол, интересы и доход здесь не используются."}</p>
       </section>
+
+      <div data-chart-pair="" className={styles.twoColumns}>
+        <section className={styles.panel}>
+          <header><div><h2>Кто покупал за период</h2><p>По дате первого известного заказа</p></div></header>
+          <ReportBreakdown
+            totalLabel="Активных гостей"
+            unit="guests"
+            empty="За период нет покупок с привязкой к гостю."
+            parts={[
+              { label: "Новые", value: firstTimeGuests },
+              { label: "Вернувшиеся", value: returningGuests }
+            ]}
+          />
+        </section>
+        <section className={styles.panel}>
+          <header><div><h2>Состав базы гостей</h2><p>По частоте и давности покупок на конец периода</p></div></header>
+          <ReportBreakdown
+            totalLabel="Гостей в базе"
+            unit="guests"
+            empty="Для разбивки нужны заказы с привязкой к гостю."
+            parts={dashboard.segments.map(row => ({ label: row.label, value: row.customers }))}
+          />
+        </section>
+      </div>
 
       <RetentionReport data={dashboard.retention} />
 

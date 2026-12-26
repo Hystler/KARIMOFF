@@ -2,9 +2,10 @@ import { TableSort, SortHeader, SortBody } from "@/components/admin/TableSort";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { formatNumber, formatRub } from "@/lib/format";
-import { getChannelLabel } from "@/lib/analytics/channels";
+import { channelColors, getChannelLabel } from "@/lib/analytics/channels";
 import { loadLosses } from "@/lib/analytics/losses";
 import type { ReportContext } from "@/lib/analytics/workspace";
+import { ReportBreakdown } from "./ReportBreakdown";
 import { DeliveryCosts } from "./DeliveryCosts";
 import { Stat, delta, tone } from "./ReportUI";
 import s from "./Reports.module.css";
@@ -22,8 +23,15 @@ export async function LossReport(input: ReportContext) {
   if (input.filters.location) query.set("location", input.filters.location);
   const base = query.toString();
   const priced = stock?.filter((row) => row.value !== null) ?? [];
-  const spent = (kind: string) =>
-    priced.filter((row) => row.kind === kind).reduce((sum, row) => sum + row.value!, 0);
+  const spent = (kind: string) => {
+    const entries = priced.filter(row => row.kind === kind);
+    if (!entries.length && stock?.some(row => row.kind === kind)) return "—";
+    return formatRub(entries.reduce((sum, row) => sum + row.value!, 0));
+  };
+  const byReason = new Map<string, number>();
+  for (const row of priced) {
+    byReason.set(row.reason, (byReason.get(row.reason) ?? 0) + row.value!);
+  }
   const priceDelta = prices.rows.reduce((sum, row) => sum + row.effect, 0);
   const knownPauses = pauses?.filter((p) => p.potential !== null) ?? [];
   const diffs = consumption.filter((row) => row.excess > 0 || row.shortage > 0);
@@ -33,14 +41,14 @@ export async function LossReport(input: ReportContext) {
         {stock && (
           <Stat
             name="Списания"
-            value={stock.length && !priced.length ? "—" : formatRub(spent("write_off"))}
+            value={spent("write_off")}
             detail="Без продаж и производства"
           />
         )}
         {stock && (
           <Stat
             name="Недостачи"
-            value={stock.length && !priced.length ? "—" : formatRub(spent("correction"))}
+            value={spent("correction")}
             detail="По инвентаризациям"
           />
         )}
@@ -60,6 +68,37 @@ export async function LossReport(input: ReportContext) {
         Возвраты и скидки уже учтены в выручке. Списания, изменение цен и возможную выручку от скрытых блюд
         считаем отдельно.
       </p>
+      <div data-chart-pair="" className={s.split}>
+        <section className={s.panel}>
+          <h2>Возвраты по каналам</h2>
+          <ReportBreakdown
+            totalLabel="Возвращено"
+            empty={channels.length ? "За период нет возвратов." : "За период нет операций."}
+            parts={channels.map(row => ({
+              label: getChannelLabel(row.channel),
+              value: row.refunds,
+              color: channelColors[row.channel]
+            }))}
+          />
+        </section>
+        <section className={s.panel}>
+          <h2>Скидки по каналам</h2>
+          <ReportBreakdown
+            totalLabel="Известные скидки"
+            empty={t.discountKnown ? "В чеках с разбивкой нет скидок." : "Нет продаж с данными о скидках."}
+            parts={channels.map(row => ({
+              label: getChannelLabel(row.channel),
+              value: row.discountKnown ? row.discounts : null,
+              color: channelColors[row.channel]
+            }))}
+          />
+          {t.discountKnown < t.sales && (
+            <p className={s.muted}>
+              Данные о скидках есть для {formatNumber(t.discountKnown)} из {formatNumber(t.sales)} продаж.
+            </p>
+          )}
+        </section>
+      </div>
       {!stock && (
         <p className={s.note}>
           Склад и доступность блюд на сайте общие для всех точек. В отчёте по точке видны только связанные с
@@ -70,6 +109,19 @@ export async function LossReport(input: ReportContext) {
         {stock && (
           <section className={s.panel}>
             <h2>Что списали со склада</h2>
+            {stock.length > 0 && (
+              <>
+                <ReportBreakdown
+                  totalLabel="По известным ценам"
+                  empty={priced.length ? "Стоимость списаний равна нулю." : "Для списаний нет цен."}
+                  parts={Array.from(byReason, ([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value)}
+                />
+                <p className={s.muted}>
+                  Включены списания и недостачи.
+                  {priced.length < stock.length && ` Строк без цены — ${formatNumber(stock.length - priced.length)}.`}
+                </p>
+              </>
+            )}
             {stock.length > 0 ? (
               <div className={s.scroll}>
                 <TableSort><table className={s.table}>
@@ -176,11 +228,6 @@ export async function LossReport(input: ReportContext) {
             </div>
           ) : (
             <p className={s.muted}>За этот период продаж нет.</p>
-          )}
-          {t.discountKnown < t.sales && (
-            <p className={s.muted}>
-              Данные о скидках есть для {formatNumber(t.discountKnown)} из {formatNumber(t.sales)} продаж.
-            </p>
           )}
           {!!receipt.causes.length && (
             <>

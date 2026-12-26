@@ -31,6 +31,9 @@ export async function transitionKitchenOrderAction(
   if (!await canStaffAccessOrder(staff, orderId)) {
     return { status: "error", message: "Заказ относится к недоступной точке." };
   }
+  if (staff.demoRole === "kitchen_worker" && (!station || toStatus !== "cooking")) {
+    return { status: "error", message: "Работник кухни может только взять блюда в работу." };
+  }
   if (toStatus === "cancelled") {
     if (!canCancelOrder(staff.role)) return { status: "error", message: "Недостаточно прав для отмены." };
   } else if (!canTransitionKitchen(staff.role, fromStatus, toStatus)) {
@@ -43,10 +46,12 @@ export async function transitionKitchenOrderAction(
       status: toStatus,
       actorId: staff.id,
       actorRole: staff.role,
+      allowDemoTable: Boolean(staff.demoRole),
       ...(station ? { station } : {}),
       deviceSource: String(formData.get("device_source") || "kds").slice(0, 40)
     });
     revalidatePath("/kitchen");
+    revalidatePath("/pos");
     revalidatePath("/admin/kitchen");
     revalidatePath("/admin/orders");
     revalidatePath("/display");

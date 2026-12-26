@@ -110,7 +110,7 @@ async function reserve(
 }
 
 async function transition(
-  sql: TransactionSql, location: OrderLocation, rooms: Room[], command: Extract<Command, {kind: "transition"}>, now: number
+  sql: TransactionSql, location: OrderLocation, rooms: Room[], command: Extract<Command, {kind: "transition"}>, now: number, staffId: string | null
 ) {
   const { id, to } = command;
   const b = await current(sql, location.id, id, command.version);
@@ -127,6 +127,27 @@ async function transition(
     await sql`update public.dining_assignments set occupied = tstzrange(${new Date(from)}, ${new Date(until)}, '[)') where reservation_id = ${id}`;
   } else if (to === "finished") {
     if (b.status !== "seated") fail("Визит ещё не начался.");
+    if (process.env.ACORE_DEMO === "1") {
+      const [open] = await sql`
+        select 1 from public.orders where source = 'pos' and location_id = ${location.id}
+        and source_metadata->>'acore_demo_visit' = ${id} and kitchen_status <> 'cancelled'
+        and (payment_status <> 'paid' or kitchen_status <> 'handed_out') limit 1
+      `;
+      if (open) fail("У стола есть незакрытый заказ. Сначала подайте блюда и примите оплату на кассе.");
+      // Prepaid rounds only become eligible sales once the kitchen completes them.
+      // By checkout every non-cancelled round has both payment and service evidence.
+      await sql`
+        insert into public.dining_visit_receipts(sale_id, reservation_id, linked_by)
+        select 'web:' || o.id, ${id}::uuid, ${staffId}::uuid
+        from public.orders o
+        where o.location_id = ${location.id} and o.source = 'pos' and not o.is_test
+          and o.source_metadata->>'payment_provider' = 'acore_demo_table'
+          and o.source_metadata->>'acore_demo_visit' = ${id}
+          and o.payment_status = 'paid' and o.kitchen_status = 'handed_out'
+          and not exists (select 1 from public.dining_visit_receipts r
+            where r.sale_id = 'web:' || o.id and r.reservation_id = ${id})
+      `;
+    }
     // A late departure must never silently move or delete the next party's reservation.
     await sql`update public.dining_assignments a set occupied = tstzrange(lower(a.occupied),
       least(${new Date(now + b.cleanup * MINUTE)}, (
@@ -166,7 +187,7 @@ export async function saveDiningChange(staff: CurrentStaff | null, locationId: s
     const result = layout
       ? { roomId: await applyLayout(sql, location.id, rooms, cmd), id: null, day: null }
       : cmd.kind === "reserve" ? await reserve(sql, location, rooms, cmd.booking, now)
-      : await transition(sql, location, rooms, cmd, now);
+      : await transition(sql, location, rooms, cmd, now, staff.id);
     const action = cmd.kind === "transition" ? cmd.to : cmd.kind;
     await sql`insert into public.audit_logs (actor_type, actor_id, action, entity_type, entity_id, metadata, source_path)
       values (${staff.legacy ? "admin" : "staff"}, ${staff.id}, ${"dining." + action},

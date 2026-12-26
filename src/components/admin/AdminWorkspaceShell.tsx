@@ -40,6 +40,7 @@ import { logoutAction } from "@/app/admin/login/actions";
 import { useTheme } from "@/components/theme/ThemeProvider";
 import { BrandAtom, BrandWordmark } from "@/components/Logo";
 import type { CurrentStaff } from "@/lib/admin-auth";
+import { DemoRoleSwitcher } from "@/components/operations/DemoRoleSwitcher";
 
 const navigation = [
   { href: "/admin", label: "Обзор", icon: LayoutGrid, group: "Смена", roles: ["owner", "admin", "manager"] },
@@ -115,7 +116,10 @@ export function AdminWorkspaceShell({ staff, demo = false, children }: { staff: 
     document.addEventListener("keydown", find);
     return () => document.removeEventListener("keydown", find);
   }, []);
-  const items = navigation.filter((item) => (item.roles as readonly string[]).includes(staff.role));
+  const items = navigation.filter((item) => {
+    if (staff.demoRole === "waiter") return item.href === "/pos" || item.href === "/admin/reservations";
+    return (item.roles as readonly string[]).includes(staff.role);
+  });
   const normalize = (s: string) => s.trim().toLowerCase().replaceAll("ё", "е");
   const matches = items.filter(item => normalize(item.label + " " + item.group).includes(normalize(search)));
   const groups = Array.from(new Set(matches.map(item => item.group)));
@@ -167,7 +171,7 @@ export function AdminWorkspaceShell({ staff, demo = false, children }: { staff: 
           <span className="workspace-initial" aria-hidden>{staff.name.trim().charAt(0).toUpperCase()}</span>
           <div className="min-w-0">
             <p className="truncate text-[13px] font-bold text-white">{staff.name}</p>
-            <p className="mt-0.5 truncate text-xs text-white/60">{roleLabels[staff.role]}</p>
+            <p className="mt-0.5 truncate text-xs text-white/60">{staff.demoRole ? "Демо ACORE" : roleLabels[staff.role]}</p>
           </div>
           <button type="button" className="admin-theme-toggle" onClick={toggleTheme} aria-label={theme === "dark" ? "Включить светлую тему" : "Включить тёмную тему"} title={theme === "dark" ? "Светлая тема" : "Тёмная тема"}>
             {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
@@ -186,14 +190,21 @@ export function AdminWorkspaceShell({ staff, demo = false, children }: { staff: 
             <Menu size={22} />
           </button>
           <BrandAtom />
-          <div className="min-w-0">
-            <p className="truncate text-sm font-black">{staff.name}</p>
-            <p className="text-xs text-karimoff-muted">{demo && "Демо · "}{roleLabels[staff.role]}</p>
-          </div>
+          {staff.demoRole ? <DemoRoleSwitcher role={staff.demoRole} /> : (
+            <div className="min-w-0">
+              <p className="truncate text-sm font-black">{staff.name}</p>
+              <p className="text-xs text-karimoff-muted">{demo && "Демо · "}{roleLabels[staff.role]}</p>
+            </div>
+          )}
           <button type="button" className="admin-mobile-theme" onClick={toggleTheme} aria-label={theme === "dark" ? "Включить светлую тему" : "Включить тёмную тему"} title={theme === "dark" ? "Светлая тема" : "Тёмная тема"}>
             {theme === "dark" ? <Sun size={19} /> : <Moon size={19} />}
           </button>
         </header>
+        {staff.demoRole && (
+          <div className="hidden justify-end px-7 pt-4 lg:flex">
+            <DemoRoleSwitcher role={staff.demoRole} />
+          </div>
+        )}
         {children}
       </div>
     </div>

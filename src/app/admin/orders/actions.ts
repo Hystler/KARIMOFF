@@ -17,6 +17,8 @@ const allowedStatuses = new Set<string>(KITCHEN_STATUSES);
 async function requireStaff() {
   const staff = await getCurrentStaff();
   if (!staff) redirect("/admin/login");
+  if (staff.demoRole === "waiter") redirect("/pos");
+  if (staff.demoRole && staff.role === "cook") redirect("/kitchen");
   return staff;
 }
 
