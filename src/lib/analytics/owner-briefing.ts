@@ -72,7 +72,7 @@ export async function assistantIngredients(scope: AnalyticsScope) {
   checkAccess(scope);
   return getPostgresSql()<
     IngredientOption[]
-  >`select id::text,name from public.ingredients where is_active order by name`;
+  >`select id::text,name,unit from public.ingredients where is_active order by name,id`;
 }
 
 export async function ownerBriefing(scope: AnalyticsScope, now = new Date()) {
@@ -354,12 +354,23 @@ export async function answerOwner(
           href: "/admin/analytics/planning?days=" + request.horizon + "&history=28&buffer=1"
         }
       ];
-      if (!row || row.productionIssue || row.purchase === null || (!plan.activeDays && !plan.confirmedUnits))
-        return {
-          title: "Пока не могу посчитать закупку",
-          body: "Проверьте остаток, связь ингредиента с техкартой и историю продаж или предзаказов.",
-          links
-        };
+      if (
+        !row ||
+        row.productionIssue ||
+        row.purchase === null ||
+        (!plan.activeDays && !plan.confirmedUnits)
+      ) {
+        const name =
+          row?.name ?? (await assistantIngredients(scope)).find((i) => i.id === request.ingredient)?.name;
+        if (!name) return { title: "Ингредиент не найден", body: "Выберите активный ингредиент.", links };
+        const reason = !row
+          ? "В плане нет расчёта спроса по этому ингредиенту. Проверьте связь с техкартой и наличие продаж или предзаказов блюда."
+          : row.productionIssue ||
+            (row.purchase === null
+              ? "Проверьте складской остаток и единицу измерения в карточке ингредиента."
+              : "Для прогноза нужны продажи за последние 28 дней или подтверждённые предзаказы.");
+        return { title: name + " · недостаточно данных для закупки", body: reason, links };
+      }
       const end = new Date(through + "T12:00:00Z").toLocaleDateString("ru-RU", {
         day: "numeric",
         month: "long",

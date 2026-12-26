@@ -5,6 +5,27 @@ import type { IngredientScenario } from "./advisor";
 import type { Reference } from "./assistant-calculations";
 
 const ingredientId = z.string().regex(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+const calculation = {
+  operation: z.enum(["share", "divide", "subtract"]).optional(),
+  base: z.string().max(80).optional(),
+  condition: z
+    .strictObject({
+      field: z.string().max(80),
+      op: z.enum(["gt", "gte", "lt", "lte", "eq"]),
+      value: z.number().finite().min(-Number.MAX_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER)
+    })
+    .optional(),
+  parameters: z
+    .record(
+      z.string().regex(/^VALUE_[A-L]$/),
+      z.strictObject({
+        value: z.number().finite().min(-Number.MAX_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER),
+        kind: z.enum(["money", "percent"])
+      })
+    )
+    .optional(),
+  tokens: z.array(z.string().max(80)).min(3).max(11).optional()
+};
 const pendingIngredient = z.strictObject({
   task: z.discriminatedUnion("kind", [
     z.strictObject({
@@ -19,6 +40,7 @@ const pendingIngredient = z.strictObject({
     z.strictObject({ kind: z.literal("stock"), horizon: z.number().int().min(1).max(7) }),
     z.strictObject({
       kind: z.literal("inventory"),
+      ...calculation,
       metric: z
         .string()
         .regex(/^inventory\.[a-zA-Z]+$/)
@@ -48,25 +70,7 @@ const state = z.strictObject({
         selection: z.enum(["all", "highest", "lowest", "focus", "named"]),
         menuReport: z.enum(["menu", "total", "rate", "unit"]).optional(),
         limit: z.number().int().min(1).max(10).optional(),
-        operation: z.enum(["share", "divide", "subtract"]).optional(),
-        base: z.string().max(80).optional(),
-        condition: z
-          .strictObject({
-            field: z.string().max(80),
-            op: z.enum(["gt", "gte", "lt", "lte", "eq"]),
-            value: z.number().finite().min(-Number.MAX_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER)
-          })
-          .optional(),
-        parameters: z
-          .record(
-            z.string().regex(/^VALUE_[A-L]$/),
-            z.strictObject({
-              value: z.number().finite().min(-Number.MAX_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER),
-              kind: z.enum(["money", "percent"])
-            })
-          )
-          .optional(),
-        tokens: z.array(z.string().max(80)).min(3).max(11).optional(),
+        ...calculation,
         span: z.strictObject({
           from: z.string().length(10),
           to: z.string().length(10),
@@ -85,22 +89,25 @@ export function readContext(token: string | null, day: string, catalog: Catalog)
   try {
     const context = state.parse(JSON.parse(token));
     if (context.day !== day) return empty;
-    const refs = context.refs.filter(
-      (ref) =>
-        validWindow(ref.span, day) &&
-        readMeasure(catalog, ref.metric) &&
-        (!ref.condition || readMeasure(catalog, ref.condition.field)) &&
-        (!ref.tokens ||
-          ref.tokens.every(
-            (token) =>
-              readMeasure(catalog, token) ||
-              (ref.parameters && Object.hasOwn(ref.parameters, token)) ||
-              ["add", "subtract", "divide", "multiply", "share"].includes(token)
-          )) &&
-        (ref.operation ? ref.base && readMeasure(catalog, ref.base) : ref.base === undefined)
-    );
+    const validCalculation = (ref: Omit<Reference, "selection" | "key" | "span">) =>
+      readMeasure(catalog, ref.metric) &&
+      (!ref.condition || readMeasure(catalog, ref.condition.field)) &&
+      (!ref.tokens ||
+        ref.tokens.every(
+          (token) =>
+            readMeasure(catalog, token) ||
+            (ref.parameters && Object.hasOwn(ref.parameters, token)) ||
+            ["add", "subtract", "divide", "multiply", "share"].includes(token)
+        )) &&
+      (ref.operation ? ref.base && readMeasure(catalog, ref.base) : ref.base === undefined);
+    const refs = context.refs.filter((ref) => validWindow(ref.span, day) && validCalculation(ref));
     const pending = context.pending;
-    if (pending?.task.kind === "inventory" && !readMeasure(catalog, pending.task.metric)) return empty;
+    if (
+      pending?.task.kind === "inventory" &&
+      (!validCalculation(pending.task) ||
+        (pending.task.tokens && !pending.task.tokens.includes(pending.task.metric)))
+    )
+      return empty;
     return { refs, scenario: context.scenario, pending };
   } catch {
     return empty;

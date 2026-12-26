@@ -133,8 +133,7 @@ export function OwnerAssistant({ data, model }: { data: Briefing; model: string 
   const turn = history.at(-1);
   const [pending, start] = useTransition();
   const input = useRef<HTMLTextAreaElement>(null);
-  const example =
-    data.ingredients.find((i) => i.name.toLowerCase().includes("фарш говяж")) ?? data.ingredients.at(0);
+  const example = data.ingredients.at(0);
   const [useAI, setUseAI] = useState(configured);
   const [mode, setMode] = useState<(typeof modes)[number]["id"]>("query");
   const [custom, setCustom] = useState(false);
@@ -491,8 +490,8 @@ export function OwnerAssistant({ data, model }: { data: Briefing; model: string 
               </div>
               <p className={s.muted}>
                 {useAI && configured
-                  ? "OpenAI выбирает отчёты и формулу. ACORE скрывает числа и названия в кавычках, считает на сервере и показывает источники. Не вводите личные данные."
-                  : "Локальный режим поддерживает быстрые вопросы, готовые расчёты и простые уточнения."}
+                  ? "OpenAI получает вопрос со скрытыми числами и названиями в кавычках, а также названия и единицы измерения активных ингредиентов. Цены и остатки остаются в ACORE. Не вводите личные данные."
+                  : "Локальный режим поддерживает быстрые вопросы и расчёты. Для поиска по смыслу включите OpenAI или укажите название из справочника."}
               </p>
               {!configured && (
                 <details className={a.details}>

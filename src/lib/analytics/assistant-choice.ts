@@ -1,4 +1,5 @@
 import type { IngredientOption } from "./advisor";
+import type { IngredientMatch } from "./assistant-plan";
 import type { PendingIngredient } from "./assistant-context";
 import { matchIngredients } from "./assistant-match";
 import { formatPercent } from "@/lib/format";
@@ -35,28 +36,41 @@ export function clarify(task: Task, choices: IngredientOption[]) {
   };
 }
 
-// The model can suggest search terms, never IDs. Only a match grounded in the
-// user's own words can be used without a separate confirmation.
+// Exact user-supplied names take precedence. Otherwise only a single,
+// unambiguous selection from the server's snapshot can start a calculation.
 export function resolveIngredient(
   task: Task,
   name: string,
   items: IngredientOption[],
-  terms: string[] = [],
+  match?: IngredientMatch,
   quoted = false
 ) {
-  const exact = quoted ? items.filter((item) => normalized(item.name) === normalized(name)) : [];
-  const matches = exact.length ? exact : matchIngredients(name, items);
-  if (matches.length === 1) return matches[0];
-  if (matches.length || quoted) return clarify(task, matches);
-  const suggestions = new Set(terms.flatMap((term) => matchIngredients(term, items)));
-  return clarify(task, [...suggestions]);
+  const exact = items.filter((item) => normalized(item.name) === normalized(name));
+  if (exact.length === 1 && (quoted || !match || (match.certain && match.candidates[0]?.id === exact[0].id)))
+    return exact[0];
+  if (quoted) {
+    const local = exact.length ? exact : matchIngredients(name, items);
+    return local.length === 1 ? local[0] : clarify(task, local);
+  }
+  if (exact.length) {
+    const candidates = [...new Set([...exact, ...(match?.candidates ?? [])])];
+    return clarify(task, candidates);
+  }
+  if (!match) return clarify(task, []);
+  if (match.certain && match.candidates.length === 1) return match.candidates[0];
+  return clarify(task, match.candidates);
 }
 
 const order = ["перв", "втор", "трет", "четверт", "пят", "шест"];
 
 // Re-read the active catalogue, including on a button click. Never take a
 // displayed name, a price or a completed calculation from the browser.
-export function pickIngredient(text: string, pending: PendingIngredient, items: IngredientOption[]) {
+export function pickIngredient(
+  text: string,
+  pending: PendingIngredient,
+  items: IngredientOption[],
+  local = false
+) {
   const { task, candidates } = pending;
   const offered = candidates.map((id) => items.find((i) => i.id === id));
   const selected = offered.filter((i) => i !== undefined);
@@ -82,7 +96,7 @@ export function pickIngredient(text: string, pending: PendingIngredient, items: 
   )
     return null;
   const matches = matchIngredients(q, selected);
-  const found = matches.length ? matches : matchIngredients(q, items);
+  const found = matches.length || !local ? matches : matchIngredients(q, items);
   if (found.length === 1) return found[0];
   if (found.length) return clarify(task, found);
   return null;

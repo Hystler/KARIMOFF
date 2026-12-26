@@ -25,6 +25,7 @@ type Execution = {
   read: ReadDataset;
   previous: Reference[];
   scenario?: IngredientScenario;
+  waiting?: PendingIngredient;
   classic: (request: AssistantRequest, span?: Window) => Promise<DialogResult>;
   ingredients: () => Promise<IngredientOption[]>;
   today: string;
@@ -74,12 +75,13 @@ async function simulate(step: Simulation, env: Execution, last?: IngredientScena
     return classic({ kind: "probability", threshold: input.value });
   }
   const price = step.scenario === "price";
-  const { entity, terms } = step;
+  const { entity, match } = step;
   async function forIngredient(
     task: Exclude<PendingIngredient["task"], { kind: "inventory" }>
   ): Promise<DialogResult> {
     if (entity === "previous") {
-      if (!last) return clarify(task, []);
+      if (!last || !(await env.ingredients()).some((item) => item.id === last.ingredient))
+        return clarify(task, []);
       return classic({ ...task, ingredient: last.ingredient });
     }
     const name = literal(entity, bound);
@@ -88,7 +90,7 @@ async function simulate(step: Simulation, env: Execution, last?: IngredientScena
       task,
       name,
       await env.ingredients(),
-      terms,
+      match,
       Object.hasOwn(bound.names, entity)
     );
     if ("pending" in resolved) return resolved;
@@ -130,7 +132,11 @@ async function simulate(step: Simulation, env: Execution, last?: IngredientScena
   });
 }
 
-function filteredReader(env: Execution, condition: Condition, ids: string[]): ReadDataset | null {
+function filteredReader(
+  env: Pick<Execution, "catalog" | "read">,
+  condition: Condition,
+  ids: string[]
+): ReadDataset | null {
   const m = readMeasure(env.catalog, condition.field);
   if (!m || !ids.some((id) => id.startsWith(m.table + "."))) return null;
   const { op, value } = condition;
@@ -154,6 +160,37 @@ function filteredReader(env: Execution, condition: Condition, ids: string[]): Re
   };
 }
 
+// A clarification replays the same validated calculation, including any formula or filter.
+export async function inventoryChoice(
+  env: Pick<Execution, "catalog" | "read" | "today">,
+  task: Extract<PendingIngredient["task"], { kind: "inventory" }>,
+  { id: key, name }: IngredientOption
+): Promise<DialogResult> {
+  const { catalog, today } = env;
+  const { metric, condition, tokens, parameters, operation, base } = task;
+  const span = { from: today, to: today };
+  const read = condition ? filteredReader(env, condition, tokens ?? [metric]) : env.read;
+  if (!read) return help("Для отбора и расчёта выберите одну разбивку.");
+  const result = tokens
+    ? await calculateExpression(
+        catalog,
+        read,
+        { tokens, parameters: parameters ?? {}, selection: "focus", entity: "", limit: 1, focusKey: key },
+        span
+      )
+    : await calculateMeasure(
+        catalog,
+        read,
+        simpleStep(metric, { selection: "focus", operation: operation ?? "value", base: base ?? "none" }),
+        "",
+        span,
+        { metric, selection: "focus", key, span }
+      );
+  if (!result.reference) result.answer.title = name + " · " + result.answer.title;
+  if (condition && result.reference) result.reference.condition = condition;
+  return result;
+}
+
 async function executeStep(
   step: PlanStep,
   env: Execution,
@@ -163,6 +200,22 @@ async function executeStep(
   const { bound, catalog, classic, today } = env;
   if ("unavailable" in step) return help(unavailable[step.unavailable]);
   if ("scenario" in step) return simulate(step, env, last);
+  if ("resume" in step) {
+    if (!env.waiting) return help(unavailable.ambiguous);
+    const { task } = env.waiting;
+    const name = literal(step.entity, bound);
+    if (!name) return clarify(task, []);
+    const choice = resolveIngredient(
+      task,
+      name,
+      await env.ingredients(),
+      step.match,
+      Object.hasOwn(bound.names, step.entity)
+    );
+    if ("pending" in choice) return choice;
+    if (task.kind !== "inventory") return classic({ ...task, ingredient: choice.id });
+    return inventoryChoice(env, task, choice);
+  }
   const prior = refs[0];
   const slot = step.period === "default" ? 0 : step.period.charCodeAt(0) - 65;
   const requested = bound.windows[slot];
@@ -187,13 +240,13 @@ async function executeStep(
       requested ?? prior.span
     );
   }
-  let selection = repeat ? (prior.selection === "named" ? "focus" : prior.selection) : step.selection;
+  const selection = repeat ? (prior.selection === "named" ? "focus" : prior.selection) : step.selection;
   const entity = !repeat && selection === "named" ? literal(step.entity, bound) : "";
   if (entity === null) return help("Уточните название из справочника или возьмите его в кавычки.");
   const tokens = repeat ? prior.tokens : "tokens" in step ? step.tokens : undefined;
   const id = repeat ? prior.metric : "metric" in step ? step.metric : undefined;
   const ids = tokens ?? (id ? [id] : []);
-  let focus = repeat
+  const focus = repeat
     ? prior
     : refs.find((r) => ids.some((key) => key.startsWith(r.metric.split(".")[0] + ".")));
   const span = requested ?? (selection === "focus" ? focus?.span : undefined) ?? defaultSpan;
@@ -202,25 +255,6 @@ async function executeStep(
     return help(unavailable.period);
   if (!current && !requested && /(?<![а-яё])завтра(?![а-яё])/i.test(bound.text))
     return help("Продажи за завтра ещё неизвестны. Можно оценить вероятность превышения порога выручки.");
-  if (
-    !repeat &&
-    selection === "named" &&
-    id?.startsWith("inventory.") &&
-    "metric" in step &&
-    step.operation === "value" &&
-    !("where" in step)
-  ) {
-    const choice = resolveIngredient(
-      { kind: "inventory", metric: id },
-      entity,
-      await env.ingredients(),
-      step.terms,
-      Object.hasOwn(bound.names, step.entity)
-    );
-    if ("pending" in choice) return choice;
-    selection = "focus";
-    focus = { metric: id, selection, key: choice.id, span };
-  }
   let condition = repeat ? prior.condition : undefined;
   if ("where" in step) {
     const { field, op, value } = step.where;
@@ -235,19 +269,41 @@ async function executeStep(
       return help("Проверьте единицы порога и показателя.");
     condition = { field, op, value: input.value };
   }
+  const parameters: NonNullable<Reference["parameters"]> = {};
+  for (const token of tokens ?? []) {
+    if (!token.startsWith("VALUE_")) continue;
+    const param = repeat ? prior.parameters?.[token] : bound.values[token];
+    if (!param || param.kind === "number")
+      return help("Для расчёта укажите сумму в рублях или изменение в процентах.");
+    parameters[token] = { value: param.value, kind: param.kind };
+  }
+  const inventoryMetric = ids.find((key) => key.startsWith("inventory."));
+  if (!repeat && selection === "named" && inventoryMetric) {
+    if ("metric" in step && step.operation === "compare") return help(unavailable.period);
+    const task: Extract<PendingIngredient["task"], { kind: "inventory" }> = {
+      kind: "inventory",
+      metric: inventoryMetric,
+      condition,
+      ...(tokens ? { tokens, parameters } : {}),
+      ...("metric" in step && step.operation !== "value" && step.operation !== "compare"
+        ? { operation: step.operation, base: step.base }
+        : {})
+    };
+    const choice = resolveIngredient(
+      task,
+      entity,
+      await env.ingredients(),
+      step.match,
+      Object.hasOwn(bound.names, step.entity)
+    );
+    if ("pending" in choice) return choice;
+    return inventoryChoice(env, task, choice);
+  }
   const read = condition ? filteredReader(env, condition, ids) : env.read;
   if (!read) return help("Для отбора и расчёта выберите одну разбивку.");
   const limit = repeat ? (prior.limit ?? 1) : env.limit;
   let result: Result;
   if (tokens) {
-    const parameters: NonNullable<Reference["parameters"]> = {};
-    for (const token of tokens) {
-      if (!token.startsWith("VALUE_")) continue;
-      const param = repeat ? prior.parameters?.[token] : bound.values[token];
-      if (!param || param.kind === "number")
-        return help("Для расчёта укажите сумму в рублях или изменение в процентах.");
-      parameters[token] = { value: param.value, kind: param.kind };
-    }
     const run = (period: Window) =>
       calculateExpression(
         catalog,

@@ -9,7 +9,7 @@ import { answerOwner, assistantIngredients } from "./owner-briefing";
 import { breakdowns, loadBreakdown } from "./assistant-breakdowns";
 import { clarify, pickIngredient } from "./assistant-choice";
 import { bindValues } from "./assistant-values";
-import { executePlan, type DialogResult } from "./assistant-execute";
+import { executePlan, inventoryChoice, type DialogResult } from "./assistant-execute";
 import { commerce, loadCommerce } from "./assistant-commerce";
 import { operations, loadOperation } from "./assistant-operations";
 import { calculateMeasure, type Reference, type Result, type ReadDataset } from "./assistant-calculations";
@@ -232,20 +232,12 @@ export async function answerDialog(
   let directory: ReturnType<typeof assistantIngredients> | undefined;
   const getIngredients = () => (directory ??= assistantIngredients(scope));
   if (waiting) {
-    const selected = pickIngredient(question, waiting, await getIngredients());
+    const selected = pickIngredient(question, waiting, await getIngredients(), !useAI);
     if (selected) {
       if ("pending" in selected) return reply([selected], previous, today);
       const { task } = waiting;
       if (task.kind === "inventory") {
-        const span = { from: today, to: today };
-        const result = await calculateMeasure(
-          catalog,
-          read,
-          simpleStep(task.metric, { selection: "focus" }),
-          question,
-          span,
-          { metric: task.metric, selection: "focus", key: selected.id, span }
-        );
+        const result = await inventoryChoice({ catalog, read, today }, task, selected);
         return reply([result], previous, today);
       }
       return reply([await classic({ ...task, ingredient: selected.id })], previous, today);
@@ -265,8 +257,12 @@ export async function answerDialog(
         "scenario:" + (scenario.mode ?? "ingredient") + ":" + (scenario.percent < 0 ? "down" : "up")
       );
     // Apply privacy checks to the original, send only the bound text and allowlisted metadata.
-    const response = await withAssistantModel(question, scope.cacheKey, (key) =>
-      planMeasures(key, bound.text, catalog, tags, bound.windows.length, Object.keys(bound.values))
+    const response = await withAssistantModel(question, scope.cacheKey, async (key) =>
+      planMeasures(key, bound.text, catalog, tags, bound.windows.length, Object.keys(bound.values), {
+        items: await getIngredients(),
+        pending: waiting,
+        previousId: scenario?.ingredient
+      })
     );
     if (response.route === "openai") {
       const results = await executePlan(response.plan, {
@@ -283,6 +279,7 @@ export async function answerDialog(
             bound.values[key].kind === "number" ? String(bound.values[key].value) : key
           )
         ),
+        waiting,
         ingredients: getIngredients
       });
       return reply(results, previous, today, "openai");

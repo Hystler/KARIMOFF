@@ -9,47 +9,14 @@ function words(value: string) {
   );
 }
 
-// Only collapse known changes of root and culinary synonyms. A shared
-// prefix alone would conflate сыр, сырный соус and сырьё.
-const aliases = [
-  ["курица", /^(куриц|курин|курятин|курочк|кур)$/],
-  ["корица", /^кориц$/],
-  ["говядина", /^(говядин|говяж|говяжь)$/],
-  ["свинина", /^(свинин|свин)$/],
-  ["индейка", /^(индейк|индюш|индюшатин)$/],
-  ["утка", /^(утк|утин)$/],
-  ["картофель", /^(картофел|картошк)$/],
-  ["помидор", /^(помидор|томат)$/],
-  ["огурец", /^(огурец|огурц)$/],
-  ["масло", /^(масл|масел)$/],
-  ["бедро", /^(бедр|бедер)$/],
-  ["яйцо", /^(яйц|яиц)$/]
-] as const;
-
 function key(word: string) {
   if (!/^[а-я]+$/.test(word)) return word;
   const stem = word.replace(
-    /(?<=[а-я]{3})(?:ого|его|ому|ему|ыми|ими|ая|яя|ое|ее|ый|ий|ой|ые|ие|ую|юю|ых|их|ым|им|ом|ем|ами|ями|ов|ев|ах|ях|а|я|ы|и|у|ю|е|о|ь)$/,
+    /(?<=[а-я]{3})(?:ого|ь?его|ому|ь?ему|ыми|ими|ая|яя|ое|ее|ый|ий|ой|ые|ие|ую|юю|ых|их|ым|им|ом|ем|ами|ями|ов|ев|ах|ях|а|я|ы|и|у|ю|е|о|ь)$/,
     ""
   );
-  return aliases.find(([, pattern]) => pattern.test(stem))?.[0] ?? stem;
+  return stem.replace(/(?<=[а-я]{3})ец$/, "ц");
 }
-
-const animals = new Set(["курица", "говядина", "свинина", "индейка", "утка", "баранин", "телятин"]);
-const cuts = new Set([
-  "фил",
-  "грудк",
-  "бедро",
-  "голен",
-  "крыл",
-  "окорочок",
-  "окорочк",
-  "тушк",
-  "фарш",
-  "вырезк",
-  "лопатк",
-  "шея"
-]);
 
 // One insertion, deletion, substitution or adjacent swap, only in longer words.
 function typo(a: string, b: string) {
@@ -60,7 +27,7 @@ function typo(a: string, b: string) {
   while (i < b.length && a[i] === b[i]) i++;
   if (a.length > b.length) return a.slice(i + 1) === b.slice(i);
   return (
-    a.slice(i + 1) === b.slice(i + 1) ||
+    (a.length >= 7 && a.slice(i + 1) === b.slice(i + 1)) ||
     (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2))
   );
 }
@@ -78,40 +45,15 @@ export function matchIngredients(phrase: string, ingredients: IngredientOption[]
     if (exact.length) return exact.map(({ item }) => item);
   }
 
+  // Keep every candidate for clarification. A typo may repair one missing
+  // term, but must never override a term already present in the catalogue.
   const vocabulary = new Set(catalog.flatMap(({ keys }) => keys));
-  const wanted = query.map((word) => {
-    const k = key(word);
-    if (vocabulary.has(k) || aliases.some(([name]) => name === k)) return k;
-    const suggestions = aliases.filter(([name]) => vocabulary.has(name) && typo(word, name));
-    return suggestions.length === 1 ? suggestions[0][0] : k;
-  });
-  // In "мясо курицы" the animal identifies the meat. Preserve any cut specified.
-  if (wanted.includes("мяс") && wanted.some((k) => animals.has(k))) {
-    return matchIngredients(query.filter((_, i) => wanted[i] !== "мяс").join(" "), ingredients);
-  }
-  const matches = catalog.filter(({ keys, tokens }) => {
-    // "Курица" can mean a chicken cut, but the adjective in "яйцо куриное"
-    // only describes the egg. Explicit requests like "куриное яйцо" still work.
-    const [first] = wanted;
-    if (wanted.length === 1 && (animals.has(first) || first === "мяс")) {
-      if (first === "мяс" && (keys.includes("мяс") || keys.includes("фарш"))) return true;
-      const cut = keys.some((k) => cuts.has(k) || k === "мяс");
-      return keys.some(
-        (k, i) =>
-          (first === "мяс" ? animals.has(k) : k === first) && (cut || !/(ый|ий|ой|ая|ое|ые)$/.test(tokens[i]))
-      );
-    }
-    return wanted.every((k) => keys.includes(k));
-  });
-  if (matches.length) return matches.map(({ item }) => item);
-
-  const unknown = wanted.filter((k) => !vocabulary.has(k) && !aliases.some(([name]) => name === k));
-  if (unknown.length !== 1) return [];
-  const misspelled = query[wanted.indexOf(unknown[0])];
+  const wanted = query.map(key);
+  const missing = wanted.findIndex((k) => !vocabulary.has(k));
   return catalog
-    .filter(({ tokens, keys }) =>
-      wanted.every(
-        (k) => keys.includes(k) || (k === unknown[0] && tokens.some((token) => typo(misspelled, token)))
+    .filter(({ keys, tokens }) =>
+      wanted.every((k, i) =>
+        i === missing ? tokens.some((token) => typo(query[i], token)) : keys.includes(k)
       )
     )
     .map(({ item }) => item);

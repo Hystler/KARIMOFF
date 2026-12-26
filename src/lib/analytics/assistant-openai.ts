@@ -2,7 +2,7 @@ import "server-only";
 
 import { readFile } from "node:fs/promises";
 import { classifyQuestion, type AssistantPlan } from "./assistant-router";
-import { containsCredential, type AssistantAnswer } from "./advisor";
+import { isPrivateInput, type AssistantAnswer } from "./advisor";
 
 async function apiKey() {
   const key = process.env.OPENAI_API_KEY?.trim();
@@ -42,14 +42,7 @@ export async function withAssistantModel<T>(
   actor: string,
   request: (key: string, masked: string) => Promise<T>
 ): Promise<Routing<T>> {
-  if (
-    containsCredential(question) ||
-    /@|https?:|www\.|sk-|токен|парол|ключ|секрет|паспорт|телефон|фамили|адрес|номер карты|[a-z0-9_-]{18}/i.test(
-      question
-    ) ||
-    /(?:\d[\s().-]*){10}/.test(question)
-  )
-    return { route: "private" };
+  if (isPrivateInput(question)) return { route: "private" };
   const key = await apiKey();
   if (!key) return { route: "offline" };
   const bucket = reserve(actor);

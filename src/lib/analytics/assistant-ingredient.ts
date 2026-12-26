@@ -93,7 +93,11 @@ function lossAnswer(
     : "";
   const links = [recipes, ingredientPrices];
   if (!results.length)
-    return { title: "Для расчёта результата с порции не хватает данных", body: coverage, links };
+    return {
+      title: `«${ingredientName}» · для расчёта результата с порции не хватает данных`,
+      body: coverage,
+      links
+    };
 
   results.sort((a, b) => a.after - b.after || a.name.localeCompare(b.name, "ru"));
   const losses = results.filter((dish) => dish.after < 0);
@@ -221,7 +225,7 @@ export async function ingredientScenario(
     : "";
   if (!calculated.length) {
     return {
-      title: "Для расчёта себестоимости не хватает данных",
+      title: `«${first.ingredientName}» · для расчёта себестоимости не хватает данных`,
       body: skippedNote,
       links: [ingredientPrices, recipes]
     };

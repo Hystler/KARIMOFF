@@ -26,7 +26,7 @@ export type AssistantAnswer = {
   note?: string;
   links?: { label: string; href: string }[];
 };
-export type IngredientOption = { id: string; name: string };
+export type IngredientOption = { id: string; name: string; unit?: "g" | "ml" | "pcs" };
 type Interpretation =
   | { query: AssistantRequest }
   | { help: string; choice?: { task: PendingIngredient["task"]; items: IngredientOption[] } };
@@ -219,6 +219,17 @@ function scenario(q: string, ingredients: IngredientOption[]): Interpretation {
 // Keep accidental credentials out of the UI transcript as well as the provider request.
 export function containsCredential(question: string) {
   return /sk-[a-z0-9_-]{8,}|bearer\s+\S+|(?:api[-_ ]?key|пароль|токен)\s*[:=]\s*\S+/i.test(question);
+}
+
+// Also applies to catalogue labels before they can enter a provider request.
+export function isPrivateInput(question: string) {
+  return (
+    containsCredential(question) ||
+    /@|https?:|www\.|sk-|токен|парол|ключ|секрет|паспорт|телефон|фамили|адрес|номер карты|[a-z0-9_-]{18}/i.test(
+      question
+    ) ||
+    /(?:\d[\s().-]*){10}/.test(question)
+  );
 }
 
 // "Больше маржи" can refer to three different measures. Always show all three,
